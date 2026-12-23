@@ -3,6 +3,7 @@ import os
 import shutil
 from pathlib import Path
 import tempfile
+import engine_review
 
 from atlas import FREE_MARGIN, MAX_BYTES, file_hash, key, stream_copy
 import rasters
@@ -115,6 +116,7 @@ def copy_maps(atlas,body):
                 origin=dict(type='example' if p['source']['type']=='example' else 'file',
                             copyOf=dict(capture=source_id,product=p['id'],origin=p['source']['type']),
                             camera=p['source'].get('camera','unknown'),
+                            engineFindings=engine_review.codes(p['source'].get('engineFindings')),
                             control=p['source'].get('control','unknown'))
                 output.append(dict(**inspected,id=ident,created=survey.timestamp(),name=name,date=p['date'],
                                    source=origin,size=p['size'],sha256=p['sha256'],modified=temp.stat().st_mtime_ns))

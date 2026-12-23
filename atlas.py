@@ -7,6 +7,7 @@ import re
 import shutil
 import threading
 import uuid
+import engine_review
 
 import imagery
 import measurements
@@ -131,7 +132,7 @@ class Atlas:
                         for p in book['points'] if p['role']=='check'])
             warnings = {}
             for p in doc['products']:
-                reasons = []
+                reasons = engine_review.messages(p['source'].get('engineFindings'))
                 camera = p['source'].get('camera')
                 if camera == 'autel':
                     reasons.append('Experimental camera weights were submitted. Reported uncertainties cannot verify fix status or map accuracy.')
@@ -236,6 +237,7 @@ class Atlas:
                         restarts=len(run.get('restarts',[])), changed=bool(run.get('upstreamChanged')),
                         control=run.get('control',{}).get('source','unknown'),
                         camera=imagery.position_source(run),
+                        engineFindings=engine_review.codes((run.get('engineReview') or {}).get('codes')),
                         engineImage=run.get('engineImage'))
         if not self.owner.delivery_lock.acquire(False):
             raise ValueError('An export or engine download is already active.')

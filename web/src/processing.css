@@ -3,3 +3,7 @@
 .asset-choice{display:flex;align-items:center;gap:4px}.asset-choice input{width:auto}.run-card>.primary{margin-top:20px}
 
 .capture-map-section{margin:25px 0}.capture-map-section small{display:block;margin:10px 0;color:#617661}#capture-map{height:300px;border-radius:12px;border:1px solid #cadacb;z-index:0}
+
+.run-review{margin:14px 0;border-left:3px solid #ad570b;padding:12px 16px;background:#fff5e7;border-radius:4px;color:#6c3d0e;font-size:13px;line-height:1.5}
+.run-review ul{padding-left:17px;margin:4px 0 0}
+.run-review li+li{margin-top:4px}

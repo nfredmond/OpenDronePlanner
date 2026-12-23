@@ -19,6 +19,7 @@ import time
 import urllib.request
 import uuid
 import zipfile
+import engine_review
 from transfer import save_json
 import imagery
 import photo_review
@@ -203,18 +204,25 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
 '''%json.dumps({'user':self.config['user'],'password':self.config['password']})
         out=self.compose('exec','-T','webapp','python','manage.py','shell',input=script)
         value=json.loads(next(x[9:] for x in out.splitlines() if x.startswith('ODP_AUTH:')));self.token=value['token'];self.session=value['session']
-    def api(self,path,body=None,method=None):
+    def api(self,path,body=None,method=None,*,limit=None):
         if not self.token:raise ValueError('Start processing first.')
+        def decode(response):
+            if limit is None:
+                return json.load(response)
+            raw=response.read(limit+1)
+            if len(raw)>limit:
+                raise ValueError('Engine log exceeds the automatic review limit.')
+            return json.loads(raw)
         data=None if body is None else json.dumps(body).encode()
         req=urllib.request.Request(f'http://127.0.0.1:{self.port}/api/'+path,data=data,method=method,headers={'Authorization':'JWT '+self.token,'Content-Type':'application/json'})
         try:
-            with urllib.request.urlopen(req,timeout=45) as r:return json.load(r)
+            with urllib.request.urlopen(req,timeout=45) as r:return decode(r)
         except urllib.error.HTTPError as e:
             if e.code==401:
                 login=urllib.request.Request(f'http://127.0.0.1:{self.port}/api/token-auth/',data=json.dumps({'username':self.config['user'],'password':self.config['password']}).encode(),headers={'Content-Type':'application/json'})
                 with urllib.request.urlopen(login,timeout=30) as r:self.token=json.load(r)['token']
                 req.remove_header('Authorization');req.add_header('Authorization','JWT '+self.token)
-                with urllib.request.urlopen(req,timeout=45) as r:return json.load(r)
+                with urllib.request.urlopen(req,timeout=45) as r:return decode(r)
             detail=e.read().decode(errors='replace')[:1500]
             raise ValueError(f'WebODM {e.code}: {detail}')
     def options(self):return self.api('processingnodes/options/')
@@ -311,14 +319,16 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 if run['status']=='Completed' and (t.get('status')!=40 or t.get('processing_time')!=run.get('processingTime')):
                     run['upstreamChanged']=True
                     run.pop('shotRecord',None)
+                    run.pop('engineReview',None)
                 run.update(status=STATUS.get(t.get('status'),'Queued'),progress=t.get('running_progress',0),assets=t.get('available_assets',[]),error=t.get('last_error'),processingTime=t.get('processing_time'),imagesCount=t.get('images_count'),statistics=t.get('statistics'))
             # The asset resolver checks the persisted run allowlist first.
             self.write(c)
             changed=False
             for run in c['runs']:
-                previous=run.get('shotRecord')
+                previous=run.get('shotRecord'),run.get('engineReview')
                 self.count_shots(cid,run)
-                changed |= previous!=run.get('shotRecord')
+                engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG))
+                changed |= previous!=(run.get('shotRecord'),run.get('engineReview'))
             if changed:self.write(c)
             return c
     def control(self,body):
@@ -333,6 +343,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 entry=survey.lookup(current['runs'],run['id'])
                 entry.setdefault('restarts',[]).append(now())
                 entry.pop('shotRecord',None)
+                entry.pop('engineReview',None)
                 entry.update(status='Queued',assets=[],statistics=None,progress=0)
                 self.write(current)
         return self.refresh(c['id'])
@@ -371,8 +382,11 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         return urllib.request.urlopen(req,timeout=120)
     def quality_summary(self,r):
         s=r.get('statistics') or {}
+        findings=engine_review.messages((r.get('engineReview') or {}).get('codes'))
+        notes=('<h3>Processing review</h3><ul>'+''.join(f'<li>{html.escape(item)}</li>' for item in findings)+'</ul>'
+               if findings else '')
         values=[('Input photos',sum(f['kind']=='photo' for f in r['inputs']) if 'inputs' in r else None),('Reconstructed camera features',(r.get('shotRecord') or {}).get('count')),('Engine file count',r.get('imagesCount')),('Dense points',(s.get('pointcloud') or {}).get('points')),('Covered area, m²',s.get('area')),('Average GSD, cm',s.get('gsd')),('Processing time, minutes',round(r['processingTime']/60000,2) if r.get('processingTime') else None)]
-        return '<table>'+''.join('<tr><th>'+html.escape(k)+'</th><td>'+html.escape(str(v) if v is not None else 'Not reported')+'</td></tr>' for k,v in values)+'</table><p>Engine-reported metrics. GSD is pixel size, not independent positional accuracy. Consult the engine quality PDF and independent checkpoints.</p>'
+        return notes+'<table>'+''.join('<tr><th>'+html.escape(k)+'</th><td>'+html.escape(str(v) if v is not None else 'Not reported')+'</td></tr>' for k,v in values)+'</table><p>Engine-reported metrics. GSD describes image detail. Consult the quality PDF and independent checkpoints for accuracy evidence.</p>'
     def position_diagram(self,c):
         gps=[f['gps'] for f in c['files'] if f.get('gps')]
         if not gps:return '<p>No readable photo positions were recorded.</p>'
