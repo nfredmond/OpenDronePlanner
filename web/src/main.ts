@@ -3,6 +3,7 @@ import {localMaps,planningBackground,type MapSetting} from './background_maps';
 import './style.css';
 import {fieldBrief, flightEstimate, phoneDialog, targetRows, targetName, type Camera, type Target, type Estimate} from './field';
 import {mountProcessing} from './processing';
+import {addTarget,kit,preserveNames,renameTarget} from './target_kit';
 import './design.css';
 import {icon} from './icons';
 import {openFieldGuide} from './field_guide';
@@ -59,7 +60,13 @@ function refreshField(){
  if ($('target-rows')){
    $('target-rows').innerHTML=targetRows(m.targets||[],report);
    $('target-rows').querySelectorAll<HTMLButtonElement>('[data-remove-target]').forEach(b=>b.onclick=()=>{
-     stamp();m.targets?.splice(Number(b.dataset.removeTarget),1);void changed();
+     stamp();preserveNames(m);m.targets?.splice(Number(b.dataset.removeTarget),1);void changed();
+   });
+   $('target-rows').querySelectorAll<HTMLButtonElement>('[data-name-target]').forEach(b=>b.onclick=()=>{
+     const i=Number(b.dataset.nameTarget);
+     renameTarget(showDialog,m.targets!,i,name=>{
+       stamp();preserveNames(m);m.targets![i].id=name;void changed();
+     });
    });
  }
 }
@@ -127,7 +134,7 @@ map.on('click',(e:L.LeafletMouseEvent)=>{
  if(tool==='select'){selected.clear();shapeIndex=-1;renderPanel();renderMap();return;}
  if(tool.startsWith('target-')){
    if((m.targets||[]).length>=100){toast('Use up to 100 field targets.',true);return;}
-   stamp();(m.targets??=[]).push({lon:c[0],lat:c[1],role:tool.slice(7) as Target['role']});
+   stamp();addTarget(m,{lon:c[0],lat:c[1],role:tool.slice(7) as Target['role']});
    tool='select';void changed();return;
  }
  if(tool==='waypoint'){stamp();m.points.push(newPoint(c));selected=new Set([m.points.length-1]);invalidateTerrain();void changed();return;}
@@ -162,7 +169,7 @@ function renderMap(){
  }
  (m.targets||[]).forEach((t,i)=>L.marker([t.lat,t.lon],{
    title:targetName(t,i)+' · proposed '+t.role,draggable:tool==='select',zIndexOffset:500,
-   icon:L.divIcon({className:'target-pin '+esc(t.role),html:esc(targetName(t,i)),iconSize:[34,34]})
+   icon:L.divIcon({className:'target-pin '+esc(t.role),html:esc(targetName(t,i)),iconSize:[Math.max(34,10+targetName(t,i).length*7),34]})
  }).on('dragstart',()=>stamp()).on('dragend',e=>{
    const p=(e.target as L.Marker).getLatLng();t.lat=p.lat;t.lon=p.lng;void changed();
  }).addTo(shapesLayer));
@@ -205,7 +212,8 @@ function renderPanel(){
  <details><summary>Field targets & scale checks</summary><div>
  <p>Mark proposed target centers. Spread control around the perimeter and interior. Keep checks separate. Use a tape for local scale.</p>
  <div class="target-tools"><button id="target-control">+ Control</button><button id="target-check">+ Check</button><button id="target-scale">+ Scale</button></div>
- <div id="target-rows"></div><button class="wide" id="target-brief">Print field sheet</button></div></details>
+ <div id="target-rows"></div><button class="wide" id="target-kit">Make targets & field CSV</button>
+ <button class="wide" id="target-brief">Print field sheet</button></div></details>
  <details><summary>Flight direction & geometry</summary><div>${check('Choose direction along the longest boundary edge','autoAngle')}${field('Grid angle · degrees, 0 = east–west','angle')}${field('Override spacing · '+unit,'spacing','0 uses overlap-based spacing.',true)}${check('Straight legs with stops at waypoints','straight')}<button id="reverse" class="wide">Reverse waypoint order</button></div></details>
  <details><summary>Camera & actions</summary><div>${field('Gimbal pitch · degrees','gimbal','−90 looks straight down. 0 faces the horizon.')}${select('Action at each generated waypoint','action',cameraOptions)}${field('Minimum camera interval · seconds','interval')}
  ${cameras[String(m.settings.cameraModel)]?`<div class="hint">${cameras[String(m.settings.cameraModel)].diagonal}° diagonal assumed · ${m.settings.imageWidth} px wide. Switch to Custom to enter measured dimensions.</div>`:`<div class="grid">${field('Sensor width · mm','sensorWidth')}${field('Sensor height · mm','sensorHeight')}${field('Actual focal length · mm','focalLength')}${field('Image width · pixels','imageWidth')}</div><div class="subtle">Camera dimensions are editable planning assumptions. Use physical focal length, never its 35 mm equivalent.</div>`}${check('Add nadir reference windows along photo legs','referenceWindows')}<p>Reference windows hold the camera down near each leg midpoint. No GPS accuracy improvement is assumed.</p><button id="apply-camera" class="wide">Apply camera & speed to existing points</button></div></details>
@@ -259,6 +267,7 @@ function bindPanel(){
  bind('phone-scout',()=>phoneDialog(showDialog,api));
  for(const role of ['control','check','scale'])bind('target-'+role,()=>{setTool('target-'+role);$('sidebar').classList.remove('open');});
  bind('target-brief',printBrief);
+ bind('target-kit',()=>kit(showDialog,api,m.targets||[],numeric('targetWidthCm'),report?.footprint.gsd));
  document.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-setting]').forEach(el=>el.addEventListener('change',()=>{
   stamp();const key=el.dataset.setting!;m.settings[key]=el instanceof HTMLInputElement&&el.type==='checkbox'?el.checked:el instanceof HTMLInputElement?Number(el.value)/(el.dataset.unit?factor():1):el.value;void changed(false);
  }));

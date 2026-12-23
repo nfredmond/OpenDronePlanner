@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 import './field.css';
 import logger from './phone-logger.html?raw';
-import {download,val} from './workspace';
+import {download,esc,val} from './workspace';
 
 export type Camera = {name:string; diagonal:number; imageWidth:number; imageHeight:number; interval:number; sensorWidth:number; sensorHeight:number; focalLength:number};
-export type Target = {lon:number; lat:number; role:'control'|'check'|'scale'};
+export type Target = {id?:string;lon:number; lat:number; role:'control'|'check'|'scale'};
 export type Estimate = {
   camera:string; interval:number; speedLimit:number; secondsBetween:number; motionPixels:number|null;
   timed:boolean; targetPixels:number; targetViews:(number|null)[]; routeGsd:number[]|null;
@@ -22,7 +22,7 @@ const fmt=(n:number,d=2)=>n.toLocaleString(undefined,{maximumFractionDigits:d,mi
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const roleNames={control:'Ground control',check:'Withheld check',scale:'Scale mark'};
 export function targetName(t:Target,i:number){
-  return ({control:'G',check:'C',scale:'S'})[t.role]+String(i+1).padStart(2,'0');
+  return t.id||({control:'G',check:'C',scale:'S'})[t.role]+String(i+1).padStart(2,'0');
 }
 
 export function flightEstimate(r:FieldReport|null,unit:string){
@@ -48,7 +48,8 @@ export function targetRows(targets:Target[],r:FieldReport|null,print=false){
   return `<table class="target-table"><thead><tr><th>Mark</th><th>Intended use</th><th>Views*</th><th>${print?'Record':''}</th></tr></thead>
     <tbody>${targets.map((t,i)=>{
       const count=r?.acquisition.targetViews[i];
-      return `<tr><td>${targetName(t,i)}</td><td>${roleNames[t.role]}<small>${t.lat.toFixed(6)}, ${t.lon.toFixed(6)}</small></td>
+      const id=esc(targetName(t,i));
+      return `<tr><td>${print?id:`<button data-name-target="${i}" title="Rename target" aria-label="Rename target ${id}">${id}</button>`}</td><td>${roleNames[t.role]}<small>${t.lat.toFixed(6)}, ${t.lon.toFixed(6)}</small></td>
        <td class="${count==null||count<3?'caution':''}">${count??'Unknown'}</td><td>${print?'☐ ______':`<button data-remove-target="${i}" aria-label="Remove target ${i+1}">×</button>`}</td></tr>`;
     }).join('')}</tbody></table>
     <small>* Planned nadir shots within the inscribed circle of the frame, assuming flat terrain near the target. Inspect the actual images for visibility. Pins are approximate and stay out of flight files and surveyed control.</small>`;

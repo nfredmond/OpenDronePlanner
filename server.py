@@ -220,6 +220,12 @@ class Handler(BaseHTTPRequestHandler):
                 with self.server.data_lock: save_json(DATA/'draft.json',body['mission'])
                 result=dict(saved=True)
             elif path=='/api/phone': result=phone_summary(body.get('csv'),body.get('reference'),body.get('repeat'))
+            elif path=='/api/field-target':
+                from target_print import layout,render
+                plan=layout(body)
+                if body.get('print') is True:
+                    return self.respond(render(plan),mime='application/pdf')
+                result=plan
             elif path=='/api/generate': result=generate(body['mission'])
             elif path=='/api/review': result=review(body['mission'])
             elif path=='/api/import':

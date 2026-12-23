@@ -2,6 +2,7 @@
 import csv
 import io
 import math
+import re
 from statistics import fmean
 from pyproj import Geod
 
@@ -42,12 +43,25 @@ def camera_name(s):
     return 'Custom geometry'
 
 
+def valid_mark(value):
+    if (not isinstance(value,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,23}',value)
+            or value.upper().startswith('CHK-')):
+        raise ValueError('Use a short alphanumeric target ID without spaces or the reserved CHK- prefix.')
+    return value
+
+
 def validate_targets(targets):
     if not isinstance(targets, list) or len(targets) > 100:
         raise ValueError('Use up to 100 proposed field targets per plan.')
-    for t in targets:
+    seen=set()
+    for index,t in enumerate(targets,1):
         if not isinstance(t, dict) or t.get('role') not in ('control', 'check', 'scale'):
             raise ValueError('Choose control, check or scale for each proposed target.')
+        prefix={'control':'G','check':'C','scale':'S'}[t['role']]
+        name=valid_mark(t.get('id',f'{prefix}{index:02d}')).casefold()
+        if name in seen:
+            raise ValueError('Give each proposed target a distinct ID.')
+        seen.add(name)
         for k, limit in [('lon', 180), ('lat', 85)]:
             if not isinstance(t.get(k), (int, float)):
                 raise ValueError('Target coordinates must be numeric.')
