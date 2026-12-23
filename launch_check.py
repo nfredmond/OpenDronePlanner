@@ -1,0 +1,190 @@
+"""Synthetic desktop acceptance through the bundled root page and Qt download manager."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import sys
+import zipfile
+
+from qt_compat import QTimer
+
+# Wait on the actual UI state. A slow graphics context or first-time raster load
+# must not turn a pair of timed button clicks into false launch evidence.
+SCRIPT=r"""
+(() => {
+ const state=window.odpLaunch={stage:'root',ui:{},snapshot:null};
+ const select=s=>document.querySelector(s);
+ const delay=t=>new Promise(done=>setTimeout(done,t));
+ async function until(test) {
+   for(let i=0;i<160;i++){if(test())return;await delay(125);}
+   throw Error('Timed out');
+ }
+ const available=s=>until(()=>select(s)&&!select(s).disabled);
+ async function click(s){await available(s);select(s).click();await delay(70);}
+ async function shot(name){
+   await delay(400);
+   state.snapshot=name;
+   await until(()=>!state.snapshot);
+ }
+ async function run() {
+   await available('#generate');
+   const res=await fetch('/api/status',{headers:{'X-ODP-Token':window.ODP_TOKEN}});
+   const status=await res.json();
+   if(!res.ok||!status.offline||location.pathname!=='/')throw Error('Unexpected service');
+   state.pid=status.pid;state.root=status.root;state.ui.plan=!!select('#map');
+   state.stage='process';
+   await click('[data-workflow=process]');await available('#capture-unlinked');
+   state.ui.process=!!select('#processing-workspace');
+   await shot('process');
+   state.stage='practice';
+   await click('[data-workflow=analyze]');await click('#map-example');
+   const ready=()=>select('#map-viewport .pixel-status')?.textContent.includes('%');
+   await until(ready);
+   state.ui.analyze=document.querySelectorAll('[data-observation]').length===4;
+   await shot('map');
+   state.stage='terrain';
+   await click('#map-3d');
+   const rendered=()=>select('#relief-detail')?.textContent.includes('Preview grid')&&
+       select('#map-location')?.textContent.includes('Heading');
+   await until(()=>rendered()||select('#relief-state')?.textContent.includes('needs WebGL 2'));
+   state.ui.webgl2=!!rendered();
+   if(state.ui.webgl2)await shot('terrain');
+   await click('#relief-flat');
+   state.stage='measure';
+   await click('[data-map-tool=line]');
+   await available('#obs-name');
+   const canvas=select('#map-viewport canvas');
+   canvas.focus();
+   const key=key=>canvas.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey:true,cancelable:true}));
+   // At 10 pixels per shifted arrow and 0.1 m per cell, the span is 40 m.
+   for(let i=0;i<20;i++)key('ArrowLeft');
+   key('Enter');
+   for(let i=0;i<40;i++)key('ArrowRight');
+   key('Enter');
+   select('#obs-name').value='Synthetic desktop span';
+   select('#obs-tape').value='40';
+   await click('#obs-save');await available('#map-locate');
+   state.ui.measure=!!select('.elev-chart svg');
+   state.stage='reopen';
+   await click('[data-workflow=process]');await available('#capture-unlinked');
+   await click('[data-workflow=analyze]');
+   await until(ready);
+   const saved=Array.from(document.querySelectorAll('[data-observation]'))
+       .find(b=>b.textContent.includes('Synthetic desktop span'));
+   saved.click();
+   await available('#map-locate');
+   state.ui.reopen=!!select('.elev-chart svg');
+   await shot('profile');
+   state.stage='handoff';
+   await click('#map-deliver');await click('#ship-all');await click('#ship-review');
+   await available('#ship-zip');
+   await shot('handoff');
+   await click('#ship-zip');
+   state.stage='download';
+   await until(()=>select('#analysis-message')?.textContent.includes('ZIP prepared'));
+   state.stage='complete';
+ }
+ run().catch(()=>{state.error='UI step failed';});
+})();
+"""
+
+
+def verify_archive(path):
+    with zipfile.ZipFile(path) as package:
+        contents={'report.html','measurements.csv','map-record.json','profiles.csv','observations.gpkg','SHA256SUMS.txt'}
+        if set(package.namelist())!=contents or package.testzip():
+            return False
+        hashes={name:h for h,name in (v.split('  ') for v in package.read('SHA256SUMS.txt').decode().splitlines())}
+        if set(hashes)!=contents-{'SHA256SUMS.txt'}:
+            return False
+        if any(hashlib.sha256(package.read(name)).hexdigest()!=d for name,d in hashes.items()):
+            return False
+        packet=json.loads(package.read('map-record.json'))
+        if not packet['training'] or len(packet['measurements'])!=5:
+            return False
+        result=next(r for r in packet['measurements'] if r['title']=='Synthetic desktop span')['result']
+        return (math.isclose(result['lengthM'],40,abs_tol=.001) and result['tapeM']==40
+                and len(result['profile'])>1)
+
+
+class LaunchCheck:
+    def __init__(self,app,window,service,root,data,output):
+        self.app,self.window,self.service=app,window,service
+        self.root,self.data,self.output=root,data,output
+        self.download=data/'synthetic-desktop-export.zip'
+        self.done=False
+        self.state={'stage':'load','ui':{}}
+        self.screens=[]
+        window.profile.downloadRequested.disconnect(window.download)
+        window.profile.downloadRequested.connect(self.accept)
+        window.page.loadFinished.connect(self.loaded)
+        QTimer.singleShot(100000,lambda:self.finish('Launch timed out'))
+
+    def accept(self,item):
+        url=item.url()
+        if (url.scheme()!='http' or url.host()!='127.0.0.1' or url.port()!=self.service.server_port or
+                url.path()!='/api/processing/download' or item.downloadFileName()!='client-map-review.zip' or
+                self.download.exists()):
+            item.cancel()
+            self.finish('Unexpected download')
+            return
+        item.setDownloadDirectory(str(self.data))
+        item.setDownloadFileName(self.download.name)
+        item.accept()
+
+    def loaded(self,ok):
+        if self.done:return
+        if not ok:
+            self.finish('Page failed to load')
+            return
+        self.window.page.runJavaScript(SCRIPT)
+        self.wait()
+
+    def wait(self):
+        if self.done:return
+        self.window.page.runJavaScript('JSON.stringify(window.odpLaunch||null)',self.advance)
+
+    def advance(self,value):
+        if self.done:return
+        try:
+            state=json.loads(value or 'null')
+            if state:
+                self.state=state
+                if state.get('error'):
+                    self.finish('UI step failed')
+                    return
+                if name:=state.get('snapshot'):
+                    if name not in ('process','map','terrain','profile','handoff'):
+                        self.finish('Unknown screenshot')
+                        return
+                    if (state['pid']!=os.getpid() or Path(state['root']).resolve()!=self.root.resolve()
+                            or self.service.socket.getsockname()!=('127.0.0.1',self.service.server_port)):
+                        self.finish('Service identity mismatch')
+                        return
+                    target=self.output.with_name(self.output.stem+('' if name=='map' else '-'+name)+'.png')
+                    if not self.window.grab().save(str(target)):
+                        self.finish('Failed to save screenshot')
+                        return
+                    self.screens.append(name)
+                    self.window.page.runJavaScript('window.odpLaunch.snapshot=null')
+                if state.get('stage')=='complete' and self.download.is_file():
+                    state['ui']['export']=verify_archive(self.download)
+                    self.finish('' if state['ui']['export'] else 'Synthetic export contents or measurements differ')
+                    return
+        except Exception as e:
+            self.finish('Evidence verification failed: '+type(e).__name__)
+            return
+        QTimer.singleShot(135,self.wait)
+
+    def finish(self,error=''):
+        if self.done:return
+        self.done=True
+        ui=self.state['ui']
+        required=('plan','process','analyze','measure','reopen','export')
+        passed=not error and all(ui.get(v) for v in required)
+        report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,
+                    screenshots=self.screens,stage=self.state['stage'],error=error)
+        self.output.write_text(json.dumps(report,indent=2),encoding='utf8')
+        self.window.close()
+        self.app.exit(0 if passed else 1)

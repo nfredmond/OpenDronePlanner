@@ -39,4 +39,5 @@ for name, (before, after) in changes.items():
             assert process.returncode == 0, process.stderr
         else:
             assert process.returncode != 0 and 'FAIL:' in process.stderr, process.stderr
+(root / 'evidence').mkdir(exist_ok=True)
 (root / 'evidence/mutations.json').write_text(json.dumps(report, indent=2) + '\n')

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One native planner window. Closing it releases the loopback port."""
 import sys
-import json
+import os
 from pathlib import Path
 from qt_compat import QLockFile, QUrl, Qt, QTimer, QIcon, QDesktopServices, QApplication, QMainWindow, QFileDialog, QMessageBox, QTabWidget, QWebEngineView, QWebEnginePage, QWebEngineProfile, QPrinter, QPrintDialog
 from server import start, DATA, ROOT
@@ -25,7 +25,10 @@ class Window(QMainWindow):
         self.setWindowTitle('OpenDronePlanner'); self.setWindowIcon(QIcon(str(ROOT/'web/public/icon.svg'))); self.resize(1480,960)
         self.view=QWebEngineView(); self.profile=QWebEngineProfile('opendroneplanner',self)
         self.profile.setPersistentStoragePath(str(DATA/'browser')); self.profile.setCachePath(str(DATA/'cache'))
-        self.tabs=QTabWidget();self.tabs.addTab(self.view,'Plan · Fly · Process · Present');self.setCentralWidget(self.tabs)
+        self.tabs=QTabWidget()
+        self.tabs.setTabBarAutoHide(True)
+        self.tabs.addTab(self.view,'OpenDronePlanner')
+        self.setCentralWidget(self.tabs)
         self.page=Page(self.profile,self.view);self.page.owner=self;self.page.allowed_ports=[service.server_port]; self.view.setPage(self.page)
         self.timer=QTimer(self);self.timer.timeout.connect(self.open_requested);self.timer.start(250)
         self.web_view=None
@@ -63,6 +66,9 @@ class Window(QMainWindow):
 
 
 if __name__=='__main__':
+    if '--self-test' in sys.argv and ('--offline' not in sys.argv or not os.environ.get('ODP_DATA_DIR')
+                                     or (DATA.exists() and any(DATA.iterdir()))):
+        sys.exit('Use --offline and an empty, isolated ODP_DATA_DIR for a synthetic launch test.')
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app=QApplication(sys.argv); app.setDesktopFileName('opendroneplanner')
     DATA.mkdir(parents=True,exist_ok=True)
@@ -71,21 +77,6 @@ if __name__=='__main__':
         QMessageBox.information(None,'OpenDronePlanner','OpenDronePlanner is already open. Select it on the taskbar.'); sys.exit(0)
     service=start(offline='--offline' in sys.argv); window=Window(service); window.show()
     if '--self-test' in sys.argv:
-        output=Path(sys.argv[sys.argv.index('--self-test')+1]);done={'value':False}
-        def finish(value):
-            if done['value']:return
-            done['value']=True
-            passed=bool(value and value.get('plan') and value.get('process'))
-            output.write_text(json.dumps({'passed':passed,'port':service.server_port,'root':str(ROOT),'platform':sys.platform,'ui':value},indent=2))
-            if passed:window.grab().save(str(output.with_suffix('.png')))
-            window.close();app.exit(0 if passed else 1)
-        def loaded(ok):
-            if not ok:finish({'error':'Page failed to load'});return
-            def click():
-                window.page.runJavaScript("Boolean(document.querySelector('#map') && document.querySelector('[data-workflow=process]'))",lambda present:check(present))
-            QTimer.singleShot(1500,click)
-        def check(present):
-            window.page.runJavaScript("document.querySelector('[data-workflow=process]')?.click()")
-            QTimer.singleShot(1500,lambda:window.page.runJavaScript("JSON.stringify({process:document.querySelector('#processing-workspace')?.textContent.includes('Capture library')})",lambda value:finish({'plan':present,**json.loads(value or '{}')})))
-        window.page.loadFinished.connect(loaded);QTimer.singleShot(60000,lambda:finish({'error':'Launch timed out'}))
+        from launch_check import LaunchCheck
+        check=LaunchCheck(app,window,service,ROOT,DATA,Path(sys.argv[sys.argv.index('--self-test')+1]))
     sys.exit(app.exec())

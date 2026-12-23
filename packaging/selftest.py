@@ -1,14 +1,55 @@
-"""Launch the built app, exercise its entry UI, then verify its port is closed."""
-import json,os,platform,socket,subprocess,tempfile
+"""Exercise the actual desktop bundle against a disposable synthetic project."""
+import argparse
+import json
+import os
 from pathlib import Path
-root=Path(__file__).resolve().parents[1]
-if platform.system()=='Darwin':exe=root/'dist/OpenDronePlanner.app/Contents/MacOS/OpenDronePlanner'
-else:exe=root/'dist/OpenDronePlanner'/('OpenDronePlanner.exe' if os.name=='nt' else 'OpenDronePlanner')
-with tempfile.TemporaryDirectory(prefix='odp-bundle-test-') as tmp:
- report=root/'release'/('launch-'+platform.system()+'.json');report.parent.mkdir(exist_ok=True)
- r=subprocess.run([str(exe),'--offline','--self-test',str(report)],env={**os.environ,'ODP_DATA_DIR':tmp},timeout=120)
- print(report.read_text() if report.exists() else 'No launch report produced',flush=True)
- assert r.returncode==0,('App launch failed',r.returncode)
- d=json.loads(report.read_text());assert d['passed'],d
- with socket.socket() as s:assert s.connect_ex(('127.0.0.1',d['port']))!=0,'Port remained open after app exit'
- print(json.dumps(d,indent=2))
+import platform
+import socket
+import subprocess
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+if platform.system()=='Darwin':
+    EXE=ROOT/'dist/OpenDronePlanner.app/Contents/MacOS/OpenDronePlanner'
+else:
+    EXE=ROOT/'dist/OpenDronePlanner'/('OpenDronePlanner.exe' if os.name=='nt' else 'OpenDronePlanner')
+
+
+def check(exe,output):
+    with tempfile.TemporaryDirectory(prefix='odp-bundle-test-') as tmp:
+        temp=Path(tmp)
+        evidence=temp/'evidence'
+        evidence.mkdir()
+        report=evidence/('launch-'+platform.system()+'.json')
+        result=subprocess.run([str(exe.resolve()),'--offline','--self-test',str(report)],timeout=135,
+                              env={**os.environ,'ODP_DATA_DIR':str(temp/'data')})
+        if not report.is_file():
+            raise RuntimeError(f'No launch evidence from the bundle. Exit code {result.returncode}.')
+        d=json.loads(report.read_text(encoding='utf8'))
+        with socket.socket() as s:
+            s.settimeout(3)
+            d['portClosed']=s.connect_ex(('127.0.0.1',d['port']))!=0
+        expected={'process','map','profile','handoff'}
+        if d['ui'].get('webgl2'):
+            expected.add('terrain')
+        screenshots=[report.with_name(report.stem+('' if k=='map' else '-'+k)+'.png') for k in sorted(expected)]
+        d['passed']=bool(d['passed'] and result.returncode==0 and d['portClosed']
+            and set(d['screenshots'])==expected and all(p.is_file() and p.stat().st_size>5000 for p in screenshots)
+            and all(d['ui'].get(k) for k in ('plan','process','analyze','measure','reopen','export')))
+        output.mkdir(parents=True,exist_ok=True)
+        for source in screenshots:
+            if source.exists():
+                (output/source.name).write_bytes(source.read_bytes())
+        summary=json.dumps(d,indent=2)
+        (output/report.name).write_text(summary,encoding='utf8')
+        print(summary,flush=True)
+        if not d['passed']:
+            raise RuntimeError('Bundled launch failed at '+d['stage'])
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--executable',type=Path,default=EXE)
+    parser.add_argument('--evidence-dir',type=Path,default=ROOT/'release')
+    args=parser.parse_args()
+    check(args.executable,args.evidence_dir)

@@ -138,12 +138,19 @@ export class PixelView {
      const key=e.key;
      if(key==='+'||key==='-')this.zoomBy(key==='+'?1.5:.67);
      else if(key.startsWith('Arrow')){
-       const p=this.hover||this.point([this.size[0]/2,this.size[1]/2]);
+       // A previous Enter may have saved this position as a measurement or
+       // checkpoint. Moving the cursor must never edit the accepted geometry.
+       const p:XY=this.hover?[...this.hover]:this.point([this.size[0]/2,this.size[1]/2]);
        if(key==='ArrowUp')p[1]-=step;if(key==='ArrowDown')p[1]+=step;
        if(key==='ArrowLeft')p[0]-=step;if(key==='ArrowRight')p[0]+=step;
        this.hover=[Math.max(.5,Math.min(width-.5,Math.floor(p[0])+.5)),Math.max(.5,Math.min(height-.5,Math.floor(p[1])+.5))];
-       this.move?.(this.hover);this.paint();
-     }else if(key==='Enter'&&this.hover&&this.loaded)this.pick?.(this.hover);
+       const cursor=this.screen(this.hover);
+       const delta=cursor.map((v,i)=>Math.max(28,Math.min(this.size[i]-28,v))-v);
+       if(delta[0]||delta[1]){
+         this.offset=[this.offset[0]+delta[0],this.offset[1]+delta[1]];this.changed();
+       }else this.paint();
+       this.move?.([...this.hover]);
+     }else if(key==='Enter'&&this.hover&&this.loaded)this.pick?.([...this.hover]);
      else return;
      e.preventDefault();
    };
