@@ -13,6 +13,7 @@ import {bindLimits,inspectCheck,limits,reviewFields} from './residuals';
 import {icon} from './icons';
 import './analysis.css';
 import {targetSearch} from './target_search';
+import {quantityInputs} from './quantities';
 
 const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
 const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
@@ -27,6 +28,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  let focused='',highlight:XY|undefined,picks:Pick[]=[],vertices:XY[]=[],activeCheck=0;
  let epoch=0,working=false,dirty=false,showMarks=true,probeTimer:ReturnType<typeof setTimeout>|undefined;
  let probing=0;
+ let us=false;
  let closeRelief:(()=>void)|undefined;
  let difference:DifferenceLayer|undefined;
  const product=(id:string)=>doc?.products.find(p=>p.id===id);
@@ -261,7 +263,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const entry=rows.find(r=>r.id===focused),check=scores.find(c=>c.id===focused);
    const back=`<button class="back-list" id="back-list">← All observations</button>`;
    if(entry){
-     panel.innerHTML=back+observationDetail(entry);
+     panel.innerHTML=back+observationDetail(entry,doc!.quantities,us);
      if($('difference-layer')&&view)difference=new DifferenceLayer(doc!,p,entry,view);
      act('map-locate',()=>locate(entry));
      act('map-archive',async()=>{
@@ -351,7 +353,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const necessary=tool==='volume'||tool==='change'||tool==='stable';
    button.disabled=vertices.length<Number(button.dataset.minimum)||(necessary&&!surfaceId)||
      ((tool==='change'||tool==='stable')&&!earlierId)||(tool==='change'&&!val('obs-stable'));
-   $('draft-info').textContent=draftInfo(tool as MeasureKind,vertices,current!);
+   $('draft-info').textContent=draftInfo(tool as MeasureKind,vertices,current!,us?doc!.quantities:undefined);
    for(const id of ['vertex-reset','vertex-undo'])$<HTMLButtonElement>(id).disabled=vertices.length===0;
    view?.paint();
  }
@@ -359,12 +361,14 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const list=surfaces().filter(p=>!isSurface(current!)||p.id===current!.id),needs=['volume','stable','change'].includes(kind);
    if(!list.some(s=>s.id===surfaceId))surfaceId=needs?list.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.id||'':'';
    panel.innerHTML=measureForm(kind,measures().filter(r=>r.kind===kind).length,list,surfaceId);
+   const units=quantityInputs(doc!.quantities,us,customary=>{us=customary;updateVertices();});
    act('need-layer',()=>add());act('vertex-undo',()=>{vertices.pop();updateVertices();});
    act('vertex-reset',()=>{vertices=[];updateVertices();});
    const base=()=>{
      if($('obs-base-option'))$('obs-base-option').innerHTML=val('obs-base')==='constant'?
-      '<label>Base elevation · m<input id="obs-z" type="number" step="any" placeholder="In the surface height datum"></label>':
+      '<label><span>Base elevation · <span data-unit>m</span></span><input id="obs-z" type="number" step="any" placeholder="In the surface height datum"></label>':
       '<small>Use a complete toe around the pile. Elevations along the outline define the plane.</small>';
+     units.update();
    };
    if($('obs-base'))$('obs-base').onchange=base;
    const comparison=()=>{
@@ -378,11 +382,12 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        <label>Earlier surface<select id="obs-prior">${options(allProducts(prior),earlierId)}</select></label>
        <p>Later minus earlier. Positive means gain, negative means loss. Only common valid coverage is sampled.</p>
        ${kind==='change'?patch.length?`<label>Unchanged-ground test<select id="obs-stable">${options(patch.map(r=>[r.id,r.title+' · '+labelOutcome(r)]))}</select></label>
-       <label>Detection threshold · m<input id="obs-threshold" type="number" min="0" step="any" placeholder="Based on project uncertainty"></label>
+       <label><span>Detection threshold · <span data-unit>m</span></span><input id="obs-threshold" type="number" min="0" step="any" placeholder="Based on project uncertainty"></label>
        <small>Must cover the unchanged-ground RMS. Include uncertainty from both dates. Smaller differences are excluded from volume totals.</small>`:
         warning('Save a stable area for this pair first.'):''}`:
        warning('Use two dates of the same surface type with matching, declared grid, realization, height datum and geoid. Choose the later surface above.');
      if($('obs-prior'))$('obs-prior').onchange=()=>{earlierId=val('obs-prior');comparison();};
+     units.update();
      updateVertices();
    };
    if($('obs-surface'))$('obs-surface').onchange=()=>{surfaceId=val('obs-surface');comparison();updateVertices();};
@@ -395,9 +400,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      say('Verifying source maps and measuring in the original grid…');
      const saved=await post<{observation:Observation}>('measure',{product:current!.id,revision:doc!.revision,
        kind,title:val('obs-name'),description:val('obs-notes').trim().replace(/\r?\n/g,' '),severity:val('obs-priority')||'note',
-       surface:surfaceId||null,baseline:change?earlierId:null,pixels:vertices,tapeM:val('obs-tape'),
-       biasM:val('obs-bias'),baseMode:val('obs-base'),baseM:val('obs-z'),stable:val('obs-stable'),
-       thresholdM:val('obs-threshold'),material:val('obs-material'),density:val('obs-density'),cost:val('obs-cost')});
+       surface:surfaceId||null,baseline:change?earlierId:null,pixels:vertices,tapeM:units.read('obs-tape'),
+       biasM:units.read('obs-bias'),baseMode:val('obs-base'),baseM:units.read('obs-z'),stable:val('obs-stable'),
+       thresholdM:units.read('obs-threshold'),material:val('obs-material'),density:units.read('obs-density'),cost:units.read('obs-cost')});
      doc=await post<Catalog>('read');
      if(kind==='stable'){
        switchTool('change');say('Stable patch saved. Draw a separate area to measure change.');

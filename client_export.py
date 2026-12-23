@@ -16,6 +16,7 @@ import client_viewer
 import map_vectors
 from difference import Difference
 import measurements
+import quantities
 import survey
 
 PUBLIC_RESULTS = (
@@ -93,6 +94,11 @@ def assemble(atlas,body,verify=False):
             raise ValueError('Include the supporting unchanged-ground check with this change estimate.')
         include(row)
         public=public_observation(row,index)
+        if body.get('includeUS') is True:
+            metrics=public['result']
+            if public.get('base',{}).get('method')=='constant':
+                metrics=metrics|dict(baseM=public['base']['zM'])
+            public['us']=quantities.equivalents(metrics)
         if row.get('stableId'):
             public['stableNumber']=ids.index(row['stableId'])+1
         measurements_selected.append(public)
@@ -178,6 +184,8 @@ def assemble(atlas,body,verify=False):
                 checks=check,warnings=list(dict.fromkeys(warnings)),training=training,files=files)
     if viewer:
         packet['viewer']=viewer
+    if body.get('includeUS') is True:
+        packet['usUnits']=quantities.NOTE
     packet['review']=survey.digest(packet)
     packet['prepared']=survey.timestamp()
     return packet,main
@@ -239,9 +247,11 @@ def records(packet,source,staging,grids,prior=None):
     if rows:
         columns=['number','title','description','kind','severity','material','baseMethod','baseM',
                  'stableNumber','epsg','gridUnit',*PUBLIC_RESULTS,'mapSHA256','surfaceSHA256','baselineSHA256']
+        if 'usUnits' in packet:
+            columns.extend(quantities.FIELDS)
         grid=packet['product']['frame']
         yield 'measurements.csv',csv_bytes(columns,(
-            {**row,**row['result'],'baseMethod':row.get('base',{}).get('method'),'baseM':row.get('base',{}).get('zM'),
+            {**row,**row['result'],**row.get('us',{}),'baseMethod':row.get('base',{}).get('method'),'baseM':row.get('base',{}).get('zM'),
              'epsg':grid['epsg'],'gridUnit':grid['unit'],'mapSHA256':row['product']['sha256'],
              'surfaceSHA256':row.get('surface',{}).get('sha256'),'baselineSHA256':row.get('baseline',{}).get('sha256')}
             for row in rows))

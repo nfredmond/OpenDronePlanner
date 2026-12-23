@@ -3,6 +3,8 @@ import {describe,humanSize,item,kindNames,projectUnit,tools,warning,
  type Check,type MeasureKind,type Observation,type Product} from './map_types';
 import {icon} from './icons';
 import {checkCell,diagnostic} from './residuals';
+import {quantityChoice,usDetail} from './quantities';
+import type {QuantitySchema} from './map_types';
 
 export function productInfo(p:Product){
  const f=p.frame;
@@ -19,7 +21,7 @@ export function productInfo(p:Product){
  <button id="map-verify">${icon('checks')}Verify saved copy</button></details>`;
 }
 
-export function draftInfo(kind:MeasureKind,points:XY[],p:Product){
+export function draftInfo(kind:MeasureKind,points:XY[],p:Product,us?:QuantitySchema){
  if(!points.length)return kind==='point'?'Click the map to place a note.':kind==='line'?'Click both ends of a span. Add vertices for a longer path.':
  'Click around the outline. The last vertex connects to the first.';
  if(kind==='point'){
@@ -33,8 +35,11 @@ export function draftInfo(kind:MeasureKind,points:XY[],p:Product){
    if(i<points.length-1||polygon)length+=Math.hypot(x-a,(y-b)*p.dy/p.dx);
    twice+=x*b-a*y;
  }
- const summary=polygon?n(Math.abs(twice)*p.resolution**2*p.dy/p.dx/2)+' m² · '+n(length*p.resolution)+' m perimeter':n(length*p.resolution)+' m';
- return points.length+' vertices · '+summary;
+ const area=Math.abs(twice)*p.resolution**2*p.dy/p.dx/2,distance=length*p.resolution;
+ const summary=polygon?n(area)+' m² · '+n(distance)+' m perimeter':n(distance)+' m';
+ const equivalent=us&&points.length>1?(polygon?' · '+n(area/us.fields.areaAcres[1],4)+' ac':'')+
+   ' · '+n(distance/us.fields.lengthFt[1])+' ft'+(polygon?' perimeter':''):'';
+ return points.length+' vertices · '+summary+equivalent;
 }
 
 export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],surface:string){
@@ -61,18 +66,19 @@ export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],sur
  <label>Name<input id="obs-name" maxlength="120" value="${esc(tools[kind])} ${count+1}"></label>
  ${surfaces.length?`<label>${compare?'Later surface':'Elevation surface'}<select id="obs-surface">${options(picks,surface)}</select></label>`:''}
  ${!surfaces.length&&!needed?'<small>Horizontal only. Add a matching, referenced surface to read heights.</small>':''}
- ${kind==='line'?`<label>Measured horizontal span · m<input type="number" min="0" step="any" id="obs-tape" placeholder="Optional, two targets only"></label>
+ ${['line','volume','change'].includes(kind)?quantityChoice():''}
+ ${kind==='line'?`<label><span>Measured horizontal span · <span data-unit>m</span></span><input type="number" min="0" step="any" id="obs-tape" placeholder="Optional, two targets only"></label>
  <small>Compare a level taped distance with grid distance. Scale can differ between ground and grid. This cannot establish position or height.</small>`:''}
  ${kind==='volume'?`<label>Base<select id="obs-base"><option value="boundary">Plane fitted to the boundary</option><option value="constant">Horizontal elevation</option></select></label>
  <div id="obs-base-option"></div>`:''}
  ${compare?'<div id="obs-comparison"></div>':''}
  ${kind==='volume'||kind==='change'?`
- <label>Assumed height bias · m<input type="number" min="0" step="any" id="obs-bias" placeholder="Enter a scenario"></label>
+ <label><span>Assumed height bias · <span data-unit>m</span></span><input type="number" min="0" step="any" id="obs-bias" placeholder="Enter a scenario"></label>
  <small>Shows how a uniform height offset affects volume. It does not estimate measurement uncertainty.</small>
  <details><summary>Material, weight and cost</summary>
  <label>Material<input id="obs-material" maxlength="80" placeholder="Optional"></label>
- <label>Bulk density · kg/m³<input type="number" min="0" step="any" id="obs-density"></label>
- <label>Price · USD/m³<input type="number" min="0" step="any" id="obs-cost"></label>
+ <label><span>Bulk density · <span data-unit>kg/m³</span></span><input type="number" min="0" step="any" id="obs-density"></label>
+ <label><span>Price · <span data-unit>USD/m³</span></span><input type="number" min="0" step="any" id="obs-cost"></label>
  <small>Applied to volume above the base or to positive change only.</small></details>`:''}
  ${kind==='point'?'<label>Priority<select id="obs-priority"><option value="note">Note</option><option value="review">Needs review</option><option value="urgent">Urgent</option></select></label>':''}
  <label>Description<textarea rows="2" id="obs-notes" maxlength="800" placeholder="Optional field context"></textarea></label>
@@ -115,7 +121,7 @@ export function chartPosition(row:Observation,index:number):XY{
  return points.at(-1)!;
 }
 
-export function observationDetail(row:Observation){
+export function observationDetail(row:Observation,schema:QuantitySchema,us:boolean){
  const r=row.result,change=row.kind==='change';
  const fields:[string,string,string,number?][]=[
   ['easting','Grid E',projectUnit(row.product),3],['northing','Grid N',projectUnit(row.product),3],['elevationM','Elevation','m',3],
@@ -126,7 +132,8 @@ export function observationDetail(row:Observation){
   ['belowM3',change?'Loss':'Below base','m³'],['netM3','Signed net','m³'],['sampledAreaM2','Sampled area','m²'],
   ['coveragePct','Valid coverage','%',1],['validCells','Valid cells','',0],['missingCells','Missing cells','',0],
   ['minM','Lowest cell','m'],['maxM','Highest cell','m'],['meanM','Mean elevation','m'],
-  ['deltaMeanM','Mean difference','m',3],['deltaRmsM','RMS difference','m',3],['biasM','Bias scenario','m',3],
+  ['deltaMeanM',row.kind==='volume'?'Mean above base (signed)':'Mean difference','m',3],
+  ['deltaRmsM',row.kind==='volume'?'RMS height from base':'RMS difference','m',3],['biasM','Bias scenario','m',3],
   ['sensitivityM3','Area × bias','m³'],['densityKgM3','Assumed density','kg/m³'],['aboveMassTonnes','Mass above','t'],
   ['usdPerM3','Assumed price','USD/m³'],['aboveValueUSD','Value above','USD']
  ];
@@ -134,6 +141,7 @@ export function observationDetail(row:Observation){
  <small>${esc(tools[row.kind])} · ${esc(row.severity)} · ${new Date(row.created).toLocaleDateString()}</small>
  <h2>${esc(row.title)}</h2><p>${esc(row.description)}</p>
  <div class="studio-actions"><button id="map-locate">${icon('expand')}Locate</button><button id="map-archive">Archive</button></div>
+ ${usDetail(row,schema,us)}
  ${profileChart(row)}
  ${change||row.kind==='volume'?'<div id="difference-layer"></div>':''}
  ${r.missingCells?warning('Partial coverage. Calculations exclude missing cells.'):''}

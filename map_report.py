@@ -6,6 +6,7 @@ import math
 
 import rasters
 import residuals
+import quantities
 
 KINDS={'point':'Field note','line':'Distance & profile','area':'Area','volume':'Volume',
        'stable':'Unchanged ground','change':'Surface change'}
@@ -183,6 +184,10 @@ def observation(row,grid=None):
             ('aboveMassTonnes','Mass above','t'),('aboveValueUSD','Value above','USD')]
     cards=[(label,n(r[key])+' '+unit if r[key] is not None else 'Unknown') for key,label,unit in fields if key in r]
     text=[]
+    if row.get('us'):
+        converted=[f"{label} {n(value, digits)} {unit}" if value is not None else f"{label} unknown"
+                   for label,value,unit,digits in quantities.labels(kind,row['us'])]
+        text.append('<b>US equivalents</b> · '+' · '.join(converted)+'.')
     if kind=='point':
         text.append(f"Grid E {n(r['easting'],3)} · N {n(r['northing'],3)} {row['product']['frame']['unit']}.")
     if row.get('surface'):
@@ -270,6 +275,8 @@ def render(packet,path,grids=None):
         cards+='<p>Insets show the first 12 volume and change observations in this report.</p>'
     tall=p['height']>p['width'] and len(brief['findings'])+len(brief['limitations'])+len(warnings)<1400
     methods=['Horizontal positions use the projected grid. Pixel spacing describes detail and cannot establish accuracy.']
+    if 'usUnits' in packet:
+        methods.append(e(packet['usUnits']))
     if any(row['kind'] in ('line','area','volume','stable','change') for row in rows):
         methods.append('Grid distances and plan areas can differ from measurements on the ground.')
     if any(row.get('surface') for row in rows) or (check and check['stats']['nVertical']):

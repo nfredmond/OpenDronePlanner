@@ -18,7 +18,8 @@ export type Pick={id:string;pixel?:XY;reason?:string;initialPixel?:XY;pickMethod
 export type Check={id:string;product:ProductRef;surface:ProductRef|null;stats:Record<string,number|null>;
   reference:Frame;rows:(Pick&{dx?:number;dy?:number;dz?:number;horizontalError?:number;omitted?:string;noHeight?:string})[];
   created:string;reviewer:string;scope:string;warnings:string[];register:string};
-export type Catalog={id:string;revision:string;products:Product[];measurements:Observation[];checks:Check[];register:Register|null;alerts:Record<string,string[]>};
+export type QuantitySchema={fields:Record<string,[source:string,scale:number,label:string,unit:string,precision:number]>;note:string};
+export type Catalog={id:string;revision:string;products:Product[];measurements:Observation[];checks:Check[];register:Register|null;alerts:Record<string,string[]>;quantities:QuantitySchema};
 export type Cache={id:string;run:string;asset:string};
 export type Project={id:string;name:string;runs:{id:string;assets?:string[];status:string}[]};
 export const kindNames={ortho:'Orthomosaic',dsm:'Surface model',dtm:'Terrain model',plan:'Plan overlay'};

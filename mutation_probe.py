@@ -19,7 +19,7 @@ def run_probes(cases):
             scratch = Path(directory)
             for f in ROOT.glob('*.py'):
                 shutil.copyfile(f, scratch / f.name)
-            if filename in ('client_export.py', 'client_viewer.py'):
+            if filename in ('client_export.py', 'client_viewer.py', 'quantities.py'):
                 (scratch / 'viewer').mkdir()
                 for asset in ('client.js', 'client.css'):
                     shutil.copyfile(ROOT / 'viewer' / asset, scratch / 'viewer' / asset)

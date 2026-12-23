@@ -27,6 +27,8 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  ${rows.some(r=>r.kind==='change'||r.kind==='volume')?`<div id="ship-grid-choice" hidden>
  <label class="check"><input type="checkbox" id="ship-grids">Include signed difference GeoTIFFs</label>
  <small>One georeferenced grid per selected volume or change area. These include differences below the reporting threshold, in meters.</small></div>`:''}
+ ${rows.length?`<label class="check"><input type="checkbox" id="ship-us">Add US equivalents to measurements</label>
+ <small>Feet, acres, cubic yards and short tons alongside metric values in reports, the interactive map, CSV and JSON. Coordinates keep their grid units.</small>`:''}
  <label class="check"><input type="checkbox" id="ship-viewer">Include offline interactive map</label>
  <div id="ship-viewer-options" hidden><small>Includes a map preview and the selected findings. Open locally in a browser to pan, zoom and inspect. No installation or sign-in.</small>
    ${previous.length?`<label>Compare with an earlier map<select id="ship-earlier">${options([['','Current map only'],...previous.map(q=>[q.id,describe(q)] as [string,string])])}</select></label>
@@ -41,7 +43,7 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  const selected=()=>Array.from(host.querySelectorAll<HTMLInputElement>('[data-ship]:checked')).map(el=>el.dataset.ship!);
  const checked=(id:string)=>!!$<HTMLInputElement>(id)?.checked;
  const body=()=>({id:doc.id,product:p.id,revision:doc.revision,measurements:selected(),checks:val('ship-checks'),
-   includeViewer:checked('ship-viewer'),comparison:checked('ship-viewer')?val('ship-earlier'):'',comparisonReviewed:checked('ship-earlier-ack'),
+   includeUS:checked('ship-us'),includeViewer:checked('ship-viewer'),comparison:checked('ship-viewer')?val('ship-earlier'):'',comparisonReviewed:checked('ship-earlier-ack'),
    includeMap:checked('ship-map'),metadataReviewed:checked('ship-ack'),includeDifferences:checked('ship-grids'),
    brief:{title:val('ship-title'),author:val('ship-author'),client:val('ship-client'),findings:val('ship-findings'),limitations:val('ship-limits')}});
  let serial=0;

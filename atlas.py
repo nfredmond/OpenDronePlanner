@@ -17,6 +17,7 @@ import rasters
 import survey
 import client_export
 import map_report
+import quantities
 from transfer import save_json
 
 MAX_BYTES = 64 * 1024**3
@@ -153,7 +154,7 @@ class Atlas:
                         reasons.append('The upstream task has changed. This snapshot describes the archived bytes only.')
                 if reasons:
                     warnings[p['id']] = reasons
-            return {**doc, 'register':controls, 'alerts':warnings}
+            return {**doc, 'register':controls, 'alerts':warnings, 'quantities':quantities.schema()}
 
     def start_upload(self, body):
         cid = body['id']

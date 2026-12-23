@@ -124,6 +124,8 @@ def render(packet, path, earlier_path=None, grids=None):
     fields = ' · '.join(e(brief[key]) for key in ('client','author') if brief[key])
     label = 'SYNTHETIC PRACTICE' if packet['training'] else 'MAP REVIEW'
     warnings = ''.join(f'<p class="alert">{e(w)}</p>' for w in packet['warnings'])
+    if 'usUnits' in packet:
+        warnings+=f'<p>{e(packet["usUnits"])}</p>'
     styles=(ASSETS/'client.css').read_text(encoding='utf8')
     script=(ASSETS/'client.js').read_text(encoding='utf8')
     fingerprint=base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()

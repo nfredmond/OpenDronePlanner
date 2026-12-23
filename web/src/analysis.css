@@ -48,6 +48,11 @@
 .studio .wide{width:100%;justify-content:center;margin:9px 0 13px}
 .map-inspector button{font-size:13px;white-space:normal}
 .map-inspector .wide{padding:11px 12px}
+#quantity-note[hidden]{display:none}
+.map-inspector [data-unit]{color:#00695e;font-variant-numeric:tabular-nums}
+.map-inspector .customary{border:1px solid #ccdfdf;border-radius:6px;padding:10px 12px;margin:14px 0;background:#f4f9f9}
+.map-inspector .customary summary{font-size:13px;font-weight:650;color:#075e57;cursor:pointer}
+.customary .metric-rows{margin:6px 0 10px}
 .map-inspector label select,.map-inspector label input,.map-inspector textarea,.map-dialog input,.map-dialog select{color:var(--ink);border:1px solid #bfced6;border-radius:5px;padding:9px 10px;min-height:37px}
 .map-inspector select{text-overflow:ellipsis}
 .map-inspector input[type=range]{min-height:20px;accent-color:var(--green)}

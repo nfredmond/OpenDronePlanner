@@ -56,6 +56,10 @@ if __name__ == '__main__':
             ('incorrect physical print scale', 'POINTS=72/25.4', 'POINTS=72/24.5',
              'test_target_print.TargetTests.test_physical_layout_xref_and_ink_saver'),
         ]),
+        *group('quantities.py','test_quantities', [
+            ('price per cubic yard', "('usdPerM3', 1 / YARD3", "('usdPerM3', YARD3",
+             'test_quantities.UnitTests.test_unit_options_bound_to_review_and_cost_invariant'),
+        ]),
         *group('target_search.py','test_target_search', [
             ('lose search origin', 'dict(center=[x,y]', 'dict(center=[x-20,y]',
              'test_target_search.SearchTests.test_search_never_reads_reference_and_cannot_edit_a_pick'),
