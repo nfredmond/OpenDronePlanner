@@ -41,6 +41,19 @@ class FieldTests(unittest.TestCase):
         v=phone_summary('longitude,latitude\n179.99999,0\n-179.99999,0')
         self.assertAlmostEqual(v['drift'],2.2264,places=3)
         self.assertAlmostEqual(abs(v['longitude']),180)
+        example='latitude,longitude\n'+('39.000020,-121.000010\n'*1024)
+        revisit='latitude,longitude\n39.00001,-121\n39.00001,-121\n'
+        r=phone_summary(example,dict(latitude=39,longitude=-121),revisit)
+        self.assertAlmostEqual(r['radius95'],0.,places=7)
+        self.assertAlmostEqual(r['reference']['distance'],2.38,delta=.02)
+        self.assertAlmostEqual(r['running'][0]['distance'],r['running'][-1]['distance'])
+        self.assertEqual(r['running'][-1]['count'],1024)
+        self.assertLess(r['reference']['east'],0)
+        self.assertGreater(r['reference']['north'],2)
+        self.assertGreater(r['repeat']['distance'],1)
+        self.assertIsNone(r['accuracy'])
+        with self.assertRaisesRegex(ValueError,'over 1 km'):
+            phone_summary(example,dict(latitude=42,longitude=-121))
         for line in ['nan,1','100,1',',2','39,1','39,-121,0']:
             with self.assertRaises(ValueError):
                 phone_summary('latitude,longitude\n39,-121\n'+line)

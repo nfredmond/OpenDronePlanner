@@ -7,6 +7,9 @@
 .target-pin{display:grid;place-items:center;color:white;border-radius:50%;background:conic-gradient(#00695e 25%,#193648 0 50%,#00695e 0 75%,#193648 0);border:2px solid #fff;font-size:11px;font-weight:750;box-shadow:0 1px 6px #12212c72}.target-pin.check{border-radius:6px;background:#235db4}.target-pin.scale{background:#9b4c14}
 .visit-plot{display:grid;grid-template-columns:minmax(100px,1fr) 1.6fr;align-items:center;margin-top:15px;gap:10px}.visit-plot svg{max-width:180px;background:#eef5f6;width:100%}
 #visit-csv{border:1px solid #bdcbd0;border-radius:6px;padding:10px;resize:vertical;font:13px ui-monospace,monospace;max-width:100%}
+.visit-compare{background:#eef6f6;padding:12px;margin:14px 0;border-radius:7px}
+.visit-compare svg{display:block;width:100%;max-height:110px}
+#phone-logger{margin:8px 0}
 #visit-result{font-size:13px}.target-tools{display:flex;flex-wrap:wrap;gap:6px}.target-tools button{font-size:12px;flex:auto;padding:9px 6px}
 @media(max-width:500px){.visit-plot{grid-template-columns:1fr}.visit-plot svg{margin:auto}}
 @media print{.brief .ledger{max-width:420px}.brief .ledger dd{text-align:left}.brief h2{break-after:avoid}.brief tr{break-inside:avoid}}

@@ -100,7 +100,7 @@ def estimate(m, s, points, fp):
                     (not s['terrain'] and p['alt'] != s['altitude']) for p in points))
 
 
-def phone_summary(text):
+def phone_summary(text, reference=None, repeat=None):
     """Center and scatter in a local azimuthal equidistant frame, never a control fix."""
     if not isinstance(text, str) or len(text) > 4_000_000:
         raise ValueError('Use a CSV of up to 4 million characters for one stationary visit.')
@@ -132,9 +132,41 @@ def phone_summary(text):
     distances = sorted(math.dist(v, (x, y)) for v in xy)
     half = len(xy) // 2
     stride = max(1, math.ceil(len(xy) / 600))
-    return dict(role='scouting', count=len(xy), distinct=len(set(raw)), latitude=lat, longitude=lon,
+    result = dict(role='scouting', count=len(xy), distinct=len(set(raw)), latitude=lat, longitude=lon,
                 radius95=distances[math.ceil(.95 * len(xy)) - 1], maximum=distances[-1],
                 drift=math.dist(center(xy[:half]), center(xy[-half:])),
                 offsets=[[a - x, b - y] for a, b in xy[::stride]],
                 accuracy=None, warning='The radius describes scatter around this visit’s mean. '
                 'Repeated fixes can share the same bias. No absolute accuracy or height is established.')
+    if reference is not None:
+        if not isinstance(reference,dict):
+            raise ValueError('Enter the independently known WGS 84 position of the same target.')
+        ref_lon=finite(reference.get('longitude'),'Reference longitude',-180,180)
+        ref_lat=finite(reference.get('latitude'),'Reference latitude',-90,90)
+        a,_,d=GEOD.inv(ref_lon,ref_lat,lon,lat)
+        if d>1000:
+            raise ValueError('Reference is over 1 km from the visit. Check the point, datum and coordinate order.')
+        result['reference']=dict(distance=d,east=d*math.sin(math.radians(a)),north=d*math.cos(math.radians(a)))
+    if repeat is not None:
+        second=phone_summary(repeat, reference)
+        delta=GEOD.inv(lon,lat,second['longitude'],second['latitude'])[2]
+        if delta>1000:
+            raise ValueError('The two visits are over 1 km apart. Choose the same target.')
+        result['repeat']=dict(distance=delta,radius95=second['radius95'],count=second['count'],
+                              reference=second.get('reference'))
+    # Selected cumulative means show drift or convergence. No assumption of independent samples.
+    sequence=[]
+    count=1
+    while count<len(xy):
+        sequence.append(count)
+        count*=2
+    sequence.append(len(xy))
+    result['running']=[]
+    for count in sequence:
+        mx,my=center(xy[:count])
+        item=dict(count=count,shift=math.hypot(mx-x,my-y))
+        if reference is not None:
+            cx,cy,_=GEOD.fwd(*raw[0],math.degrees(math.atan2(mx,my)),math.hypot(mx,my))
+            item['distance']=GEOD.inv(ref_lon,ref_lat,cx,cy)[2]
+        result['running'].append(item)
+    return result

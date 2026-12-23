@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>Scouting log | OpenDronePlanner</title>
+<style>
+*{box-sizing:border-box}html{background:#eff4f5;color:#112f40;font:16px/1.45 system-ui,sans-serif}
+body{margin:auto;max-width:570px;padding:20px}
+header{display:flex;align-items:center;gap:10px;margin:8px 0 32px;font-weight:700}
+header svg{background:#112f40;border-radius:9px}h1{font-size:30px;letter-spacing:-.04em;margin:0}
+label{font-size:13px;font-weight:600;display:block}input,button{font:inherit;color:inherit;border:1px solid #b5cbd2;background:white;border-radius:7px;padding:13px}
+input{display:block;width:100%;margin-top:5px;font-size:16px}button{font-size:15px;font-weight:600;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}.row button{flex:1}.main{color:white;background:#00695e;border-color:#00695e}
+button:disabled{opacity:.45;cursor:default}small,p{color:#425f6d}small{display:block;font-size:13px}
+section{padding:18px;background:white;border:1px solid #d0dfe4;border-radius:10px;margin:18px 0}
+.output{display:grid;grid-template-columns:1fr 1fr;gap:12px}b{font-weight:650;font-variant-numeric:tabular-nums;font-size:22px}
+#status{font-size:14px;color:#135f55;overflow-wrap:anywhere}#position{font-variant-numeric:tabular-nums;margin:10px 0}
+.warn{font-size:14px;background:#fff0ce;border-left:3px solid #a55410;color:#6c360e;padding:12px}
+</style>
+<header><svg width="36" height="36" viewBox="0 0 32 32"><path d="M6 25V8h20v16H13v-9h6" fill="none" stroke="#85edce" stroke-width="2.5"/><circle cx="6" cy="25" r="2" fill="#ffd596"/></svg>OpenDronePlanner</header>
+<h1>Log a stationary visit</h1>
+<p>Stand at one marked spot. Set the phone down, keep this page open and allow location when prompted. Save a separate CSV for each visit.</p>
+<div class="warn">Scouting only. Phone location can include fused or repeated readings. A stable result can still miss the target by meters.</div>
+<section>
+<label>Target ID<input id="marker" autocomplete="off" maxlength="36" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" placeholder="e.g. A12" required></label>
+<div class="row"><button id="start" class="main">Start logging</button><button id="stop" disabled>Stop</button></div>
+<p role="status" id="status">Location is off.</p>
+<div class="output"><div><small>Fresh readings</small><b id="count">0</b></div><div><small>First to last</small><b id="elapsed">0 s</b></div></div>
+<p id="position">Waiting for a reading</p><small id="reported">Device-reported accuracy is an estimate.</small>
+<div class="row"><button id="save" class="main" disabled>Save CSV</button><button id="clear" disabled>New visit</button></div>
+</section>
+<small>OpenDronePlanner keeps these readings in this tab until you clear or close it. This file sends no data to a server. Your device’s location service may use network signals. Treat the CSV as private location data.</small>
+<p>In the desktop app, go to Plan, then Check phone GPS scatter. Import the CSV. Return later to the same target to compare visits.</p>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const rows=[];
+let watch=null,started=false,generation=0;
+function note(message){el('status').textContent=message;}
+function sync(){
+ const running=watch!==null;
+ el('start').disabled=running||started;
+ el('marker').disabled=running||rows.length>0;
+ el('stop').disabled=!running;
+ el('clear').disabled=running||!rows.length;
+ el('save').disabled=running||rows.length<2;
+ el('count').textContent=rows.length;
+ el('elapsed').textContent=(rows.length>1?Math.round((rows.at(-1).timestamp-rows[0].timestamp)/1000):0)+' s';
+}
+function stop(message){
+ if(watch!==null)navigator.geolocation.clearWatch(watch);
+ generation++;watch=null;started=rows.length>0;sync();
+ note(message||(rows.length>=2?'Stopped. Save your private CSV before closing.':'Stopped. A visit needs at least two fresh readings.'));
+}
+el('start').onclick=()=>{
+ if(!el('marker').reportValidity()||!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,35}$/.test(el('marker').value))return;
+ if(!window.isSecureContext||!navigator.geolocation){
+   note('Location is unavailable in this browser. Use a GPS logging app with latitude and longitude CSV export.');return;
+ }
+ const visit=++generation;
+ note('Requesting location. Keep the screen awake.');
+ try{
+   watch=navigator.geolocation.watchPosition(point=>{
+     if(generation!==visit)return;
+     const c=point.coords,t=point.timestamp;
+     if(!Number.isFinite(t)||!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||rows.length&&t<=rows.at(-1).timestamp)return;
+     rows.push({timestamp:t,latitude:c.latitude,longitude:c.longitude,accuracy:c.accuracy});
+     el('position').textContent=c.latitude.toFixed(7)+', '+c.longitude.toFixed(7);
+     el('reported').textContent='Device estimate · '+(Number.isFinite(c.accuracy)?c.accuracy.toFixed(1)+' m':'unknown')+'. No independent check.';
+     note('Recording. The phone controls the update rate.');sync();
+     if(rows.length===25000)stop('Visit limit reached. Save the CSV.');
+   },error=>{
+     if(generation!==visit)return;
+     if(error.code===1)stop('Location was blocked. Check browser permissions or use a GPS logger app.');
+     else note('No fresh reading. Keep the phone still under open sky or tap Stop.');
+   },{enableHighAccuracy:true,maximumAge:0,timeout:30000});
+   sync();
+ }catch(error){stop('Location unavailable. Use a GPS logging app that exports decimal degrees.');}
+};
+el('stop').onclick=()=>stop();
+el('clear').onclick=()=>{
+ if(rows.length&&!confirm('Clear this visit? Save the CSV first if you need it.'))return;
+ rows.length=0;started=false;sync();note('Ready for a new visit.');
+ el('position').textContent='Waiting for a reading';
+ el('reported').textContent='Device-reported accuracy is an estimate.';
+};
+el('save').onclick=()=>{
+ const marker=el('marker').value;
+ const text='latitude,longitude,time_utc,device_estimate_m,target,role\r\n'+rows.map(r=>[
+    r.latitude,r.longitude,new Date(r.timestamp).toISOString(),r.accuracy,marker,'scouting'].join(',')).join('\r\n');
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));
+ a.download='scouting-'+marker+'-'+rows[0].timestamp+'.csv';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ note('Check that the file saved before clearing this visit.');
+};
+window.addEventListener('pagehide',()=>{if(watch!==null)stop('Page hidden. Recording stopped.');});
+</script>
+</html>

@@ -1,4 +1,7 @@
+/// <reference types="vite/client" />
 import './field.css';
+import logger from './phone-logger.html?raw';
+import {download,val} from './workspace';
 
 export type Camera = {name:string; diagonal:number; imageWidth:number; imageHeight:number; interval:number; sensorWidth:number; sensorHeight:number; focalLength:number};
 export type Target = {lon:number; lat:number; role:'control'|'check'|'scale'};
@@ -11,6 +14,9 @@ type FieldReport = {acquisition:Estimate; footprint:{width:number;height:number;
 type Visit = {
   count:number; distinct:number; latitude:number; longitude:number; radius95:number; maximum:number; drift:number;
   offsets:[number,number][]; warning:string;
+  reference?:{distance:number;east:number;north:number};
+  repeat?:{count:number;radius95:number;distance:number;reference?:{distance:number}};
+  running:{count:number;distance?:number}[];
 };
 const fmt=(n:number,d=2)=>n.toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d});
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -65,21 +71,40 @@ const example=`latitude,longitude
 39.000021,-121.000010
 39.000018,-121.000010`;
 export function phoneDialog(open:(title:string,html:string)=>void, api:<T>(path:string,body?:unknown)=>Promise<T>){
-  open('Phone scouting',`<p>A longer average may settle on the wrong spot. Reflected signals and other shared errors can shift every reading together. The phone attached to a survey rover displays the receiver’s solution.</p>
+  open('Phone scouting',`<p><b>A longer average may settle on the wrong spot.</b> Reflected signals and shared errors can shift every reading together. A phone attached to a survey rover displays the receiver’s solution.</p>
     <p>Set your phone down over a single target. Import one visit in time order from a GPS logger. Repeat later under different satellite geometry. Use an independently known point to test offsets.</p>
+    <details><summary>Get the phone logger</summary><div><button id="phone-logger">Save phone logger · HTML</button>
+      <p>Transfer the file to your phone and open it in a browser. Logging starts only after you request it and allow location. Keep the screen awake. Save the CSV before closing the page.</p>
+      <small>Some mobile browsers block location or scripts in local files. In that case use a GPS logger that exports latitude and longitude. The browser may blend GPS, Wi-Fi and other sensors.</small></div></details>
     <label class="field">Stationary fixes · WGS 84 decimal degrees<input type="file" id="visit-file" accept=".csv,.txt"></label>
     <label class="field">Or paste CSV<textarea rows="4" id="visit-csv" placeholder="latitude,longitude"></textarea></label>
+    <details id="phone-compare"><summary>Compare a return visit or known position</summary><div>
+    <label class="field">Second visit to this target · optional CSV<input id="visit-repeat" type="file" accept=".csv,.txt"></label>
+    <div class="grid"><label class="field">Known latitude<input id="ref-lat" type="number" min="-90" max="90" step="any"></label>
+    <label class="field">Known longitude<input id="ref-lon" type="number" min="-180" max="180" step="any"></label></div>
+    <small>Use an independently known WGS 84 position in decimal degrees. Leave both blank if unavailable. Check datum, epoch and mark identity first.</small></div></details>
     <div class="row"><button class="primary" id="visit-run">Measure scatter</button><button id="visit-example">Synthetic example</button></div>
     <div id="visit-result" aria-live="polite"></div>
     <p>Use a tape for scale checks. For absolute control, rent a corrected receiver or ask a qualified surveyor for control and separate checks. Phone fixes never enter the control file.</p>`);
   const input=$<HTMLTextAreaElement>('visit-csv'), out=$('visit-result');
+  $('phone-logger').onclick=()=>download('OpenDronePlanner-phone-logger.html',logger,'text/html;charset=utf-8');
+  const repeat=$<HTMLInputElement>('visit-repeat');
+  let sequence=0,synthetic=false;
   const run=async()=>{
-    const csv=input.value;
+    const csv=input.value,id=++sequence;
     out.textContent='Reading fixes…';
     try {
-      const visit=await api<Visit>('phone',{csv});
-      if(csv!==input.value)return;
+      const file=repeat.files?.[0];
+      if(file&&file.size>4_000_000)throw Error('Limit the second visit to 4 MB.');
+      const latitude=val('ref-lat'),longitude=val('ref-lon');
+      if(Boolean(latitude)!==Boolean(longitude))throw Error('Enter both known coordinates, or leave both blank.');
+      const visit=await api<Visit>('phone',{csv,repeat:file?await file.text():undefined,
+        reference:latitude&&longitude?{latitude,longitude}:undefined});
+      if(csv!==input.value||id!==sequence)return;
       const k=62/(visit.maximum||1);
+      const a=visit.reference,b=visit.repeat;
+      const ceiling=Math.max(.1,...visit.running.map(v=>v.distance||0));
+      const line=visit.running.map((v,i)=>[6+306*i/Math.max(1,visit.running.length-1),80-72*(v.distance||0)/ceiling].join(',')).join(' ');
       out.innerHTML=`<div class="visit-plot">
         <svg viewBox="-76 -76 152 152" role="img" aria-label="Offsets east and north from visit mean. Ring covers 95 percent of fixes.">
          <circle r="${k*visit.radius95}" fill="#d6efe8" stroke="#00695e" stroke-dasharray="3 3"/>
@@ -88,17 +113,36 @@ export function phoneDialog(open:(title:string,html:string)=>void, api:<T>(path:
          <text x="4" y="-63" font-size="10">N</text></svg>
         <dl class="ledger"><dt>Fixes / distinct</dt><dd>${visit.count} / ${visit.distinct}</dd><dt>95% scatter radius</dt><dd>${fmt(visit.radius95)} m</dd><dt>Farthest fix</dt><dd>${fmt(visit.maximum)} m</dd><dt>First to last half</dt><dd>${fmt(visit.drift)} m</dd></dl></div>
         <p>Scouting center · ${visit.latitude.toFixed(6)}, ${visit.longitude.toFixed(6)}<br><small>${visit.offsets.length} fixes plotted. Statistics include all fixes.</small></p>
-        ${csv===example?'<p class="caution">Synthetic example. The known point is 39.000000, −121.000000. The cluster is about 2.4 m away despite its small spread.</p>':''}
+        ${csv===example?'<p class="caution">Synthetic example. The known point is 39.000000, −121.000000. Compare the offset with the 95% scatter radius.</p>':''}
+        ${a?`<div class="visit-compare"><b>Mean offset from the stated reference · ${fmt(a.distance)} m</b>
+          <p>East ${fmt(a.east)} m · North ${fmt(a.north)} m</p>
+          <svg viewBox="0 0 320 92" role="img" aria-label="Distance from the reference after successive groups of readings">
+          <path d="M6 8H312 M6 44H312 M6 80H312" stroke="#b3cbd4" stroke-dasharray="3 3"/>
+          <polyline points="${line}" fill="none" stroke="#00695e" stroke-width="2.5"/>
+          ${line.split(' ').map(pair=>`<circle cx="${pair.split(',')[0]}" cy="${pair.split(',')[1]}" r="3" fill="#00695e"/>`).join('')}</svg>
+          <small>Distance from known point, 0 to ${fmt(ceiling)} m. Cumulative samples from 1 to ${visit.count}, doubling until the final group. First fix ${fmt(visit.running[0].distance!)} m away. This test applies only to this visit and reference.</small></div>`:''}
+        ${b?`<p><b>Return visit · ${fmt(b.distance)} m between centers</b><br>${b.count} readings · 95% scatter ${fmt(b.radius95)} m${b.reference?' · Reference offset '+fmt(b.reference.distance)+' m':''}. Common biases can affect both visits.</p>`:''}
         <b>Absolute accuracy unknown</b><p>${visit.warning}</p>`;
-    } catch(e){out.textContent=String(e);}
+    } catch(e){if(id===sequence)out.textContent=String(e);}
   };
-  input.oninput=()=>out.replaceChildren();
+  const invalidate=()=>{sequence++;out.replaceChildren();};
+  for(const el of [input,repeat,$('ref-lat'),$('ref-lon')])el.oninput=invalidate;
+  const clearExample=()=>{
+    if(synthetic){$<HTMLInputElement>('ref-lat').value='';$<HTMLInputElement>('ref-lon').value='';synthetic=false;}
+  };
+  input.oninput=()=>{clearExample();invalidate();};
+  for(const id of ['ref-lat','ref-lon'])$(id).oninput=()=>{synthetic=false;invalidate();};
   $('visit-run').onclick=run;
-  $('visit-example').onclick=()=>{input.value=example;void run();};
+  $('visit-example').onclick=()=>{
+    input.value=example;repeat.value='';synthetic=true;
+    $<HTMLInputElement>('visit-file').value='';
+    $<HTMLInputElement>('ref-lat').value='39';$<HTMLInputElement>('ref-lon').value='-121';void run();
+  };
   $<HTMLInputElement>('visit-file').onchange=async e=>{
     const file=(e.target as HTMLInputElement).files?.[0];
     if(!file)return;
     if(file.size>4_000_000){out.textContent='Use a CSV up to 4 MB.';return;}
+    clearExample();
     input.value=await file.text();await run();
   };
 }
