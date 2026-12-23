@@ -22,6 +22,10 @@ CASES=[
  ('failed startup cleanup',"if started_here:","if False:",False),
  ('later pages',"if not link:return","return",False),
  ('pagination host',"if parsed.netloc and parsed.netloc!=f'127.0.0.1:{self.port}':","if False:",False),
+ ('uploads while busy',"if not self.ready or self.active():return False\n            self.compose('exec'","if not self.ready:return False\n            self.compose('exec'",False),
+ ('chunked uploads',"'-name','tmp*.upload'","'-name','*'",False),
+ ('fresh uploads',"'-mmin','+5'","'-mmin','+0'",False),
+ ('cleanup after a run',"if any(r['id'] in waiting and","if any(False and",False),
  ('full WebODM jobs',"t.get('status') in (None,10,20)","t.get('status') in (None,10)",False),
 ]
 

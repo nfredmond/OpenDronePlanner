@@ -233,7 +233,7 @@ class Processing:
                 if running.strip():
                     previous=json.loads(self.compose_path.read_text());self.port=int(previous['services']['webapp']['ports'][0].split(':')[1])
                     node=previous['services']['node-odx-1'];self.mode='cdi' if node.get('devices') else 'cuda' if node.get('gpus') else 'cpu'
-                    self.authenticate();self.ready=True;self.message='Reconnected to the existing processing session. Finish its runs before changing acceleration.';return self.status()
+                    self.authenticate();self.ready=True;self.message='Reconnected to the existing processing session. Finish its runs before changing acceleration.';self.clear_uploads();return self.status()
             if mode=='cuda':
                 tool=self.config.get('cdiTool')
                 if tool and platform.system()=='Linux':
@@ -265,6 +265,7 @@ class Processing:
                 except Exception:time.sleep(2)
             else:raise ValueError('WebODM did not become ready. Check the engine log and Docker memory allocation.')
             self.authenticate();self.ready=True;self.message='WebODM and ODX are ready. '+('CPU processing.' if mode=='cpu' else 'CUDA container access confirmed. Supported stages use the GPU.')
+            self.clear_uploads()
             return self.status()
         except Exception as e:
             self.message='Engine start failed: '+str(e)
@@ -414,6 +415,21 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             return
 
     def refresh(self,cid):
+        waiting={r['id'] for r in self.read(cid)['runs'] if r['status'] in ('Queued','Processing')}
+        c=self.refresh_runs(cid)
+        if any(r['id'] in waiting and r['status'] not in ('Queued','Processing') for r in c['runs']):self.clear_uploads()
+        return c
+    def clear_uploads(self):
+        """WebODM copies every upload into its project, then keeps the temporary file for a day.
+        Only settled request files are removed. Chunked uploads and exports use other names."""
+        try:
+            if not self.ready or self.active():return False
+            self.compose('exec','-T','webapp','find','/webodm/app/media/tmp','-maxdepth','1','-type','f','-name','tmp*.upload','-mmin','+5','-delete',timeout=60)
+            return True
+        except (ValueError,OSError,subprocess.TimeoutExpired,http.client.HTTPException):
+            # Leftovers cost space, never results. The next start tries again.
+            return False
+    def refresh_runs(self,cid):
         with self.lock:
             c=self.read(cid)
             if not self.ready:return c
@@ -459,7 +475,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if action=='remove':
             with self.lock:
                 current=self.read(c['id']);self.forget_task(survey.lookup(current['runs'],run['id']))
-                self.write(current);return current
+                self.write(current)
+            self.clear_uploads();return current
         if action=='restart':
             with self.lock:
                 current=self.read(c['id'])
@@ -475,6 +492,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         return self.api(self.run_path(c,run)+'output/?line=0')
     def stop(self):
         if self.busy.is_set() or self.delivery_lock.locked():raise ValueError('Wait for the capture upload or delivery export to finish.')
+        self.clear_uploads()
         if self.compose_path.exists():self.compose('stop',timeout=90)
         self.ready=False;self.token=None;self.session=None;self.message='Processing stopped. Captures and results are retained.';return self.status()
     def pages(self,path):

@@ -80,13 +80,32 @@ class CaptureTests(unittest.TestCase):
   with patch.object(self.p,'api',side_effect=EngineError(500,'Busy.')),self.assertRaisesRegex(ValueError,'500'):self.p.refresh(self.id)
  def test_remove_engine_copy_keeps_the_record(self):
   self.engine_run();calls=[]
-  with patch.object(self.p,'api',side_effect=lambda path,body=None,**kw:calls.append(path)):
-   run=self.p.control(dict(id=self.id,run='a'*32,action='remove'))['runs'][0]
+  with patch.object(self.p,'api',side_effect=lambda path,body=None,**kw:calls.append(path)),patch.object(self.p,'clear_uploads') as clear:
+   run=self.p.control(dict(id=self.id,run='a'*32,action='remove'))['runs'][0];clear.assert_called_once()
    self.assertEqual(calls,['projects/1/tasks/a/remove/']);self.assertEqual((run['status'],run['assets'],run['processingTime']),('Completed',[],5))
    with self.assertRaisesRegex(ValueError,'no copy'):self.p.control(dict(id=self.id,run='a'*32,action='restart'))
    c=self.p.read(self.id);c['runs'][1]['status']='Processing';self.p.write(c)
    with self.assertRaisesRegex(ValueError,'Cancel this run'):self.p.control(dict(id=self.id,run='b'*32,action='remove'))
   self.assertEqual(len(calls),1)
+ def test_leftover_uploads_clear_only_when_idle_and_settled(self):
+  with patch.object(self.p,'compose',return_value='') as compose,patch.object(self.p,'active',return_value=False) as active:
+   self.assertFalse(self.p.clear_uploads());compose.assert_not_called()
+   self.p.ready=True;self.assertTrue(self.p.clear_uploads())
+   args=compose.call_args.args;self.assertEqual(args[:5],('exec','-T','webapp','find','/webodm/app/media/tmp'))
+   for flag,value in (('-maxdepth','1'),('-type','f'),('-name','tmp*.upload'),('-mmin','+5')):self.assertEqual(args[args.index(flag)+1:][:1],(value,))
+   self.assertEqual(args[-1],'-delete')
+   active.return_value=True;compose.reset_mock();self.assertFalse(self.p.clear_uploads());compose.assert_not_called()
+   active.return_value=False;compose.side_effect=ValueError('Synthetic engine failure');self.assertFalse(self.p.clear_uploads())
+ def test_uploads_clear_once_when_a_run_finishes_and_before_the_stack_stops(self):
+  self.engine_run();c=self.p.read(self.id);c['runs'][0]['status']='Processing';c['runs'][1]['status']='Completed';self.p.write(c)
+  state={'status':20,'processing_time':5,'available_assets':[]}
+  with patch.object(self.p,'clear_uploads') as clear,patch.object(self.p,'api',side_effect=lambda path,*a,**kw:dict(state) if path.endswith('/a/') else {'status':40,'processing_time':5,'available_assets':[]} if path.endswith('/b/') else ''):
+   self.p.refresh(self.id);self.assertEqual(clear.call_count,0)
+   state['status']=40;self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
+   self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
+  order=[];self.p.compose_path.write_text('{}')
+  with patch.object(self.p,'clear_uploads',side_effect=lambda:order.append('clear')),patch.object(self.p,'compose',side_effect=lambda *a,**kw:order.append(a[0])):self.p.stop()
+  self.assertEqual(order,['clear','stop'])
  def test_submission_that_never_reached_the_engine_leaves_no_run(self):
   self.upload('1.jpg');self.upload('2.jpg');self.p.ready=True
   def full(c,run,book,generated):

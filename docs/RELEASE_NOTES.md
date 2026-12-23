@@ -12,7 +12,7 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 - **Phone scouting.** Log phone positions, compare visits and see how far the average misses a known point. The app never treats these positions as survey control.
 - **Photo review.** Find damaged, duplicate or poorly placed photos before a long run. Exclude a photo without deleting it.
 - **Client delivery.** Build a reviewed ZIP with a report, an optional offline map, measurements and GIS files. US units are available.
-- **Storage.** Save captures on another drive, move them later, restore a lost original by checksum and remove finished runs from Docker.
+- **Storage.** Save captures on another drive, move them later, restore a lost original by checksum and remove finished runs from Docker. Temporary upload copies are cleared automatically.
 - **Field guide.** Open illustrated lessons inside the app or print them.
 
 ## Accuracy

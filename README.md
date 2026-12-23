@@ -2,7 +2,7 @@
 
 Plan an image survey, process the photographs, measure the results and give a client a map they can open offline. OpenDronePlanner is free desktop software. Projects stay on your computer. No ODP account or subscription is required.
 
-**Version 2.1.0-beta.1 is a local release candidate.** The download links below lead to published releases. The [2.0.0 release](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0) predates the Analyze workspace and the new field tools.
+**The [2.1 beta](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1) adds the Analyze workspace, ground control and the new field tools.** The stable 2.0.0 release predates them.
 
 ## Start with what you have
 
@@ -17,6 +17,8 @@ Plan an image survey, process the photographs, measure the results and give a cl
 [Illustrated field guide](docs/FIELD_GUIDE.html) · [Photo processing and analysis](docs/PROCESSING.md) · [Verification record](docs/VERIFICATION.md) · [Feature coverage](docs/FEATURES.md)
 
 ## Published downloads
+
+Get the beta installers from the [2.1.0-beta.1 page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1). The table below links to the stable 2.0.0 release.
 
 [Published releases](https://github.com/nfredmond/OpenDronePlanner/releases) · [Installation and build guide](docs/DISTRIBUTION.md)
 

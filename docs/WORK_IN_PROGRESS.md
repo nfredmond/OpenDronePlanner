@@ -1,17 +1,17 @@
 # OpenDronePlanner 2.1 beta handoff
 
-Version 2.1.0-beta.1 is ready for owner review as a local candidate. It is committed on `main` and has not been pushed, tagged or published. The public release is still [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0).
+Version 2.1.0-beta.1 is released from the `v2.1.0-beta.1` tag as a [prerelease](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1). The stable release remains [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0).
 
 ## Current evidence
 
-The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The Windows bundle passed its launch test. No beta installer has been built on any platform.
+The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The release page carries the launch evidence for all four platforms.
 
-## Before a public beta
+## Before a stable 2.1
 
-1. Try the Windows bundle by hand, including the native folder picker and a capture on a second drive.
+1. Install the Windows beta and try it by hand, including the native folder picker and a capture on a second drive.
 2. Fly a small Mini 4 Pro site. Compare the planned interval, spacing and coverage with the saved photos.
-3. Push the commits and run Checks. Start the installer workflow from a beta tag, which builds four platforms and creates a draft.
-4. Inspect all four launch records and screenshots, then compare checksums before publishing.
+3. Collect beta reports from each platform, including a reconstruction on macOS.
+4. Tag the release. Inspect all four launch records and screenshots, then compare checksums before publishing the draft.
 
 ## Known gaps
 

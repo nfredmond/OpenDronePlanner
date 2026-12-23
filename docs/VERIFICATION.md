@@ -4,7 +4,7 @@ The 2.1 beta checks come first. The 2.0 record follows.
 
 ## Photogrammetry beta, 23 December 2026
 
-Version 2.1.0-beta.1 is a local candidate. Windows is the only platform with a tested desktop bundle. No beta installer has been published.
+These checks cover version 2.1.0-beta.1 before release. The [release page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1) carries the launch record and screenshots from the tagged build on each platform in `native-launch-evidence.zip`.
 
 ### Mini 4 Pro positions with and without control
 
@@ -41,11 +41,12 @@ The Helenenschacht targets were withheld from the engine but examined after each
 
 ### Software checks
 
-- The Linux suite passes in all 27 test modules, 188 tests. On Windows, 24 modules pass. The other three cover Linux controller transfer and cannot load there.
-- 114 deliberate faults were caught by failed assertions. 26 unchanged controls survived.
+- The Linux suite passes in all 27 test modules, 190 tests. On Windows, 24 modules pass. The other three cover Linux controller transfer and cannot load there.
+- 118 deliberate faults were caught by failed assertions. 26 unchanged controls survived.
 - A browser run on synthetic data covered low disk space, an interrupted and resumed import, an unconfirmed upload, restoring a lost original, dropped folders, moving a capture both ways, a removed engine copy and a disconnected folder. Layouts were inspected from 320 to 1,512 pixels wide.
 - Saving a capture record while another thread read it failed 118 of 119 times on Windows. With a shared lock, 197 of 197 saves succeeded with no read errors.
-- Removing the engine copies of two test runs freed space inside Docker. The capture record and saved maps remained.
+- Removing the engine copies of six test runs freed space inside Docker. The capture records and saved maps remained.
+- WebODM keeps a temporary copy of each uploaded photo for a day. The app now clears settled copies when a run finishes, a run is removed, or the engine starts or stops. It cleared 487 real leftovers totaling 9.9 GB and left the finished run intact.
 - The Windows bundle opened from a folder with spaces in its name. It completed the practice measurement, the field guide and the two-date client export, then closed its port. All six recorded views were inspected.
 
 ### Untested in this beta
@@ -53,7 +54,7 @@ The Helenenschacht targets were withheld from the engine but examined after each
 - No aircraft was flown and no controller was connected. The timing, blur and coverage tools remain estimates until compared with a real flight.
 - The phone logger has run with simulated locations only.
 - The move between drives was tested with a simulated second drive. The browser test moved captures between folders on one disk.
-- The Windows installer, macOS and Linux beta bundles have not been built. The native folder picker was not clicked.
+- The release build opens the bundled app on each platform. It does not run the installers on clean computers or reconstruct photos on macOS. The native folder picker was not clicked.
 - No Trimble or other receiver has been connected. Import was tested with files.
 - Very large sites, thermal, multispectral and video reconstruction have not been validated.
 

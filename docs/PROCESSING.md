@@ -145,7 +145,7 @@ If an original is lost or damaged, choose the same file again in **Media**. ODP 
 
 Reconstruction also uses the drive that holds Docker's data. On Windows that is normally the system drive, even when captures are elsewhere. WebODM and the processing node each keep a copy of the selected files there, and working files need more. ODP asks you to confirm when free space is less than two copies plus 5 GB. That is a warning level. It does not predict how much a reconstruction will use.
 
-Each run also leaves photos and outputs inside Docker. Save the maps you need in **Analyze** or download them, then use **Remove engine copy** in **Results**. The originals, settings and saved maps remain in the capture. Docker can reuse the space for later runs. On Windows the drive may not show more free space, because Docker's disk file keeps its size.
+Each run also leaves photos and outputs inside Docker. Save the maps you need in **Analyze** or download them, then use **Remove engine copy** in **Results**. The originals, settings and saved maps remain in the capture. ODP also clears WebODM's temporary upload copies when nothing is processing. Docker can reuse the space for later runs. On Windows the drive may not show more free space, because Docker's disk file keeps its size.
 
 The app owns Compose project `odp-processing`. Its node accepts one task at a time with a 16 GB memory limit. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
 
