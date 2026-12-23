@@ -16,6 +16,8 @@ class FieldTests(unittest.TestCase):
         r = review(m)
         self.assertAlmostEqual(r['footprint']['gsd'],2.074,delta=.01)
         self.assertEqual(r['acquisition']['targetViews'],[2,0])
+        self.assertEqual(r['acquisition']['coverage'][0][:2],[-121,39])
+        self.assertAlmostEqual(r['acquisition']['coverage'][0][2],r['footprint']['height']/2)
         self.assertIsNone(r['acquisition']['motionPixels'])
         s.update(CAMERAS['mini48'], cameraModel='mini48', straight=False, interval=.5)
         q = review(m)
@@ -29,6 +31,7 @@ class FieldTests(unittest.TestCase):
         self.assertAlmostEqual(review(m)['acquisition']['routeGsd'][0],q['footprint']['gsd']/4)
         m['points'][1]['ground']=None
         self.assertIsNone(review(m)['acquisition']['routeGsd'])
+        self.assertEqual(review(m)['acquisition']['coverage'],[])
         self.assertRaises(ValueError,review,{**m,'targets':[dict(lon=float('nan'),lat=39,role='control')]})
 
     def test_phone_bias_and_wrap(self):

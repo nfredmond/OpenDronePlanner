@@ -5,7 +5,7 @@ export type Target = {lon:number; lat:number; role:'control'|'check'|'scale'};
 export type Estimate = {
   camera:string; interval:number; speedLimit:number; secondsBetween:number; motionPixels:number|null;
   timed:boolean; targetPixels:number; targetViews:(number|null)[]; routeGsd:number[]|null;
-  excludedPhotos:number; nadirPhotos:number; differentRoute:boolean;
+  excludedPhotos:number; nadirPhotos:number; differentRoute:boolean; coverage:[number,number,number][];
 };
 type FieldReport = {acquisition:Estimate; footprint:{width:number;height:number;spacing:number;photoSpacing:number;gsd:number}};
 type Visit = {

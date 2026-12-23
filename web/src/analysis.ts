@@ -1,0 +1,476 @@
+import {$,binary,esc,numberText as n,options,PixelView,val,type Api,type XY} from './workspace';
+import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,overlap,projectUnit,
+        compatible,toGrid,toPixel,tools,warning,type Cache,type Catalog,type Check,type MeasureKind,
+        type Observation,type Pick,type Product,type Project,type Tool} from './map_types';
+import {plot,CompareLayer} from './map_canvas';
+import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,productInfo} from './map_panels';
+import {importDialog} from './map_import';
+import {delivery} from './map_delivery';
+import {icon} from './icons';
+import './analysis.css';
+
+const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
+const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
+const viewFrame=(p:Product)=>`EPSG:${p.frame.epsg} · ${projectUnit(p)}`;
+
+/** Independent of the engine poller. All durable edits carry the catalog revision. */
+export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(cid:string)=>void){
+ const root=document.createElement('section');root.id='analysis';root.className='studio analysis hidden';
+ root.setAttribute('aria-label','Local map analysis');$('app').append(root);
+ let projects:Project[]=[],doc:Catalog|undefined,cid='',current:Product|undefined;
+ let view:PixelView|undefined,overlay:CompareLayer|undefined,tool:Tool='records',surfaceId='',earlierId='';
+ let focused='',highlight:XY|undefined,picks:Pick[]=[],vertices:XY[]=[],activeCheck=0;
+ let epoch=0,working=false,dirty=false,showMarks=true,probeTimer:ReturnType<typeof setTimeout>|undefined;
+ let probing=0;
+ const product=(id:string)=>doc?.products.find(p=>p.id===id);
+ const measures=()=>doc?.measurements.filter(r=>!r.archived&&r.product.id===current?.id)||[];
+ const checks=()=>doc?.checks.filter(c=>c.product.id===current?.id)||[];
+ const surfaces=()=>doc?.products.filter(p=>heights(p)&&current&&overlap(current,p))||[];
+ const post=<T>(action:string,params:Record<string,unknown>={})=>api<T>('processing/maps/'+action,{id:cid,...params});
+ function say(text:string,error=false){
+   if(!$('analysis-message'))return;
+   $('analysis-message').textContent=text;$('analysis-message').classList.toggle('caution',error);
+ }
+ const fail=(e:unknown)=>say(e instanceof Error?e.message:String(e),true);
+ const run=async(fn:()=>Promise<void>)=>{
+   if(working)return;
+   working=true;root.setAttribute('aria-busy','true');
+   try{await fn();}catch(e){fail(e);}finally{working=false;root.removeAttribute('aria-busy');}
+ };
+ const act=(id:string,fn:()=>void|Promise<void>)=>{
+   if($(id))$(id).onclick=()=>{if(!working)void Promise.resolve().then(fn).catch(fail);};
+ };
+ function canLeave(){
+   if(working)return false;
+   if(!dirty)return true;
+   return window.confirm('Leave this tool and discard the unsaved changes? Saved observations will remain.');
+ }
+ function reset(){
+   overlay?.clear();overlay=undefined;view?.destroy();view=undefined;
+   clearTimeout(probeTimer);probing++;
+   tool='records';focused='';highlight=undefined;picks=[];vertices=[];showMarks=true;dirty=false;surfaceId='';earlierId='';
+ }
+ function header(){
+   const projectOptions=projects.map(p=>[p.id,p.name] as [string,string]);
+   const list=doc?.products.filter(p=>p.kind!=='plan')||[];
+   return `<header class="analysis-bar">
+   <div class="analysis-select">${icon('open',19)}<label>Capture<select id="map-project" aria-label="Capture">${options(projectOptions.length?projectOptions:[['','No captures']],cid)}</select></label></div>
+   ${list.length?`<div class="analysis-select">${icon('process',19)}<label>Active map<select id="map-product" aria-label="Active map">${options(allProducts(list),current?.id)}</select></label></div>`:''}
+   <div class="map-state">${current?(current.source.type==='example'?'<span class="training-flag">Synthetic practice</span>':`<span>${esc(viewFrame(current))}</span>`):'Saved locally'}</div>
+   <button id="map-open">${icon('plus')}<span>Add GeoTIFF</span></button>
+   ${current?`<button class="primary" id="map-deliver">${icon('send')}<span>Deliver</span></button>`:''}</header>
+   <div role="status" id="analysis-message"></div>`;
+ }
+ function welcome(){
+   const completed=projects.find(x=>x.id===cid)?.runs.filter(r=>r.status==='Completed'&&r.assets?.includes('orthophoto.tif'))||[];
+   return `<main class="map-start"><div class="map-start-intro">
+   <small class="eyebrow">ANALYZE ON THIS COMPUTER</small><h1>Open a map to measure it.</h1>
+   <p>Start with a finished orthomosaic or surface. You can add a second flight, check field targets and prepare a client report without starting Docker.</p>
+   <div id="map-drop" class="map-drop">${icon('map',42)}
+   <div><b>Drop a GeoTIFF here</b><small>Projected orthomosaic, DSM, DTM or design overlay</small></div>
+   <button class="primary" id="map-browse">Choose file</button></div>
+   ${completed.length?`<h3>Completed runs in this capture</h3>${completed.map(r=>`<button data-cache-run="${r.id}">${icon('process')}Save orthomosaic · ${esc(r.id.slice(0,8))}</button>`).join('')}`:''}
+   ${doc?.products.some(p=>p.kind==='plan')?'<p>Add a map of the site to view your georeferenced plan as an overlay.</p>':''}
+   <p class="subtle">Import a map into the selected capture or create a new one in the import window. Only self-contained, north-up projected grids are supported.</p>
+   </div><article class="practice-banner"><div class="practice-art" aria-hidden="true">
+   <svg viewBox="0 0 400 250"><path stroke="#d9daca" stroke-width="32" fill="none" d="M-12 180H62L140 276M376 -6V214L320 260"/>
+   ${[0,1,2].map((i)=>`<g transform="translate(${[125,269,245][i]},${[99,94,192][i]}) scale(${[1,.79,.48][i]})">
+   ${Array.from({length:8},(_,k)=>`<path d="M-70 3 Q-65 -64 -11 -57 T68 -8 Q77 43 22 51 T-70 3Z" transform="translate(${k*1.4} ${k*-1}) scale(${1-k*.113})" stroke="#f9ebcb" stroke-width="1.5" vector-effect="non-scaling-stroke" fill="rgba(251,204,121,.075)"/>`).join('')}</g>`).join('')}
+   <path d="M49 29H202V171H49Z" stroke="#93ffeb" fill="#7cedce22" stroke-width="2.5"/>
+   <path d="M33 100 360 122" stroke="white" stroke-width="2" stroke-dasharray="6 4"/>
+   <circle cx="49" cy="29" r="6" fill="#0a655f" stroke="white" stroke-width="2"/><circle cx="202" cy="171" r="6" fill="#0a655f" stroke="white" stroke-width="2"/></svg></div>
+   <div><small class="eyebrow">SYNTHETIC PRACTICE SITE</small><h2>Measure a stockpile yard</h2>
+   <p>Explore two dates, an elevation profile, a fitted base and four checkerboard targets.</p>
+   <button id="map-example">${icon('play')}Open practice site</button></div></article></main>`;
+ }
+ function workspace(p:Product){
+   return `<main class="analysis-layout"><div class="map-stage">
+    <nav aria-label="Map tools" class="map-toolstrip">${mainTools.filter(k=>k!=='send').map(k=>`<button data-map-tool="${k}">${icon(k,18)}${tools[k]}</button>`).join('')}</nav>
+    <div class="map-wrap"><div class="pixel-view" id="map-viewport"></div>
+    <div class="map-topleft"><span class="north" title="Grid north is up">N ↑</span>
+    <button id="map-marks" aria-pressed="true" title="Show or hide saved shapes">${icon('hide',15)}<span>Shapes</span></button></div>
+    <div id="map-ramp"></div><div id="map-swipe"></div></div>
+    <div class="map-status"><span>${esc(viewFrame(p))} · ${n(p.resolution*100,2)} cm/cell</span>
+    <span id="map-location">Drag to pan · Scroll to zoom</span></div>
+   </div><aside class="map-inspector" aria-label="Active tool"><section id="map-panel"></section><div id="map-product-info">${productInfo(p)}</div></aside></main>`;
+ }
+ function add(cache?:Cache,file?:File){
+   if(!canLeave())return;
+   const frame=current?.frame||doc?.register?.frame;
+   importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),frame,cache,file);
+ }
+ function render(){
+   const p=current;
+   root.innerHTML=header()+(p?workspace(p):welcome());
+   $('map-project').onchange=()=>{
+     if(!canLeave()){$<HTMLSelectElement>('map-project').value=cid;return;}
+     void open(val('map-project'));
+   };
+   act('map-open',()=>add());
+   if(!p){
+     act('map-browse',()=>add());
+     act('map-example',()=>run(async()=>{
+       say('Building local practice surfaces…');
+       const result=await post<{id:string;product:string}>('example');
+       await open(result.id,undefined,result.product);
+     }));
+     const drop=$('map-drop');
+     drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
+     drop.ondragleave=()=>drop.classList.remove('over');
+     drop.ondrop=e=>{e.stopPropagation();e.preventDefault();drop.classList.remove('over');add(undefined,e.dataTransfer?.files[0]);};
+     root.querySelectorAll<HTMLButtonElement>('[data-cache-run]').forEach(b=>b.onclick=()=>add({id:cid,run:b.dataset.cacheRun!,asset:'orthophoto.tif'}));
+     return;
+   }
+   $('map-product').onchange=()=>{
+     if(!canLeave()){$<HTMLSelectElement>('map-product').value=p.id;return;}
+     current=product(val('map-product'));reset();render();
+   };
+   act('map-deliver',()=>choose('send'));
+   act('map-verify',()=>run(async()=>{
+     say('Rechecking the saved bytes…');await post('verify',{product:p.id});say('Saved bytes match the original SHA-256. This verifies file identity only.');
+   }));
+   act('map-marks',()=>{
+     showMarks=!showMarks;$('map-marks').setAttribute('aria-pressed',String(showMarks));
+     $('map-marks').querySelector('span')!.textContent=showMarks?'Shapes':'Hidden';view?.paint();
+   });
+   root.querySelectorAll<HTMLButtonElement>('[data-map-tool]').forEach(b=>b.onclick=()=>choose(b.dataset.mapTool as Tool));
+   const capture=cid;
+   view=new PixelView($('map-viewport'),p.width,p.height,
+     (window,signal)=>binary('maps/preview',{id:capture,product:p.id,window},signal),p.name);
+   view.onerror=fail;
+   view.draw=(ctx,v)=>{
+     overlay?.draw(ctx);plot(ctx,v,p,showMarks?measures():[],focused,vertices,tool,picks,highlight);
+   };
+   view.change=()=>overlay?.changed();
+   view.pick=pos=>handlePick(pos);
+   view.move=pos=>readLocation(pos);
+   surfaceId=heights(p)?p.id:surfaces().find(s=>
+    s.date===p.date&&((s.source.run&&s.source.run===p.source.run)||s.source.type==='example'&&p.source.type==='example'))?.id||'';
+   if(isSurface(p)){
+     const [lo,hi]=p.stretch[0];
+     $('map-ramp').innerHTML=`<span>${n(lo)}</span><i></i><span>${n(hi)} ${p.frame.zUnit==='unknown'?'raw':'m'}</span>`;
+   }
+   switchTool('records');
+   if(doc?.alerts[p.id]?.length)say(doc.alerts[p.id].join(' '),true);
+ }
+ async function open(id?:string,cache?:Cache,productId?:string){
+   const ticket=++epoch;
+   const preserve=cid===id?current?.id:undefined;
+   reset();root.innerHTML='<div id="analysis-message" role="status">Opening map workspace…</div>';
+   try{
+     const list=await api<Project[]>('processing/captures');
+     if(ticket!==epoch)return;
+     projects=list;
+     cid=projects.find(p=>p.id===(cache?.id||id))?.id||projects[0]?.id||'';
+     const next=cid?await post<Catalog>('read'):undefined;
+     if(ticket!==epoch)return;
+     doc=next;
+     const layers=doc?.products.filter(p=>p.kind!=='plan')||[];
+     current=layers.find(p=>p.id===(productId||preserve))||layers.find(p=>p.kind==='ortho')||layers[0];
+     onCapture(cid);
+     render();
+     if(cache)importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),doc?.register?.frame,cache);
+   }catch(e){if(ticket===epoch)fail(e);}
+ }
+ function readLocation(pos:XY|null){
+   if(!current)return;
+   const p=current,box=$('map-location');
+   clearTimeout(probeTimer);const ticket=++probing;
+   if(!pos){box.textContent='Drag to pan · Scroll to zoom';return;}
+   const [e,north]=toGrid(p,pos);
+   box.textContent='E '+n(e,3)+' · N '+n(north,3);
+   if(surfaceId&&tool!=='checks'){
+     probeTimer=setTimeout(async()=>{
+       try{
+         const r=await post<{height:number|null}>('probe',{product:p.id,surface:surfaceId,pixels:[pos]});
+         if(ticket===probing)box.textContent+=' · Z '+(r.height==null?'no data':n(r.height,3)+' m');
+       }catch(e){if(ticket===probing)fail(e);}
+     },150);
+   }
+ }
+
+ function choose(k:Tool,select=''){
+   if(working||!canLeave())return;
+   switchTool(k,select);
+ }
+ function switchTool(k:Tool,select=''){
+   overlay?.clear();overlay=undefined;highlight=undefined;
+   $('map-swipe').replaceChildren();
+   tool=k;focused=select;vertices=[];picks=[];dirty=false;activeCheck=0;say('');
+   root.querySelectorAll<HTMLButtonElement>('[data-map-tool]').forEach(b=>{
+     const on=b.dataset.mapTool===(tool==='stable'?'change':tool);
+     b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));
+   });
+   $('map-deliver').setAttribute('aria-pressed',String(k==='send'));
+   const panel=$('map-panel');
+   panel.parentElement!.scrollTop=0;
+   if(k==='records')records(panel);
+   else if(k==='compare')compare(panel);
+   else if(k==='checks')assess(panel);
+   else if(k==='send')delivery(panel,api,doc!,current!,measures(),checks(),say,()=>{dirty=true;});
+   else form(panel,k);
+   view?.paint();
+ }
+ function locate(row:Observation){
+   const positions=row.coordinates.map(point=>toPixel(current!,point));
+   const xs=positions.map(x=>x[0]),ys=positions.map(x=>x[1]);
+   const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+   if(view)view.focus([x+w/2,y+h/2],Math.min(10,.72*view.size[0]/(w||1),.72*view.size[1]/(h||1)));
+ }
+ function records(panel:HTMLElement){
+   const rows=measures(),scores=checks(),p=current!;
+   const entry=rows.find(r=>r.id===focused),check=scores.find(c=>c.id===focused);
+   const back=`<button class="back-list" id="back-list">← All observations</button>`;
+   if(entry){
+     panel.innerHTML=back+observationDetail(entry);
+     act('map-locate',()=>locate(entry));
+     act('map-archive',async()=>{
+       if(!window.confirm('Archive this observation? It will be removed from the active map and future handoffs.'))return;
+       await run(async()=>{
+         await post('archive',{observation:entry.id,revision:doc!.revision});
+         doc=await post<Catalog>('read');switchTool('records');say('Observation archived. The original record is retained locally.');
+       });
+     });
+     const chart=panel.querySelector<SVGSVGElement>('.elev-chart svg');
+     if(chart){
+       const points=entry.result.profile!;
+       chart.onpointermove=e=>{
+         const rect=chart.getBoundingClientRect();
+         const i=Math.max(0,Math.min(points.length-1,Math.round((e.clientX-rect.left)/rect.width*(points.length-1))));
+         const [d,height]=points[i];
+         $('elev-read').textContent=n(d)+' m along · '+(height==null?'No height':n(height,3)+' m elevation');
+         const l=$('elev-marker');l.setAttribute('visibility','visible');
+         for(const name of ['x1','x2'])l.setAttribute(name,String(i/(points.length-1)*300));
+         highlight=toPixel(p,chartPosition(entry,i));view?.paint();
+       };
+       chart.onpointerleave=()=>{highlight=undefined;$('elev-marker').setAttribute('visibility','hidden');view?.paint();};
+     }
+   }else if(check){
+     panel.innerHTML=back+checkDetail(check);
+     picks=check.rows.filter(r=>r.pixel);
+   }else{
+     const latest=scores.at(-1);
+     const currentChecks=latest&&latest.register===doc?.register?.id;
+     panel.innerHTML=`<div class="section-line"><h2>Observations</h2><span class="map-count">${rows.length}</span></div>
+     <div class="evidence-line">${icon('checks',19)}<div><b>${currentChecks?latest!.stats.nHorizontal+' horizontal · '+latest!.stats.nVertical+' vertical':latest?'Register changed':'Position unverified'}</b>
+     <small>${currentChecks?'Recorded differences apply to the sampled targets.':latest?'Review the current check record.':'No withheld checkpoint results on this map.'}</small></div></div>
+     ${p.source.type==='example'?'<p>Choose a measurement to inspect its method. For practice, use Checks to mark the four orange-ringed targets.</p>':''}
+     <div class="observations">${rows.map((r,i)=>`<button data-observation="${r.id}"><span class="row-index">${i+1}</span>
+       <span>${esc(r.title)}<small>${esc(tools[r.kind])} · ${esc(labelOutcome(r))}</small></span>${icon('arrow',16)}</button>`).join('')||
+       `<p>Select a map tool, then click on the image to draw. Use the arrow keys and Enter for precise placement.</p>
+       <button id="start-line">${icon('line')}Measure a span</button>`}
+     ${scores.slice().reverse().map(c=>`<button data-observation="${c.id}">${icon('checks')}<span>Checkpoint differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}</div>
+     <h3 class="small-head">Related layers</h3>
+     <div class="layer-list">${doc!.products.filter(q=>q.id!==p.id).map(q=>`<button data-layer="${q.id}">${icon(q.kind==='plan'?'map':'process')}
+      <span>${esc(q.name)}<small>${esc(kindNames[q.kind])} · ${esc(q.date||'Date unknown')}</small></span>${icon('arrow',15)}</button>`).join('')||
+      '<small>Add a surface to sample heights, or another flight for a side-by-side review.</small>'}</div>
+     <button id="map-add-layer" class="wide">${icon('plus')}Add layer</button>`;
+     act('map-add-layer',()=>add());act('start-line',()=>choose('line'));
+     panel.querySelectorAll<HTMLButtonElement>('[data-observation]').forEach(b=>b.onclick=()=>choose('records',b.dataset.observation));
+     panel.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(b=>b.onclick=()=>{
+       const q=product(b.dataset.layer!)!;
+       if(overlap(p,q)){
+         choose('compare');$<HTMLSelectElement>('compare-layer').value=q.id;
+         $('compare-layer').dispatchEvent(new Event('change'));
+       }else if(q.kind!=='plan'){current=q;reset();render();}
+       else say('Design and map grids must match and overlap. Check the datum, epoch and bounds.',true);
+     });
+   }
+   act('back-list',()=>choose('records'));
+ }
+ function handlePick(pos:XY){
+   if(working||!view)return;
+   if(tool==='checks'){
+     if(!doc?.register?.points.length||current?.kind!=='ortho'||!picks[activeCheck])return;
+     if(!view.nativeAt(pos)){
+       view.focus(pos,Math.max(view.zoom,1.5,Math.max(...view.size)/1800));say('Zoomed to this area. Wait for the native cells, then mark the target center again.');return;
+     }
+     picks[activeCheck]={id:picks[activeCheck].id,pixel:pos};dirty=true;showPick();say('');view.paint();
+   }else if(tool==='records'){
+     let dist=18,id='';
+     const [x,y]=view.screen(pos);
+     for(const row of measures()){
+       const [a,b]=view.screen(toPixel(current!,row.coordinates[0]));
+       const d=Math.hypot(a-x,b-y+12);
+       if(d<dist){dist=d;id=row.id;}
+     }
+     if(id&&showMarks)choose('records',id);
+   }else if(tool!=='compare'&&tool!=='send'){
+     if(vertices.length===500){say('Each measurement supports up to 500 vertices.',true);return;}
+     if(tool==='point')vertices=[pos];else vertices.push(pos);
+     dirty=true;updateVertices();
+   }
+ }
+ function updateVertices(){
+   if(!$('draft-info'))return;
+   const button=$<HTMLButtonElement>('obs-save');
+   const necessary=tool==='volume'||tool==='change'||tool==='stable';
+   button.disabled=vertices.length<Number(button.dataset.minimum)||(necessary&&!surfaceId)||
+     ((tool==='change'||tool==='stable')&&!earlierId)||(tool==='change'&&!val('obs-stable'));
+   $('draft-info').textContent=draftInfo(tool as MeasureKind,vertices,current!);
+   for(const id of ['vertex-reset','vertex-undo'])$<HTMLButtonElement>(id).disabled=vertices.length===0;
+   view?.paint();
+ }
+ function form(panel:HTMLElement,kind:MeasureKind){
+   const list=surfaces().filter(p=>!isSurface(current!)||p.id===current!.id),needs=['volume','stable','change'].includes(kind);
+   if(!list.some(s=>s.id===surfaceId))surfaceId=needs?list.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.id||'':'';
+   panel.innerHTML=measureForm(kind,measures().filter(r=>r.kind===kind).length,list,surfaceId);
+   act('need-layer',()=>add());act('vertex-undo',()=>{vertices.pop();updateVertices();});
+   act('vertex-reset',()=>{vertices=[];updateVertices();});
+   const base=()=>{
+     if($('obs-base-option'))$('obs-base-option').innerHTML=val('obs-base')==='constant'?
+      '<label>Base elevation · m<input id="obs-z" type="number" step="any" placeholder="In the surface height datum"></label>':
+      '<small>Use a complete toe around the pile. Elevations along the outline define the plane.</small>';
+   };
+   if($('obs-base'))$('obs-base').onchange=base;
+   const comparison=()=>{
+     if(!$('obs-comparison'))return;
+     const later=product(surfaceId);
+     const prior=later?surfaces().filter(q=>q.kind===later.kind&&q.sha256!==later.sha256&&q.date&&q.date<later.date&&
+       q.frame.realization&&equalZ(later.frame,q.frame)&&overlap(q,later)):[];
+     if(!prior.some(q=>q.id===earlierId))earlierId=prior[0]?.id||'';
+     const patch=measures().filter(r=>r.kind==='stable'&&r.surface?.id===surfaceId&&r.baseline?.id===earlierId);
+     $('obs-comparison').innerHTML=prior.length?`
+       <label>Earlier surface<select id="obs-prior">${options(allProducts(prior),earlierId)}</select></label>
+       <p>Later minus earlier. Positive means gain, negative means loss. Only common valid coverage is sampled.</p>
+       ${kind==='change'?patch.length?`<label>Unchanged-ground test<select id="obs-stable">${options(patch.map(r=>[r.id,r.title+' · '+labelOutcome(r)]))}</select></label>
+       <label>Detection threshold · m<input id="obs-threshold" type="number" min="0" step="any" placeholder="Based on project uncertainty"></label>
+       <small>Must cover the unchanged-ground RMS. Include uncertainty from both dates. Smaller differences are excluded from volume totals.</small>`:
+        warning('Save a stable area for this pair first.'):''}`:
+       warning('Use two dates of the same surface type with matching, declared grid, realization, height datum and geoid. Choose the later surface above.');
+     if($('obs-prior'))$('obs-prior').onchange=()=>{earlierId=val('obs-prior');comparison();};
+     updateVertices();
+   };
+   if($('obs-surface'))$('obs-surface').onchange=()=>{surfaceId=val('obs-surface');comparison();updateVertices();};
+   panel.querySelectorAll<HTMLButtonElement>('[data-measure-mode]').forEach(b=>b.onclick=()=>choose(b.dataset.measureMode as MeasureKind));
+   panel.querySelectorAll('textarea,input').forEach(el=>el.addEventListener('input',()=>{dirty=true;}));
+   base();comparison();updateVertices();
+   act('obs-save',()=>run(async()=>{
+     const change=kind==='change'||kind==='stable';
+     say('Verifying source maps and measuring in the original grid…');
+     const saved=await post<{observation:Observation}>('measure',{product:current!.id,revision:doc!.revision,
+       kind,title:val('obs-name'),description:val('obs-notes').trim().replace(/\r?\n/g,' '),severity:val('obs-priority')||'note',
+       surface:surfaceId||null,baseline:change?earlierId:null,pixels:vertices,tapeM:val('obs-tape'),
+       biasM:val('obs-bias'),baseMode:val('obs-base'),baseM:val('obs-z'),stable:val('obs-stable'),
+       thresholdM:val('obs-threshold'),material:val('obs-material'),density:val('obs-density'),cost:val('obs-cost')});
+     doc=await post<Catalog>('read');
+     if(kind==='stable'){
+       switchTool('change');say('Stable patch saved. Draw a separate area to measure change.');
+     }else switchTool('records',saved.observation.id);
+   }));
+ }
+
+ function compare(panel:HTMLElement){
+   const p=current!,layers=doc!.products.filter(q=>q.id!==p.id&&overlap(p,q));
+   panel.innerHTML=`<h2>Compare layers</h2><p>Swipe between flights or blend a georeferenced plan over the active map. Matching grid coordinates align the layers.</p>
+    ${layers.length?`<label>Overlay<select id="compare-layer">${options(allProducts(layers))}</select></label>
+    <div class="mode-toggle"><button class="active" id="compare-swipe">Swipe</button><button id="compare-blend">Blend</button></div>
+    <label><span id="compare-caption">Divider position</span><input type="range" id="compare-amount" min="0" max="100" value="50"></label>
+    <div id="compare-detail"></div><p>Only overlapping layers in the same grid, realization and epoch are shown. Different color stretches may exaggerate apparent changes.</p>`:
+    warning('No other compatible layer. Import an overlapping GeoTIFF with matching grid, realization and epoch.')}
+    <button class="wide" id="compare-add">${icon('plus')}Add layer</button>
+    <small>Visual review only. Use Change with two referenced elevation surfaces to calculate quantities.</small>`;
+   act('compare-add',()=>add());
+   if(!layers.length)return;
+   const slider=$<HTMLInputElement>('compare-amount');
+   const resize=()=>{
+     if(!overlay)return;
+     overlay.value=Number(slider.value);view?.paint();
+     if($('drag-divider'))$('drag-divider').style.left=overlay.value+'%';
+     $('compare-caption').textContent=(overlay.swipe?'Divider position':'Overlay opacity')+' · '+slider.value+'%';
+   };
+   slider.oninput=resize;
+   function mode(swipe:boolean){
+     if(!overlay)return;
+     overlay.swipe=swipe;
+     $('compare-swipe').classList.toggle('active',swipe);$('compare-blend').classList.toggle('active',!swipe);
+     $('map-swipe').innerHTML=swipe?'<div id="drag-divider" aria-hidden="true"></div>':'';
+     const drag=$('drag-divider');
+     if(drag){
+       drag.onpointerdown=e=>{drag.setPointerCapture(e.pointerId);};
+       drag.onpointermove=e=>{
+         if(!drag.hasPointerCapture(e.pointerId))return;
+         const box=$('map-viewport').getBoundingClientRect();slider.value=String(100*(e.clientX-box.left)/box.width);resize();
+       };
+     }
+     resize();
+   }
+   const set=()=>{
+     const q=product(val('compare-layer'))!,swipe=overlay?.swipe??true;
+     overlay?.clear();overlay=new CompareLayer(cid,p,q,view!,fail);
+     $('compare-detail').innerHTML=`<dl class="metric-rows">${item('Overlay · left',describe(q))}${item('Active map · right',describe(p))}</dl>
+     ${q.kind!=='plan'?'<button id="layer-swap">Make overlay active</button>':''}
+     ${isSurface(q)?`<small>Overlay display · ${n(q.stretch[0][0])} to ${n(q.stretch[0][1])} ${q.frame.zUnit==='unknown'?'raw':'m'}</small>`:''}`;
+     act('layer-swap',()=>{current=q;reset();render();switchTool('compare');$<HTMLSelectElement>('compare-layer').value=p.id;
+       $('compare-layer').dispatchEvent(new Event('change'));});
+     mode(swipe);
+   };
+   $('compare-layer').onchange=set;act('compare-swipe',()=>mode(true));act('compare-blend',()=>mode(false));set();
+ }
+ function showPick(){
+   const record=doc?.register,observation=picks[activeCheck];
+   if(!record||!observation||!$('check-draft'))return;
+   const point=record.points[activeCheck];
+   const amount=picks.filter(p=>p.pixel||p.reason?.trim()).length;
+   const status=(i:number)=>picks[i].pixel?' · marked':picks[i].reason?' · omitted':'';
+   $('check-draft').innerHTML=`<label>Target · ${amount} / ${picks.length} accounted for<select id="check-point">
+     ${options(picks.map((x,i)=>[String(i),x.id+status(i)]),String(activeCheck))}</select></label>
+     <p>${esc(point.description||'Identify the target in the map.')}</p>
+     ${observation.pixel?`<p>Marked at pixel ${n(observation.pixel[0],2)}, ${n(observation.pixel[1],2)}</p>`:
+     '<small>Zoom to the target center, then click to mark it. If it cannot be identified, explain why below.</small>'}
+     <label>Reason for omission<input id="check-omit" maxlength="160" value="${esc(observation.reason)}" placeholder="Obstructed or outside coverage"></label>
+     <div class="studio-actions"><button id="check-prev" ${activeCheck===0?'disabled':''}>Previous</button><button id="check-clear">Clear</button>
+     <button id="check-next" ${activeCheck===picks.length-1?'disabled':''}>Next ${icon('arrow',15)}</button></div>`;
+   const next=(i:number)=>{activeCheck=i;showPick();const point=picks[i].pixel;if(point)view?.focus(point);};
+   $('check-point').onchange=()=>next(Number(val('check-point')));
+   $('check-omit').oninput=()=>{
+     const prev=!!picks[activeCheck].pixel;
+     picks[activeCheck]={id:point.id,reason:val('check-omit')};dirty=true;view?.paint();
+     if(prev){showPick();$('check-omit').focus();}
+   };
+   $('check-omit').onchange=()=>{
+      const sel=$<HTMLSelectElement>('check-point');sel.options[activeCheck].textContent=point.id+status(activeCheck);
+   };
+   act('check-prev',()=>next(activeCheck-1));act('check-next',()=>next(activeCheck+1));
+   act('check-clear',()=>{picks[activeCheck]={id:point.id};showPick();view?.paint();});
+ }
+ function assess(panel:HTMLElement){
+   const reg=doc!.register,p=current!,ortho=p.kind==='ortho';
+   const eligible=reg&&compatible(p.frame,reg.frame);
+   const grids=surfaces().filter(q=>reg&&equalZ(q.frame,reg.frame)&&(ortho||q.id===p.id));
+   const need=reg?.points.length?(!eligible?'The reference grid, realization or epoch differs from this map. Reconcile it before checking.':
+      !ortho&&!grids.length?'Height checks need matching vertical references and declared units. Use an orthomosaic to check horizontal positions.':''):
+      'Import a survey register with withheld check points. Phone fixes and points used to fit the map cannot establish accuracy.';
+   panel.innerHTML=`<h2>Check positions</h2>
+     ${need?warning(need)+'<button id="check-register">Open ground control</button>':
+     `<p>${ortho?'Mark each withheld target before viewing residuals. Use the original cells.':'Height-only assessment at the registered locations.'}</p>
+      ${reg!.warnings.length?warning(reg!.warnings.join(' ')):''}
+      ${ortho?'<div class="draft-box" id="check-draft"></div>':`<p>${reg!.points.length} registered checkpoints. Missing reference heights and invalid cells are counted separately.</p>`}
+      ${grids.length?`<label>Height comparison<select id="check-surface">${options([...(ortho?[['','Horizontal only'] as [string,string]]:[]),...allProducts(grids)])}</select></label>
+       <small>Sample the cell containing surveyed XY, even if a target cannot be marked visually. Confirm that the point represents the measured surface.</small>`:
+        '<small>No eligible surface in this height reference. Only horizontal differences will be assessed.</small>'}
+      <label>Reviewer<input id="check-reviewer" maxlength="80" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="check-declare">I withheld these points from all fitting, calibration and tuning.</label>
+      <button class="primary wide" id="check-save">Lock observations & calculate</button>
+      <small>Repeated checks are recorded separately. A small or clustered sample cannot verify a whole map.</small>`}`;
+   act('check-register',()=>openControl(cid));
+   if(need||!reg)return;
+   picks=reg.points.map(t=>({id:t.id}));
+   if(ortho)showPick();
+   act('check-save',()=>run(async()=>{
+     say('Checking source identity, holdouts and coverage…');
+     const result=await post<{observation:Check}>('check',{product:p.id,revision:doc!.revision,register:reg.id,
+       reviewer:val('check-reviewer'),surface:val('check-surface')||null,withheld:$<HTMLInputElement>('check-declare').checked,picks});
+     doc=await post<Catalog>('read');switchTool('records',result.observation.id);
+   }));
+ }
+ root.addEventListener('keydown',e=>{
+   if((e.target as HTMLElement).matches('input,select,textarea')||working)return;
+   if($('draft-info')){
+     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'||e.key==='Backspace'){
+       e.preventDefault();vertices.pop();updateVertices();
+     }else if(e.key==='Escape'){vertices=[];updateVertices();}
+   }
+ });
+ return {root,open,canLeave,hide:()=>{epoch++;reset();root.classList.add('hidden');}};
+}

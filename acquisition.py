@@ -60,6 +60,7 @@ def estimate(m, s, points, fp):
     views = [0] * len(targets)
     unknown = 0
     pixels = []
+    disks = []
     timed = s['action'] == 'none' or not s['straight']
     camera = camera_name(s)
     interval = s['interval']
@@ -82,6 +83,7 @@ def estimate(m, s, points, fp):
             continue
         pixels.append(fp['gsd'] * agl / s['altitude'])
         radius = .5 * min(fp['width'], fp['height']) * agl / s['altitude']
+        disks.append([p['lon'],p['lat'],radius])
         for i, t in enumerate(targets):
             if GEOD.inv(t['lon'], t['lat'], p['lon'], p['lat'])[2] <= radius:
                 views[i] += 1
@@ -92,7 +94,7 @@ def estimate(m, s, points, fp):
                 timed=timed, targetPixels=s['targetWidthCm'] / fp['gsd'],
                 targetViews=views if pixels else [None] * len(views),
                 routeGsd=[min(pixels), max(pixels)] if pixels else None,
-                excludedPhotos=unknown, nadirPhotos=len(pixels),
+                excludedPhotos=unknown, nadirPhotos=len(pixels), coverage=disks,
                 differentRoute=bool(points) and any(
                     p['speed'] != s['speed'] or p['gimbal'] != s['gimbal'] or
                     (not s['terrain'] and p['alt'] != s['altitude']) for p in points))

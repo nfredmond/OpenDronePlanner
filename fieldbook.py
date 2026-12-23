@@ -126,10 +126,8 @@ class FieldBook:
         if not checks:
             raise ValueError('No checkpoints in this register.')
         reasons=[]
-        if any(p['method']=='example' for p in book['points']):
-            reasons.append('Training data only. No verified reference accuracy.')
         source=product['source']
-        if source['type']!='run':
+        if source['type']=='file':
             reasons.append('External processing history is unverified.')
         for run in c['runs']:
             control=run.get('control',{})
@@ -159,6 +157,4 @@ class FieldBook:
                 reasons.append('The current register was not frozen for this run.')
             if run.get('restarts') or run.get('upstreamChanged'):
                 reasons.append('The upstream task changed. Use cached products as dated snapshots only.')
-        if not book['frame']['realization'] or not book['frame']['epoch']:
-            reasons.append('Realization or epoch not recorded.')
         return list(dict.fromkeys(reasons))

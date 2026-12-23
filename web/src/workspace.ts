@@ -86,6 +86,13 @@ export class PixelView {
  get zoom(){return this.scale;}
  get size(){return this.lastSize;}
  get element(){return this.canvas;}
+ nativeAt(p:XY){
+   if(this.scale<1)return false;
+   const tile=this.detail||this.overview;
+   if(!tile)return false;
+   const [x,y,r,b]=tile.rect;
+   return tile.bitmap.width===r-x&&tile.bitmap.height===b-y&&p[0]>=x&&p[0]<r&&p[1]>=y&&p[1]<b;
+ }
  constructor(private host:HTMLElement, public width:number, public height:number, private layer:Layer, label:string){
    host.innerHTML=`<canvas tabindex="0" aria-label="${esc(label)}. Drag to pan. Scroll to zoom. Arrow keys move the pointer. Enter selects."></canvas>
      <div class="pixel-controls"><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Zoom in">+</button>
@@ -156,12 +163,13 @@ export class PixelView {
  private resize(){
    const w=this.host.clientWidth,h=this.host.clientHeight;
    if(!w||!h)return;
+   const fitted=this.scale>0&&Math.abs(this.scale-this.fitScale())<1e-7;
    const density=Math.min(2,devicePixelRatio);
    this.canvas.width=Math.round(w*density);
    this.canvas.height=Math.round(h*density);
    this.offset=[this.offset[0]+(w-this.size[0])/2,this.offset[1]+(h-this.size[1])/2];
    this.lastSize=[w,h];
-   if(!this.scale)this.fit();else this.changed();
+   if(!this.scale||fitted)this.fit();else this.changed();
  }
  private fitScale(){return Math.min(this.size[0]/this.width,this.size[1]/this.height)*.962;}
  fit(){this.focus([this.width/2,this.height/2],this.fitScale());}

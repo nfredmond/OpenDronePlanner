@@ -2,6 +2,8 @@ import L from 'leaflet';
 import './style.css';
 import {fieldBrief, flightEstimate, phoneDialog, targetRows, targetName, type Camera, type Target, type Estimate} from './field';
 import {mountProcessing} from './processing';
+import './design.css';
+import {icon} from './icons';
 
 declare global { interface Window { ODP_TOKEN: string } }
 type Coord=[number,number];
@@ -35,7 +37,12 @@ let tool='select';let drawing:Coord[]=[];let shapeIndex=-1;let selected=new Set<
 let renderedTab='';
 let library:Library={missions:[],presets:[]};let unit=localStorage.getItem('odp-units')||'m';let reviewSequence=0;
 let simTimer:ReturnType<typeof setInterval>|null=null;let simMarker:L.Marker|null=null;
-const base=()=>({version:1,name:'Untitled mission',mode:'survey',settings:clone(defaults),shapes:[],points:[],home:null,profile:clone(profile),heightMode:'relativeToStartPoint'}) as Mission;
+function presetCamera(key:string){
+ const c=cameras[key];
+ return {cameraModel:key,sensorWidth:c.sensorWidth,sensorHeight:c.sensorHeight,
+   interval:c.interval,focalLength:c.focalLength,imageWidth:c.imageWidth};
+}
+const base=()=>({version:1,name:'Untitled mission',mode:'survey',settings:{...clone(defaults),...presetCamera('mini12')},shapes:[],points:[],home:null,profile:clone(profile),heightMode:'relativeToStartPoint'}) as Mission;
 const factor=()=>unit==='ft'?3.280839895:1;
 const distanceLabel=(n:number)=>unit==='ft'?(n*factor()).toFixed(0)+' ft':n>=1000?(n/1000).toFixed(2)+' km':n.toFixed(0)+' m';
 const heightLabel=(n:number)=>(n*factor()).toFixed(0)+' '+unit;
@@ -72,12 +79,42 @@ const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/service
 const topo=L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:16,attribution:'USGS The National Map'});
 L.control.layers({'Street map':streets,'Satellite':satellite,'USGS topo':topo},{},{position:'topright'}).addTo(map);
 for(const layer of [streets,satellite,topo])layer.on('tileerror',()=>{$('profile-source').title='Some background map tiles could not load. Planning geometry is still available.';});
-const shapesLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
+const shapesLayer=L.layerGroup().addTo(map),coverageLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
+const symbols:Record<string,string>={area:'polygon',exclusion:'exclude',poi:'checks'};
+for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')){
+ const id=b.dataset.tool!;
+ b.insertAdjacentHTML('afterbegin',icon(symbols[id]||id,15));
+}
+$('search-form').insertAdjacentHTML('afterbegin',icon('search',18));
+$('fit').insertAdjacentHTML('afterbegin',icon('expand',14));
+$('fit').insertAdjacentHTML('afterend',`<button id="coverage" aria-pressed="false">${icon('process',15)}Coverage</button>`);
+$('map-help').insertAdjacentHTML('afterend','<div class="coverage-key hidden" id="coverage-key"></div>');
+let coverageVisible=false;
+function renderCoverage(){
+ coverageLayer.clearLayers();
+ const disks=report?.acquisition.coverage||[];
+ const enabled=coverageVisible&&disks.length>0;
+ $('coverage').classList.toggle('active',enabled);$('coverage').setAttribute('aria-pressed',String(enabled));
+ $('coverage-key').classList.toggle('hidden',!enabled);
+ if(!enabled)return;
+ for(const [lon,lat,radius] of disks){
+   L.circle([lat,lon],{radius,interactive:false,stroke:false,fillColor:'#055cb7',fillOpacity:.135}).addTo(coverageLayer);
+ }
+ $('coverage-key').innerHTML=`<b>Estimated central coverage</b><div><i></i> More views →</div>
+ <small>${disks.length} downward photos · ${report?.acquisition.excludedPhotos||0} omitted<br>Conservative circles. Terrain and obstructions can reduce coverage.</small>`;
+}
+bind('coverage',()=>{
+ if(!report?.acquisition.coverage.length){toast('Generate downward photo waypoints to preview estimated coverage.');return;}
+ coverageVisible=!coverageVisible;renderMap();renderCoverage();
+});
 const latlng=(c:Coord):L.LatLngTuple=>[c[1],c[0]];
 function fit(){const cs=[...(m.targets||[]).map(t=>[t.lon,t.lat] as Coord),...m.points.map(p=>[p.lon,p.lat] as Coord),...m.shapes.flatMap(s=>s.coords),...(m.home?[m.home]:[])];if(cs.length)map.fitBounds(L.latLngBounds(cs.map(latlng)),{padding:[70,140],maxZoom:22});}
 function setTool(value:string){tool=value;drawing=[];shapeIndex=-1;drawLayer.clearLayers();renderMap();renderHelp();}
 function renderHelp(){
- document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
+ document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach(b=>{
+   b.classList.toggle('active',b.dataset.tool===tool);b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
+ });
+ $('map').classList.toggle('drawing',tool!=='select');
  const hints:Record<string,string>={select:m.points.length?'Drag a waypoint to adjust it. Ctrl-click selects several. Shift-drag selects and zooms to a group.':'Start by drawing a boundary, or import an existing flight.',area:'Click the boundary corners, then finish the polygon.',rectangle:'Click two opposite corners of your survey rectangle.',corridor:'Click along the route, then finish the corridor.',exclusion:'Outline the area to avoid. Include your own clearance buffer.',waypoint:'Click to add waypoints in flight order.',poi:'Click the subject to create an orbit center.',home:'Click the actual takeoff location. This anchors altitude and return estimates.'};
  $('map-help').innerHTML=esc(tool.startsWith('target-')?'Click the proposed target center. Drag to refine. Approximate planning pin only.':hints[tool])+(drawing.length?` <button id="finish-drawing">Finish ${tool}</button><button id="cancel-drawing">Cancel</button>`:'');
  $('finish-drawing')?.addEventListener('click',handle(finishDrawing));$('cancel-drawing')?.addEventListener('click',()=>setTool('select'));
@@ -111,7 +148,7 @@ function renderMap(){
   if(sh.kind==='poi')layer=L.marker(latlng(sh.coords[0]),{icon:L.divIcon({className:'poi-pin',html:'◎',iconSize:[28,28]}),draggable:tool==='select'}).on('dragend',e=>{stamp();const p=(e.target as L.Marker).getLatLng();sh.coords[0]=[p.lng,p.lat];void changed();});
   else if(sh.kind==='corridor')layer=L.polyline(sh.coords.map(latlng),{color,weight:8,opacity:.4});
   else layer=L.polygon(sh.coords.map(latlng),{color,weight:shapeIndex===i?3:2,fillOpacity:sh.kind==='exclusion'?.22:.09,dashArray:sh.kind==='exclusion'?'6,5':undefined});
-  if(tool.startsWith('target-') && layer instanceof L.Path)layer.options.interactive=false;
+  if(tool!=='select'&&(layer instanceof L.Path||layer instanceof L.Marker))layer.options.interactive=false;
   layer.on('click',(ev)=>{const e=ev as L.LeafletMouseEvent;L.DomEvent.stopPropagation(e.originalEvent);if(tool==='select'){shapeIndex=i;selected.clear();renderPanel();renderMap();}}).addTo(shapesLayer);
   if(shapeIndex===i&&sh.kind!=='poi')sh.coords.forEach((c,j)=>L.marker(latlng(c),{draggable:true,icon:L.divIcon({className:'number-pin selected',html:'',iconSize:[12,12]})}).on('dragstart',()=>stamp()).on('dragend',e=>{const p=(e.target as L.Marker).getLatLng();sh.coords[j]=[p.lng,p.lat];void changed();}).addTo(shapesLayer));
  });
@@ -119,8 +156,8 @@ function renderMap(){
   L.polyline(m.points.map(p=>[p.lat,p.lon] as L.LatLngTuple),{color:'#fff',weight:5,opacity:.8,interactive:false}).addTo(routeLayer);
   L.polyline(m.points.map(p=>[p.lat,p.lon] as L.LatLngTuple),{color:'#236d50',weight:2.5,opacity:.95,interactive:false}).addTo(routeLayer);
   m.points.forEach((p,i)=>{
-   const marker=m.points.length<=750||selected.has(i)?L.marker([p.lat,p.lon],{draggable:tool==='select',icon:L.divIcon({className:'number-pin'+(selected.has(i)?' selected':''),html:String(i+1),iconSize:[24,24]})}):L.circleMarker([p.lat,p.lon],{radius:3,color:'#236d50'});
-   if(tool.startsWith('target-'))marker.options.interactive=false;
+   const marker=(m.points.length<=750&&!coverageVisible)||selected.has(i)?L.marker([p.lat,p.lon],{draggable:tool==='select',icon:L.divIcon({className:'number-pin'+(selected.has(i)?' selected':''),html:String(i+1),iconSize:[24,24]})}):L.circleMarker([p.lat,p.lon],{radius:3,color:'#00695e'});
+   if(tool!=='select')marker.options.interactive=false;
    marker.on('click',(ev)=>{const e=ev as L.LeafletMouseEvent;L.DomEvent.stopPropagation(e.originalEvent);if(tool!=='select')return;if(!e.originalEvent.ctrlKey&&!e.originalEvent.metaKey)selected.clear();if(selected.has(i))selected.delete(i);else selected.add(i);shapeIndex=-1;tab='points';renderPanel();renderMap();});
    marker.on('dragstart',()=>stamp()).on('dragend',e=>{const c=(e.target as L.Marker).getLatLng();p.lon=c.lng;p.lat=c.lat;invalidateTerrain();void changed();});marker.addTo(routeLayer);
   });
@@ -140,10 +177,17 @@ function select(label:string,key:string,options:[string,string][]){return `<labe
 const cameraOptions:[string,string][]=[['takePhoto','Take photo'],['none','No action / manual timed shots'],['startRecord','Start recording'],['stopRecord','Stop recording']];
 function renderPanel(){
  const oldOpen=renderedTab===tab?[...document.querySelectorAll<HTMLDetailsElement>('#panel details[open]')].map(d=>d.querySelector('summary')?.textContent):[];const oldScroll=renderedTab===tab?$('panel').scrollTop:0;renderedTab=tab;
- document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b=>{
+   b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
+ });
+ document.querySelectorAll<HTMLButtonElement>('.workflow-nav button').forEach(b=>{
+   if(document.querySelector('.workspace.hidden'))return;
+   const active=b.dataset.workflow===(tab==='review'?'fly':'plan');
+   b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+ });
  let html='';
  if(tab==='plan'){
- html=`<h2>Plan a flight</h2><p>Draw your boundary, choose a camera, then check the photo spacing.</p>
+ html=`<h2>Flight plan</h2><p>Choose a camera, draw the survey area and mark takeoff on the map.</p>
  <div class="section"><label class="field">Mission pattern<select id="mode"><option value="survey" ${m.mode==='survey'?'selected':''}>Area survey</option><option value="corridor" ${m.mode==='corridor'?'selected':''}>Corridor survey</option><option value="orbit" ${m.mode==='orbit'?'selected':''}>Orbit / point of interest</option><option value="manual" ${m.mode==='manual'?'selected':''}>Manual waypoints</option></select></label>
  <label class="field">Camera model<select id="camera-model">
    <option value="custom">Custom camera</option>${Object.entries(cameras).map(([k,c])=>`<option value="${k}" ${m.settings.cameraModel===k?'selected':''}>${esc(c.name)}</option>`).join('')}
@@ -152,8 +196,9 @@ function renderPanel(){
  <label class="field">Display units<select id="units"><option value="m" ${unit==='m'?'selected':''}>Meters</option><option value="ft" ${unit==='ft'?'selected':''}>Feet</option></select></label>
  ${m.mode==='orbit'?`<div class="grid">${field('Orbit radius · '+unit,'radius','',true)}${field('Points per orbit','orbitPoints')}</div><button class="wide" id="place-poi">Place orbit center</button>`:''}
  ${m.mode==='corridor'?field('Corridor width · '+unit,'corridorWidth','Draw its centerline with the Corridor tool.',true):''}
- ${m.mode==='manual'?'<button id="add-manual" class="wide">Add waypoints on map</button>':`<button id="generate" class="primary wide">Generate flight path</button>`}
- <div class="subtle">${m.shapes.length} drawn shapes · ${m.home?'Takeoff point set':'Takeoff point not set'}</div></div>
+ ${m.mode==='manual'?'<button id="add-manual" class="wide">Add waypoints on map</button>':`<button id="generate" class="primary wide">${icon('waypoint')}Generate flight path</button>`}
+ <div class="plan-status"><button id="quick-shape">${icon(m.mode==='corridor'?'corridor':'polygon',15)}${m.shapes.length?m.shapes.length+' shape'+(m.shapes.length===1?'':'s'):'Draw on map'}</button>
+ <button id="quick-home">${icon('home',15)}${m.home?'Move takeoff':'Set takeoff'}</button></div></div>
  <div class="section"><h3>Image coverage</h3><div class="grid">${field('Front overlap · %','frontOverlap')}${field('Side overlap · %','sideOverlap')}</div>${check('Photo at each capture position','dense')}${check('Crosshatch: add a second grid at 90°','crosshatch')}
  <div class="estimate" id="estimate" aria-live="polite"></div>
  <div class="row"><label class="field">Target GSD · cm/px<input id="desired-gsd" type="number" min=".01" step=".1" value="2"></label><button id="set-gsd">Set height</button></div>
@@ -195,11 +240,12 @@ function renderPanel(){
 function bind(id:string,fn:()=>void|Promise<void>){$(id)?.addEventListener('click',handle(fn));}
 function bindPanel(){
  refreshField();
+ bind('quick-home',()=>{setTool('home');$('sidebar').classList.remove('open');});
+ bind('quick-shape',()=>{setTool(({corridor:'corridor',orbit:'poi',manual:'waypoint'} as Record<string,string>)[m.mode]||'area');$('sidebar').classList.remove('open');});
  $('camera-model')?.addEventListener('change',()=>{
    const key=$<HTMLSelectElement>('camera-model').value;
    const c=cameras[key];stamp();m.settings.cameraModel=key;
-   if(c)Object.assign(m.settings,{sensorWidth:c.sensorWidth,sensorHeight:c.sensorHeight,
-     interval:c.interval,focalLength:c.focalLength,imageWidth:c.imageWidth});
+   if(c)Object.assign(m.settings,presetCamera(key));
    else if(cameras[String(history.at(-1)?.settings.cameraModel)]){
      for(const field of ['sensorWidth','sensorHeight','focalLength','imageWidth','interval'])m.settings[field]=defaults[field];
    }
@@ -269,7 +315,11 @@ function decode(s:string):Uint8Array<ArrayBuffer>{return Uint8Array.from(atob(s)
 async function encode(file:File){return new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('Could not read the file.'));reader.readAsDataURL(file);});}
 async function importMission(file:File){if(file.size>20*1024*1024)throw new Error('Import must be under 20 MB.');const next=await api<Mission>('import',{name:file.name.endsWith('.geojson')?file.name+'.json':file.name,data:await encode(file)});if(!next.profile)next.profile=clone(profile);else profile=next.profile;loadMission(next);tab=next.points.length?'points':'plan';renderPanel();toast(`Imported ${next.points.length} waypoints and ${next.shapes.length} shapes. Nothing sent to the controller.`);}
 function geojson(){return {type:'FeatureCollection',features:[...m.shapes.map(s=>({type:'Feature',properties:{role:s.kind},geometry:s.kind==='poi'?{type:'Point',coordinates:s.coords[0]}:s.kind==='corridor'?{type:'LineString',coordinates:s.coords}:{type:'Polygon',coordinates:[[...s.coords,s.coords[0]]]}})),...m.points.map((p,i)=>({type:'Feature',properties:{index:i,...p},geometry:{type:'Point',coordinates:[p.lon,p.lat,p.alt]}}))]};}
-function renderStats(){refreshField();const r=report;$('stats').innerHTML=[['Flight distance',r?distanceLabel(r.distance):'—'],['Est. flight time',r?Math.ceil(r.seconds/60)+' <small>min</small>':'—'],['Waypoints',String(m.points.length)],['Photo positions',r?String(r.photoCount):'—'],['Ground resolution',r?r.footprint.gsd.toFixed(1)+' <small>cm/px</small>':'—']].map(([label,value])=>`<div class="stat"><span>${label}</span><b>${value}</b></div>`).join('');
+function renderStats(){
+ refreshField();renderCoverage();
+ const r=report;
+ $('stats').innerHTML=[['Distance',r?distanceLabel(r.distance):'—'],['Est. time',r?Math.ceil(r.seconds/60)+' <small>min</small>':'—'],['Waypoints',String(m.points.length)],['Photos',r?String(r.photoCount):'—'],['Est. GSD',r?r.footprint.gsd.toFixed(2)+' <small>cm/px</small>':'—']].map(([label,value])=>`<div class="stat"><span>${label}</span><b>${value}</b></div>`).join('');
+ document.querySelector('.canvas-area')!.classList.toggle('no-route',!m.points.length);
  const ps=m.points;$('profile-empty').classList.toggle('hidden',ps.length>0);$('profile-source').textContent=m.terrainSource||'Terrain not loaded';if(!ps.length){$('profile').innerHTML='';return;}
  const grounds=ps.map(p=>p.ground===null?null:p.ground-Number(m.settings.homeElevation));const values=[0,...ps.map(p=>p.alt),...grounds.filter((x):x is number=>x!==null)];const low=Math.min(...values),high=Math.max(...values,low+10);const distances=[0];for(let i=1;i<ps.length;i++)distances.push(distances[i-1]+L.latLng(ps[i-1].lat,ps[i-1].lon).distanceTo([ps[i].lat,ps[i].lon]));const max=distances.at(-1)||1;const xy=(value:number,i:number)=>`${35+distances[i]/max*925},${60-(value-low)/(high-low)*50}`;
  $('profile').setAttribute('viewBox','0 0 1000 70');$('profile').innerHTML=`<line x1="35" y1="60" x2="970" y2="60" stroke="#d6e1d7"/><text x="0" y="12" font-size="10" fill="#7d8e81">${heightLabel(high)}</text><text x="0" y="61" font-size="10" fill="#7d8e81">${heightLabel(low)}</text>${grounds.every(g=>g!==null)?`<polygon points="35,65 ${grounds.map((g,i)=>xy(g!,i)).join(' ')} 960,65" fill="#dfd7be"/><polyline points="${grounds.map((g,i)=>xy(g!,i)).join(' ')}" fill="none" stroke="#a49674" stroke-width="1"/>`:''}<polyline points="${ps.map((p,i)=>xy(p.alt,i)).join(' ')}" fill="none" stroke="#2a7757" stroke-width="2"/>`;

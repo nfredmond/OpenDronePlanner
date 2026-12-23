@@ -87,8 +87,10 @@ class Atlas:
         self.lock = threading.RLock()
 
     def folder(self, cid):
-        self.owner.read(cid)
-        return self.owner.capture_path(cid) / 'atlas'
+        root=self.owner.capture_path(cid)
+        if not (root/'capture.json').is_file():
+            raise ValueError('Select an existing capture first.')
+        return root / 'atlas'
 
     def read(self, cid, revision=None):
         path = self.folder(cid) / 'catalog.json'

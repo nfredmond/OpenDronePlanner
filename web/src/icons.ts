@@ -1,0 +1,42 @@
+/** Original linework on a 24 px grid. Buttons also have a visible or accessible name. */
+const symbols:Record<string,string>={
+  plan:'M4 19 9 5l11 3-4 11H4Zm5-14 7 14M4 19l16-11',
+  export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  process:'m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',
+  analyze:'M4 5h16v14H4zM3 15l5-4 4 2 4-5 5 2M8 19v2m8-2v2',
+  pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  point:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+  line:'M3 15 15 3l6 6L9 21zM7 11l3 3m0-6 2 2m1-5 3 3',
+  area:'M5 6h14v12H5zM3 4h4v4H3zm14 0h4v4h-4zM3 16h4v4H3zm14 0h4v4h-4z',
+  volume:'M12 2 3 7v10l9 5 9-5V7l-9-5ZM3 7l9 5 9-5m-9 5v10',
+  change:'M4 17 10 11l4 4 6-10m-6 0h6v6M4 5v3m0 3v1m4 8h12',
+  stable:'M3 18h18M4 6h6M4 10h6m4-2 2 2 5-5',
+  checks:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-11 0 2 2 4-4',
+  compare:'M3 5h18v14H3zM12 2v20M8 10l-2 2 2 2m8-4 2 2-2 2',
+  records:'M4 6h2m4 0h10M4 12h2m4 0h10M4 18h2m4 0h10',
+  send:'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6',
+  plus:'M5 12h14M12 5v14',
+  close:'M6 6l12 12M6 18 18 6',
+  arrow:'M4 12h15m-6-6 6 6-6 6',
+  open:'M3 6h7l2 2h8v3M3 6v13l3-8h16l-3 8H3',
+  photo:'M3 6h5l2-2h4l2 2h5v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+  map:'m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15',
+  undo:'M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6',
+  restore:'M4 4v6h6M4 10a8 8 0 1 1 1 7',
+  expand:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
+  hide:'M4 4l16 16M10 6a10 10 0 0 1 11 6l-3 4M6 8l-3 4a10 10 0 0 0 12 6',
+  controls:'M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9M9 4v4m8 2v4M7 16v4',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  edit:'m4 16 12-12 4 4L8 20H4zm9-9 4 4',
+  select:'M5 3l15 9-7 1 2 6-3 1-3-6-4 4z',
+  corridor:'M3 17l7-10 5 3 6-7M3 22l7-10 5 3 6-7',
+  polygon:'m4 6 12-3 5 10-8 8-10-5Zm0 0 9 15',
+  rectangle:'M3 5h18v14H3z',
+  exclude:'M3 5h18v14H3zM7 5l-4 5m10-5L3 18M20 5 9 19m12-8-6 8',
+  waypoint:'M6 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm16 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM6 8h7c4 0 4 4 0 4h-2c-4 0-4 4 0 4h7',
+  home:'M4 11l8-8 8 8M6 9v12h12V9M10 21v-7h4v7',
+  play:'M7 4v16l13-8z'
+};
+export function icon(name:string,size=17){
+ return `<svg class="ui-icon" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[name]||symbols.map}"/></svg>`;
+}
