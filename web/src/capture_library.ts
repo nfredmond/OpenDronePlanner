@@ -2,17 +2,18 @@ import {icon} from './icons';
 import {$,esc,options,val} from './workspace';
 import './capture_library.css';
 
-type Entry={id:string;created:string;name:string;client:string;operator:string;mission?:{name:string};
- files:unknown[];runs:{status:string;progress?:number}[]};
+import {captureLabels,dateLabel,type CaptureEntry as Entry} from './capture_index';
 type State={query:string;client:string;place:number};
 type Engine={ready:boolean;message:string;mode:string;threads:number;freeGB:number};
 
-export function library(entries:Entry[],current:string,state:State,free?:number){
+export function library(entries:Entry[],current:string,state:State,free?:number,unavailable=0){
  const clients=Array.from(new Set(entries.map(c=>c.client).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
+ const labels=captureLabels(entries);
  if(!clients.includes(state.client))state.client='';
  return `<aside class="capture-sidebar"><div class="capture-heading">
    <div><h2>Capture library</h2><small>${entries.length} saved</small></div>
    <p>One capture per flight or photo set.</p></div>
+   ${unavailable?`<p class="capture-warning">${unavailable} unreadable capture record(s). Check the backup before restoring.</p>`:''}
    <div class="capture-create"><button id="capture-new" class="primary">${icon('plus')}From current plan</button>
    <button id="capture-unlinked">${icon('photo')}Without a plan</button></div>
    ${entries.length?`<div class="capture-filter">
@@ -20,13 +21,13 @@ export function library(entries:Entry[],current:string,state:State,free?:number)
      ${clients.length?`<select id="client-filter" aria-label="Filter by client or project">${options([['','All clients and projects'],...clients.map(c=>[c,c] as [string,string])],state.client)}</select>`:''}
      </div>`:''}
    <div class="capture-list">
-   ${entries.map(c=>{
-     const run=c.runs.at(-1),phase=run?.status||(c.files.length?'Media imported':'No originals');
-     const status=phase==='Processing'||phase==='Uploading'?'live':phase==='Completed'?'complete':phase.includes('ailed')?'issue':'idle';
+   ${entries.map((c,i)=>{
+     const run=c.runs.at(-1),phase=c.mapCount===null?'Check map record':run?.status||(c.mapCount?'Ready to analyze':c.fileCount?'Media imported':'No originals');
+     const status=phase==='Processing'||phase==='Uploading'?'live':phase==='Completed'||phase==='Ready to analyze'?'complete':phase.includes('ailed')||c.mapCount===null?'issue':'idle';
      const selected=c.id===current;
      return `<button class="capture-card ${selected?'active':''}" data-capture="${c.id}" aria-pressed="${selected}">
-       <b>${esc(c.name)}</b>${c.client?`<small class="card-client">${esc(c.client)}</small>`:''}
-       <small>${new Date(c.created).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})} · ${c.files.length.toLocaleString()} files</small>
+       <b>${esc(c.name+labels[i].suffix)}</b>${c.client?`<small class="card-client">${esc(c.client)}</small>`:''}
+       <small>${esc(dateLabel(c))} · ${c.photoCount?c.photoCount.toLocaleString()+' photos':c.fileCount.toLocaleString()+' files'}${c.mapCount?' · '+c.mapCount+(c.mapCount===1?' map':' maps'):''}</small>
        <span class="${status}">${esc(phase)}${phase==='Processing'&&run?.progress?' · '+Math.round(run.progress*100)+'%':''}</span></button>`;
    }).join('')||'<p class="capture-empty">New captures will appear here. Your originals stay on this computer.</p>'}
    <p class="capture-empty" id="capture-no-results" hidden>No matches. <button id="clear-filters">Clear filters</button></p>
@@ -40,7 +41,7 @@ export function bindLibrary(entries:Entry[],state:State){
    const text=state.query.trim().toLowerCase();
    cards.forEach((card,i)=>{
      const c=entries[i];
-     card.hidden=!!(state.client&&state.client!==c.client)||![c.name,c.client,c.operator,c.mission?.name].join(' ').toLowerCase().includes(text);
+     card.hidden=!!(state.client&&state.client!==c.client)||![c.name,c.client,c.operator,c.missionName,c.id.slice(0,8),...c.cameraDates,...c.mapDates].join(' ').toLowerCase().includes(text);
    });
    $('capture-no-results').hidden=!cards.length||cards.some(c=>!c.hidden);
  };
@@ -99,4 +100,23 @@ export function welcome(hasCaptures:boolean){
    <p class="subtle">Only reconstruction requires Docker. You can import and analyze existing maps without starting the engine.</p>
    <p class="capture-links"><a href="https://docs.docker.com/get-started/get-docker/" target="_blank" rel="noreferrer">Install Docker ↗</a>
    <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" target="_blank" rel="noreferrer">Optional NVIDIA setup ↗</a></p></div>`;
+}
+
+export function practiceSite(entry:Entry){
+ return `<div class="capture-welcome practice-intro">
+   <small class="eyebrow">SYNTHETIC PRACTICE SITE</small>
+   <h1>Explore the stockpile yard.</h1>
+   <p>Two survey dates, four maps and a set of fictional targets are ready in Analyze.
+   Explore the example without running the processing engine.</p>
+   <div class="studio-actions">
+     <button class="primary" id="open-capture-map">${icon('analyze')}Open practice maps</button>
+     <button id="new-photo-set">${icon('plus')}Start a real photo set</button>
+   </div>
+   <div class="welcome-features">
+     <article>${icon('volume',23)}<b>Measure the west pile</b><p>Inspect its outline and see how the fitted base affects the reported volume.</p></article>
+     <article>${icon('compare',23)}<b>Compare March and April</b><p>Swipe between the two dates and inspect the change in the east pile.</p></article>
+     <article>${icon('checks',23)}<b>Check the map</b><p>Find the four orange rings. Mark the checkerboard centers and review the offsets.</p></article>
+   </div>
+   <p class="subtle">${entry.observationCount??0} saved observations · Keep real flight photos and field records in a separate capture.</p>
+ </div>`;
 }

@@ -6,6 +6,10 @@
 .capture-heading h2{margin:0;font-size:21px;letter-spacing:-.55px}
 .capture-sidebar .capture-heading small{letter-spacing:0;color:var(--muted);font-size:11px;white-space:nowrap;font-weight:500}
 .capture-heading p{margin:5px 0 6px;color:var(--muted)}
+.capture-sidebar .capture-warning{margin:0;padding:8px 10px;background:#fff3de;border-radius:6px;color:#7d420a;font-size:12px;line-height:1.45}
+.processing-workspace .capture-list .capture-card{overflow-wrap:anywhere}
+.capture-card small,.capture-card b{max-width:100%;white-space:normal}
+.processing-workspace .capture-card:focus-visible{outline:2px solid #00695e;outline-offset:-2px}
 .capture-create,.capture-filter{display:grid;gap:7px}
 .capture-create button{min-height:38px}
 .capture-filter{border-top:1px solid var(--line);padding-top:14px}
@@ -59,6 +63,9 @@
 .review-summary{padding:12px;background:#edf5f6;border-radius:6px;font-size:13px}
 .review-summary small{margin:3px 0!important}
 .capture-main .capture-welcome{max-width:1080px;margin:5vh auto 0}
+.capture-main .practice-intro h1{font-size:clamp(26px,3vw,40px);letter-spacing:-.035em;margin:12px 0}
+.capture-main .practice-intro>p{max-width:64ch;line-height:1.55;margin:14px 0 20px}
+.capture-main .practice-intro .studio-actions{flex-wrap:wrap}
 .capture-intro{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(220px,1fr);gap:28px;align-items:center}
 .capture-intro h1{font-size:clamp(28px,3vw,44px);line-height:1.14;margin:14px 0}
 .capture-intro p{font-size:16px;line-height:1.6;max-width:52ch;color:#425f70;margin:14px 0 23px}

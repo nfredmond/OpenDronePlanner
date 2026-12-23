@@ -22,6 +22,12 @@ def group(file, baseline, cases):
 
 if __name__ == '__main__':
     run_probes([
+        *group('capture_index.py', 'test_capture_index', [
+            ('include original records in switcher', 'fileCount=len(files)', 'files=files,fileCount=len(files)',
+             'test_capture_index.IndexTests.test_metadata_only_for_many_photos_and_client_changes'),
+            ('rely on stale map counts', 'current[0] != stamp', 'False',
+             'test_capture_index.IndexTests.test_maps_and_damaged_records_stay_separate'),
+        ]),
         *group('acquisition.py', 'test_acquisition', [
             ('camera trigger limit', "interval = max(interval, CAMERAS[s['cameraModel']]['interval'])",
              'interval = interval', FIELD+'test_camera_geometry_timing_and_nadir_visibility'),

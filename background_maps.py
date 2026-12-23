@@ -89,7 +89,11 @@ def available(atlas):
     items=[]
     hidden=0
     with atlas.lock, atlas.owner.lock:
-        for capture in atlas.owner.captures():
+        index=atlas.index.library(atlas)
+        hidden+=index['unavailable']
+        for capture in index['entries']:
+            if capture['mapCount']==0:
+                continue
             try:
                 catalog=atlas.read(capture['id'])
                 for p in catalog['products']:

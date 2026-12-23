@@ -68,7 +68,11 @@ class Processing:
         if not self.config_path.exists(): save_json(self.config_path,{'secret':secrets.token_urlsafe(48),'user':'odp-local','password':secrets.token_urlsafe(40),'gpu':'cpu','threads':min(8,os.cpu_count() or 2)})
         self.config=json.loads(self.config_path.read_text())
     def capture_path(self,cid): return self.root/'captures'/ident(cid)
-    def read(self,cid): return json.loads((self.capture_path(cid)/'capture.json').read_text())
+    def read(self,cid):
+        capture=json.loads((self.capture_path(cid)/'capture.json').read_text(encoding='utf8'))
+        if not isinstance(capture,dict) or capture.get('id')!=cid:
+            raise ValueError('Capture identity mismatch. Restore the original record in its own folder.')
+        return capture
     def write(self,c): save_json(self.capture_path(c['id'])/'capture.json',c)
     def save_run(self,cid,run):
         with self.lock:
@@ -78,9 +82,10 @@ class Processing:
             self.write(latest)
     def captures(self):
         return sorted([json.loads(p.read_text()) for p in (self.root/'captures').glob('*/capture.json')],key=lambda c:c['created'],reverse=True)
-    def create(self,body):
+    def create(self,body,*,practice=False):
         cid=uuid.uuid4().hex;p=self.capture_path(cid);(p/'media').mkdir(parents=True,mode=0o700)
         c={'id':cid,'name':str(body.get('name') or 'Flight capture')[:160],'created':now(),'mission':body.get('mission'),'files':[],'runs':[],'notes':'','client':'','operator':'','findings':'','limitations':''}
+        if practice:c['practice']=True
         self.write(c);return c
     def notes(self,body):
         with self.lock:
@@ -88,13 +93,15 @@ class Processing:
             for key in ('name','notes','client','operator','findings','limitations'): c[key]=str(body.get(key,c.get(key,'')))[:20000]
             self.write(c);return c
     def upload(self,cid,name,offset,total,stream,length):
-        filename(name);p=self.capture_path(cid);c=self.read(cid)
+        filename(name);p=self.capture_path(cid)
         if Path(name).suffix.lower() not in IMAGES|VIDEOS|SIDECARS: raise ValueError('Unsupported media or sidecar format.')
         if not 0<total<=64*1024**3 or not 0<length<=8*1024**2 or offset<0 or offset+length>total: raise ValueError('Invalid upload chunk size.')
         if shutil.disk_usage(self.root).free<length+1024**3: raise ValueError('Keep at least 1 GB free. Import stopped before the disk filled.')
         key=hashlib.sha256(name.encode()).hexdigest();part=p/(key+'.upload')
         with self.lock:
             c=self.read(cid)
+            if c.get('practice'):
+                raise ValueError('Create a new capture for flight media. This is the synthetic practice site.')
             if any(f['name'].casefold()==name.casefold() for f in c['files']): raise ValueError('This name already exists in the capture. Use a new capture for another flight.')
             if offset==0:
                 with part.open('wb'): pass
@@ -115,7 +122,7 @@ class Processing:
             with part.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
             target=p/'media'/name;part.replace(target)
             meta=self.metadata(target);entry={'name':name,'size':total,'sha256':digest,'kind':'photo' if target.suffix.lower() in IMAGES else 'video' if target.suffix.lower() in VIDEOS else 'sidecar',**meta}
-            c=self.read(cid);c['files'].append(entry);c['audit']=imagery.audit(c['files']);self.write(c);return {'received':total,'file':entry}
+            c['files'].append(entry);c['audit']=imagery.audit(c['files']);self.write(c);return {'received':total,'file':entry}
     def metadata(self,path):
         if path.suffix.lower() not in IMAGES:return {}
         return imagery.metadata(path)

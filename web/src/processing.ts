@@ -4,7 +4,8 @@ import {mountAnalysis} from './analysis';
 import {icon} from './icons';
 import type {Cache} from './map_types';
 import './processing.css';
-import {bindLibrary,engineBar,library,welcome} from './capture_library';
+import {bindLibrary,engineBar,library,practiceSite,welcome} from './capture_library';
+import type {CaptureEntry,CaptureIndex} from './capture_index';
 import {mountPhotos,reviewSelection,type Reviewed,type Omitted} from './photo_review';
 import {selectedWarnings} from './photo_check';
 import {mountControl,type Summary} from './control';
@@ -38,7 +39,8 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(prior)try{const x=JSON.parse(prior.options);if(x&&!Array.isArray(x)&&typeof x==='object')advanced=x;}catch{/* Keep invalid text editable. */}
  }
  let cleanup:(()=>void)|undefined;
- let captures:Capture[]=[],selected:Capture|null=null,engine:Engine|null=null,options:Option[]=[],busy=false,stage='media',advanced:Record<string,unknown>={},preset='survey',poll:ReturnType<typeof setInterval>|null=null;
+ let unavailable=0,openSequence=0;
+ let captures:CaptureEntry[]=[],selected:Capture|null=null,engine:Engine|null=null,options:Option[]=[],busy=false,stage='media',advanced:Record<string,unknown>={},preset='survey',poll:ReturnType<typeof setInterval>|null=null;
  const nav=document.createElement('nav');nav.className='workflow-nav';nav.setAttribute('aria-label','Drone workflow');
  nav.innerHTML=[['plan','Plan','plan'],['fly','Export','export'],['process','Process','process'],['analyze','Analyze','analyze']]
    .map(([id,label,symbol])=>`<button data-workflow="${id}" class="${id==='plan'?'active':''}" aria-pressed="${id==='plan'}">${icon(symbol,17)}${label}</button>`).join('');
@@ -50,24 +52,43 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  function message(text:string,error=false){$('processing-message').textContent=text;$('processing-message').className=error?'processing-message error':'processing-message';}
  async function perform(fn:()=>Promise<void>){if(busy)return;busy=true;try{await fn();}catch(e){message(e instanceof Error?e.message:String(e),true);}finally{busy=false;}}
  async function job<T>(path:string,body:unknown):Promise<T>{const {job}=await p<{job:string}>(path,body);for(;;){const r=await api<{done:boolean;result:T}>('job/'+job);if(r.done)return r.result;engine=await p<Engine>('status');$('engine-status').textContent=engine.message;await new Promise(r=>setTimeout(r,1000));}}
- async function refresh(){engine=await p<Engine>('status');captures=await p<Capture[]>('captures');const target=selected?.id||lastCapture;selected=captures.find(c=>c.id===target)||null;render();}
+ async function refresh(){
+   const sequence=++openSequence,target=selected?.id||lastCapture;
+   const [status,index]=await Promise.all([p<Engine>('status'),p<CaptureIndex>('library')]);
+   if(sequence!==openSequence||active!=='process')return;
+   const capture=target&&index.entries.some(c=>c.id===target)?await p<Capture>('capture?id='+target):null;
+   if(sequence!==openSequence||active!=='process')return;
+   if(capture&&capture.id!==target)throw Error('The selected capture does not match its record.');
+   engine=status;captures=index.entries;unavailable=index.unavailable;selected=capture;
+   if(!selected)lastCapture='';
+   render();
+ }
  async function openWeb(){const r=await p<{native:boolean;url:string}>('open',{});if(!r.native)window.open(r.url,'odp-webodm');}
  function chooseCapture(id:string){
    if(selected?.id===id||!canSwitch())return;
-   remember();selected=captures.find(c=>c.id===id)||null;stage='media';render();
+   remember();
+   void perform(async()=>{
+     const sequence=++openSequence;
+     message('Opening capture…');
+     const capture=await p<Capture>('capture?id='+id);
+     if(capture.id!==id)throw Error('Capture identity mismatch. Reopen the library.');
+     if(sequence!==openSequence||active!=='process')return;
+     selected=capture;stage='media';render();
+   });
  }
  function bind(id:string,fn:()=>Promise<void>){$(id)?.addEventListener('click',()=>void perform(fn));}
  function render(preserve=false){
   if(selected)lastCapture=selected.id;
+  const practice=selected&&!selected.files.length&&!selected.runs.length&&captures.find(c=>c.id===selected!.id&&c.practice);
   restore();
   const scroll=preserve?root.querySelector('.capture-main')?.scrollTop||0:0;
   const checks=new Map(preserve?Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).map(el=>[el.dataset.run+':'+el.dataset.deliveryAsset,el.checked]):[]);
   const log=preserve&&$('run-log')&&!$('run-log').classList.contains('hidden')?$('run-log').textContent:null;
   cleanup?.();cleanup=undefined;
-  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.freeGB)}<main class="capture-main">
+  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.freeGB,unavailable)}<main class="capture-main">
    ${engineBar(engine,settingsOpen)}<div id="processing-message" class="processing-message" role="status"></div>
-   ${selected?detail():welcome(!!captures.length)}</main>
-   ${selected&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
+   ${practice?practiceSite(practice):selected?detail():welcome(!!captures.length)}</main>
+   ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
   if(log!==null&&$('run-log')){$('run-log').textContent=log;$('run-log').classList.remove('hidden');}
   root.querySelector('.capture-main')!.scrollTop=scroll;
@@ -125,6 +146,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   }
   if($('edit-capture'))$('edit-capture').onclick=()=>root.querySelector<HTMLButtonElement>('[data-stage=report]')?.click();
   if($('open-capture-map'))$('open-capture-map').onclick=()=>switchWorkflow('analyze');
+  if(practice)return;
   if(stage==='media'&&selected.files.some(f=>f.kind==='photo')){
     cleanup=mountPhotos(selected,api,v=>{if(selected){selected.excludedPhotos=v.excludedPhotos;selected.reviewRevision=v.reviewRevision;}});
   }
@@ -262,14 +284,20 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  }
   async function download(kind:string,name:string,run?:string,asset?:string){if(edited)throw Error('Save this record before downloading.');const r=await p<{url:string}>('download-ticket',{id:selected!.id,kind,...(run?{run}:{}),...(asset?{asset}:{})});const a=document.createElement('a');a.href=r.url;a.download=name;a.click();message('Download started. Large outputs stream directly to disk.');}
 
+ function followCapture(id:string){
+   if(id!==lastCapture){
+     stage='media';filters.query=filters.client='';filters.place=0;
+   }
+   lastCapture=id;selected=null;
+ }
  const analysis=mountAnalysis(api,id=>{
-   lastCapture=id;selected=null;stage='control';switchWorkflow('process');
- },id=>{lastCapture=id;selected=null;});
+   followCapture(id);stage='control';switchWorkflow('process');
+ },followCapture);
  function switchWorkflow(name:string,cache?:Cache){
    if(active===name&&['analyze','process'].includes(name))return;
    if(active==='process'){
      if(!canSwitch())return;
-     remember();cleanup?.();cleanup=undefined;
+     remember();openSequence++;cleanup?.();cleanup=undefined;
    }
    if(active==='analyze'&&!analysis.canLeave())return;
    if(active==='analyze')analysis.hide();
@@ -285,7 +313,8 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(name==='analyze'){
      analysis.root.classList.remove('hidden');void analysis.open(lastCapture,cache);
    }else if(name==='process'){
-     void refresh().catch(e=>{root.textContent=String(e);});
+     root.innerHTML='<main class="capture-main" role="status">Opening the local capture library…</main>';
+     void refresh().catch(e=>{if(active==='process')root.textContent=String(e);});
      poll=setInterval(async()=>{
        if(busy||polling||active!=='process')return;
        polling=true;
@@ -295,7 +324,9 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
          if(selected&&stage==='outputs'&&engine.ready){
            const refreshed=await p<Capture>('refresh',{id:selected.id});
            if(!busy&&stage==='outputs'&&refreshed.id===selected?.id&&active==='process'&&JSON.stringify(refreshed.runs)!==JSON.stringify(selected.runs)){
-             selected=refreshed;captures=captures.map(c=>c.id===selected!.id?selected!:c);render(true);
+             selected=refreshed;
+             captures=captures.map(c=>c.id!==refreshed.id?c:{...c,runs:refreshed.runs.map(({id,status,progress,assets})=>({id,status,progress,assets}))});
+             render(true);
            }
          }
        }catch(e){if($('processing-message'))message(String(e),true);}

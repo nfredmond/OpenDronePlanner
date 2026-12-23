@@ -15,6 +15,7 @@ import './analysis.css';
 import {targetSearch} from './target_search';
 import {quantityInputs} from './quantities';
 import {ShapeEditor} from './shape_editor';
+import {captureOptions,type CaptureIndex} from './capture_index';
 
 const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
 const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
@@ -67,7 +68,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    tool='records';focused='';highlight=undefined;picks=[];vertices=[];showMarks=true;dirty=false;surfaceId='';earlierId='';
  }
  function header(){
-   const projectOptions=projects.map(p=>[p.id,p.name] as [string,string]);
+   const projectOptions=captureOptions(projects);
+   if(!cid&&projectOptions.length)projectOptions.unshift(['','Choose a capture']);
    const list=doc?.products.filter(p=>p.kind!=='plan')||[];
    return `<header class="analysis-bar">
    <div class="analysis-select">${icon('open',19)}<label>Capture<select id="map-project" aria-label="Capture">${options(projectOptions.length?projectOptions:[['','No captures']],cid)}</select></label></div>
@@ -200,10 +202,12 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const preserve=cid===id?current?.id:undefined;
    reset();root.innerHTML='<div id="analysis-message" role="status">Opening map workspace…</div>';
    try{
-     const list=await api<Project[]>('processing/captures');
+     const index=await api<CaptureIndex>('processing/library');
      if(ticket!==epoch)return;
-     projects=list;
-     cid=projects.find(p=>p.id===(cache?.id||id))?.id||projects[0]?.id||'';
+     projects=index.entries.filter(c=>c.mapCount!==null);
+     const unavailable=index.unavailable+index.entries.length-projects.length;
+     const request=cache?.id||id;
+     cid=(request?projects.find(p=>p.id===request):projects[0])?.id||'';
      const next=cid?await post<Catalog>('read'):undefined;
      if(ticket!==epoch)return;
      doc=next;
@@ -211,6 +215,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      current=layers.find(p=>p.id===(productId||preserve))||layers.find(p=>p.kind==='ortho')||layers[0];
      onCapture(cid);
      render();
+     if(unavailable)say(unavailable+' unreadable capture or map record(s). Check the original data before restoring.',true);
+     if(request&&cid!==request){say('This capture is unavailable. Check its saved records or choose another capture.',true);return;}
      if(cache)importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),doc?.register?.frame,cache);
    }catch(e){if(ticket===epoch)fail(e);}
  }

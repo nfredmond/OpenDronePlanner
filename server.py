@@ -108,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path=='/api/status': result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
+                elif path=='/api/processing/library': result=self.server.atlas.index.library(self.server.atlas)
+                elif path=='/api/processing/capture':
+                    result=self.server.processing.read(parse_qs(urlsplit(self.path).query)['id'][0])
                 elif path=='/api/processing/options': result=self.server.processing.options()
                 elif path=='/api/processing/log':
                     q=parse_qs(urlsplit(self.path).query);result=self.server.processing.log(q['id'][0],q['run'][0])

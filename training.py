@@ -113,7 +113,7 @@ def write(path,array):
 
 def make(atlas):
     """Make an isolated synthetic capture. No media, flight plan, engine task or hardware."""
-    c=atlas.owner.create(dict(name='Practice yard · Synthetic'))
+    c=atlas.owner.create(dict(name='Practice yard · Synthetic'),practice=True)
     cid=c['id']
     arrays=surfaces()
     rows='id,easting,northing,elevation,role,method,description\n'

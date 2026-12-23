@@ -1,6 +1,7 @@
 import {$,esc,frameFields,options,readFrame,val,type Api,type Frame} from './workspace';
 import {humanSize,kindNames,type Product,type Project,type Cache} from './map_types';
 import {icon} from './icons';
+import {captureOptions} from './capture_index';
 
 export async function mapJob<T>(api:Api,action:string,body:unknown){
  const ticket=await api<{job:string}>('processing/maps/'+action,body);
@@ -18,14 +19,22 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
  document.body.append(dialog);
  const fromRun=cache!==undefined;
  const asset=cache?.asset||'',kind=asset==='dsm.tif'?'dsm':asset==='dtm.tif'?'dtm':'ortho';
- const select:[string,string][]=[['','Create a new capture'],...projects.map(p=>[p.id,p.name] as [string,string])];
+ const practice=projects.some(p=>p.id===cid&&p.practice);
+ const available=projects.filter(p=>!p.practice);
+ const destination=cache?.id||cid;
+ if(fromRun&&!available.some(p=>p.id===destination)){
+   dialog.remove();throw Error('Choose a project capture for an engine product. Keep practice data separate.');
+ }
+ if(!available.some(p=>p.id===cid))frame=undefined;
+ const select:[string,string][]=[['','Create a new capture'],...captureOptions(available)];
  dialog.innerHTML=`<div class="section-line"><div><small class="eyebrow">${fromRun?'RECONSTRUCTION OUTPUT':'LOCAL FILE'}</small>
  <h2>${fromRun?'Save a map for analysis':'Open a GeoTIFF'}</h2></div>
  <button id="mi-close" aria-label="Close map import">${icon('close')}</button></div>
  ${fromRun?`<p><b>${esc(asset)}</b> will be saved as a dated snapshot on this computer. The original stays in WebODM.</p>`:
  `<label class="file-zone" id="mi-drop">Drop a projected GeoTIFF here or choose a file
  <input type="file" accept=".tif,.tiff" id="mi-file"><small id="mi-filename">Use a north-up, square-cell map with an embedded EPSG code.</small></label>`}
- <label>Capture<select id="mi-capture" ${fromRun?'disabled':''}>${options(select,cache?.id||cid)}</select></label>
+ <label>Capture<select id="mi-capture" ${fromRun?'disabled':''}>${options(select,cache?.id||cid)}</select>
+ ${practice?'<small>Practice data stay separate. Create a new capture or choose an existing project.</small>':''}</label>
  <label>Map name<input id="mi-name" maxlength="120" placeholder="Site and survey date" value="${fromRun?esc(kindNames[kind]):''}"></label>
  <div class="form-pair"><label>Product<select id="mi-kind" ${fromRun?'disabled':''}>${options(Object.entries(kindNames),kind)}</select></label>
  <label>Flight date<input type="date" id="mi-date"></label></div>
@@ -64,8 +73,12 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
  }
  if(frame){
    $('mi-match').onclick=()=>{$('mi-fields').innerHTML=frameFields('mi',frame,true);say('Verify that these references also describe this product. No coordinate conversion is applied.');};
-   $('mi-capture').onchange=()=>{$('mi-match').hidden=val('mi-capture')!==cid;};
  }
+ $('mi-capture').onchange=()=>{
+   if($('mi-match'))$('mi-match').hidden=val('mi-capture')!==cid;
+   $('mi-fields').innerHTML=frameFields('mi',undefined,true);
+   say('Capture changed. Confirm this product’s own reference details.');
+ };
  $('mi-close').onclick=$('mi-cancel').onclick=()=>{if(pending){cancel=true;say('Stopping after this chunk…');}else dialog.close();};
  dialog.oncancel=e=>{if(pending){e.preventDefault();$('mi-cancel').click();}};
  dialog.onclose=()=>dialog.remove();

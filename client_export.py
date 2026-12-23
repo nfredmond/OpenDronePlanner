@@ -155,6 +155,8 @@ def assemble(atlas,body,verify=False):
         raise ValueError('Select the interactive map to include an earlier view.')
     training=any(p['source']['type']=='example' for p in layers.values())
     if training:
+        if any(p['source']['type']!='example' for p in layers.values()):
+            raise ValueError('Keep practice data and project layers in separate deliveries.')
         warnings=[w for w in warnings if w not in ('Training data only. No verified reference accuracy.',
                   'Training or public example. No verified field accuracy.','External processing history is unverified.')]
         warnings.append('Synthetic practice data. Do not use these values for field work.')

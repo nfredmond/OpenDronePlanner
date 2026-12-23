@@ -53,6 +53,8 @@ class FieldBook:
             return dict(book=book,summary=c.get('register'))
         if action in ('preview','import'):
             candidate = survey.import_book(body, c['files'])
+            if c.get('practice') and any(p['method']!='example' for p in candidate['points']):
+                raise ValueError('Create a project capture for field records. This is the synthetic practice site.')
             if action=='preview':
                 return candidate
             if candidate['id']!=body.get('preview'):

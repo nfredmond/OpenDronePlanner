@@ -22,7 +22,7 @@ export type Check={id:string;kind?:'reference';product:ProductRef;surface:Produc
 export type QuantitySchema={fields:Record<string,[source:string,scale:number,label:string,unit:string,precision:number]>;note:string};
 export type Catalog={id:string;revision:string;products:Product[];measurements:Observation[];checks:Check[];references?:Check[];register:Register|null;alerts:Record<string,string[]>;quantities:QuantitySchema};
 export type Cache={id:string;run:string;asset:string};
-export type Project={id:string;name:string;runs:{id:string;assets?:string[];status:string}[]};
+export type {CaptureEntry as Project} from './capture_index';
 export const kindNames={ortho:'Orthomosaic',dsm:'Surface model',dtm:'Terrain model',plan:'Plan overlay'};
 export const tools:Record<Tool,string>={records:'Observations',point:'Note',line:'Line',area:'Area',volume:'Volume',change:'Change',stable:'Stable ground',compare:'Compare',checks:'Checks',send:'Deliver',relief:'3D terrain'};
 export const projectUnit=(p:ProductRef)=>p.frame.unit==='us-ft'?'US ft':p.frame.unit;

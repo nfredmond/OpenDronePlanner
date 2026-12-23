@@ -26,11 +26,15 @@ def candidates(atlas,body):
         existing={p['sha256'] for p in doc['products']}
         result=[]
         hidden=0
-        for other in atlas.owner.captures():
-            if other['id']==cid:
+        index=atlas.index.library(atlas)
+        hidden+=index['unavailable']
+        for entry in index['entries']:
+            if entry['id']==cid or entry['mapCount']==0:
                 continue
             try:
-                catalog=atlas.read(other['id'])
+                # Only the original records, including both full client names, authorize a copy.
+                other=atlas.owner.read(entry['id'])
+                catalog=atlas.read(entry['id'])
             except (OSError,ValueError,KeyError):
                 hidden+=1
                 continue

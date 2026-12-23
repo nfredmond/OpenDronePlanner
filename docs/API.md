@@ -67,7 +67,9 @@ All paths below start with `/api/processing/`. All calls require authentication.
 
 | Route | Request and result |
 |---|---|
-| GET `captures` | Private capture records including original metadata, audit findings, exclusions, register summary and runs. |
+| GET `library` | A compact capture index with client, operator, plan name, counts, camera dates, map dates and run summaries. An unavailable count identifies unreadable records. A null map count identifies an unreadable map catalog. This display cache is never a source for measurements. |
+| GET `capture?id=…` | One private capture record including original metadata, audit findings, exclusions, register summary and runs. |
+| GET `captures` | All private capture records for existing integrations. Prefer the index and one selected record for large libraries. |
 | `create` | `{name, mission?}` creates a capture, optionally with a frozen mission snapshot. |
 | `notes` | `{id, name?, client?, operator?, notes?, findings?, limitations?}` updates the private record. |
 | `upload?id=…&name=…&offset=…&total=…` | URL-encode names. Send raw bytes in order, up to 8 MiB per chunk and 64 GiB per file. The first offset is 0. Check `received` after every call. The final response includes `file` and SHA-256. Never reuse a filename within a capture. |

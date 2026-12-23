@@ -88,8 +88,10 @@ def matching_products(doc, body):
 class Atlas:
     """One catalog per capture. Only committed files are available to analysis and delivery."""
     def __init__(self, owner):
+        from capture_index import CaptureIndex
         self.owner = owner
         self.lock = threading.RLock()
+        self.index = CaptureIndex()
 
     def folder(self, cid):
         root=self.owner.capture_path(cid)
@@ -160,6 +162,7 @@ class Atlas:
 
     def start_upload(self, body):
         cid = body['id']
+        self.require_project(cid)
         size = body.get('size')
         if type(size) is not int or not 0 < size <= MAX_BYTES:
             raise ValueError('Choose a nonempty GeoTIFF of at most 64 GB.')
@@ -208,6 +211,11 @@ class Atlas:
         finally:
             work.unlink(missing_ok=True)
 
+    def require_project(self,cid):
+        with self.lock:
+            if self.owner.read(cid).get('practice') or any(p['source']['type']=='example' for p in self.read(cid)['products']):
+                raise ValueError('Use another capture for project maps. Keep the synthetic practice site separate.')
+
     def add(self,cid,file,info,source):
         product = rasters.inspect(file,info['kind'],info.get('frame',{}))
         ident = key()
@@ -215,6 +223,8 @@ class Atlas:
                        size=file.stat().st_size, sha256=file_hash(file), modified=file.stat().st_mtime_ns)
         with self.lock:
             doc = self.read(cid)
+            if any((p['source']['type']=='example') != (source['type']=='example') for p in doc['products']):
+                raise ValueError('Keep project and synthetic practice products in different captures.')
             target = self.folder(cid)/(ident+'.tif')
             target.parent.mkdir(parents=True,exist_ok=True)
             file.replace(target)
@@ -228,6 +238,7 @@ class Atlas:
 
     def from_run(self,body):
         cid,rid,asset = body['id'],body.get('run'),body.get('asset')
+        self.require_project(cid)
         if asset not in rasters.ASSETS:
             raise ValueError('Choose a finished orthomosaic, DSM or DTM.')
         info = dict(**product_label(body),kind=rasters.ASSETS[asset],frame=body.get('frame',{}))
