@@ -6,6 +6,7 @@ from pyproj import CRS, Transformer, Geod
 from shapely.geometry import Polygon, LineString, Point
 from shapely.ops import transform, unary_union
 from shapely.affinity import rotate
+import acquisition
 
 GEOD = Geod(ellps='WGS84')
 DEFAULTS = dict(altitude=60, speed=3.5, gimbal=-90, frontOverlap=80, sideOverlap=75,
@@ -14,7 +15,8 @@ DEFAULTS = dict(altitude=60, speed=3.5, gimbal=-90, frontOverlap=80, sideOverlap
                 action='takePhoto', straight=True, finish='goHome', lost='goBack',
                 batteryMinutes=20, reserve=25, maxPoints=99, radius=50, orbitPoints=36,
                 corridorWidth=40, crosshatch=False, referenceWindows=False,
-                terrain=False, homeElevation=None, clearance=20, maxAltitude=120)
+                terrain=False, homeElevation=None, clearance=20, maxAltitude=120,
+                cameraModel='custom', shutterDenominator=1000, targetWidthCm=50)
 
 
 def number(value, label, low, high):
@@ -37,9 +39,13 @@ def settings(raw):
                   imageWidth=(100,30000), interval=(.5,60), spacing=(0,500), angle=(-360,360),
                   radius=(2,5000), orbitPoints=(8,500), corridorWidth=(2,2000),
                   batteryMinutes=(1,120), reserve=(0,80), maxPoints=(2,2000), clearance=(0,500),
-                  maxAltitude=(1,1500))
+                  maxAltitude=(1,1500), shutterDenominator=(1,64000), targetWidthCm=(1,1000))
     for key, bounds in limits.items():
         s[key] = number(s[key], key, *bounds)
+    if s.get('homeElevation') is not None:
+        s['homeElevation'] = number(s['homeElevation'], 'Takeoff elevation', -500, 9000)
+    if s['cameraModel'] not in ('custom', *acquisition.CAMERAS):
+        raise ValueError('Select a camera preset or custom geometry.')
     if s['action'] not in ('none','takePhoto','startRecord','stopRecord'):
         raise ValueError('Unknown camera action.')
     if s['finish'] not in ('goHome','noAction','autoLand','gotoFirstWaypoint'):
@@ -188,7 +194,7 @@ def validate_mission(m):
     return s,ps
 
 
-def review(m):
+def review(m, *, include_acquisition=True):
     s,ps=validate_mission(m); errors=[]; warnings=[]
     if len(ps)<2: errors.append('Add at least two waypoints.')
     if not m.get('profile'): errors.append('Import a DJI KMZ once to establish the aircraft profile.')
@@ -221,12 +227,18 @@ def review(m):
     if s['action']=='none': warnings.append('No automatic photos: configure timed shots in DJI Fly if needed.')
     if not s['straight']: warnings.append('Curved turns can leave the drawn segments. Exclusion checks use straight segments; review turn clearance in DJI Fly.')
     if s['gimbal']!=-90: warnings.append('Coverage and GSD assume a nadir camera. Oblique coverage differs.')
-    if fp['photoSpacing']/s['speed']<s['interval']: warnings.append('Requested speed leaves less than the camera interval between photos. Slow down or reduce overlap.')
+    plan = acquisition.estimate(m, s, ps, fp) if include_acquisition else {}
+    if plan.get('timed') and s['speed']>plan['speedLimit']:
+        warnings.append('For timed capture, slow down or adjust overlap to respect the selected camera interval.')
+    if plan.get('differentRoute'):
+        warnings.append('Some existing points differ from your current settings. Review individual points or regenerate before export.')
+    if any(n is None or n < 3 for n in plan.get('targetViews', [])):
+        warnings.append('Some proposed targets have fewer than three estimated central views or no estimate. Review coverage in the field.')
     warnings.append('Terrain is bare-earth estimation, not obstacle detection. Trees, wires, airspace and weather require field review.')
     warnings.append('DJI Fly acceptance of generated files must be checked on your controller. This software does not arm or fly the aircraft.')
     usable=s['batteryMinutes']*60*(1-s['reserve']/100)
     return dict(errors=list(dict.fromkeys(errors)),warnings=warnings,distance=total,seconds=seconds+transit,
-                photoCount=sum(p['action']=='takePhoto' for p in ps),waypoints=len(ps),footprint=fp,
+                photoCount=sum(p['action']=='takePhoto' for p in ps),waypoints=len(ps),footprint=fp,acquisition=plan,
                 area=m.get('area',0),batteryUsableSeconds=usable,estimatedBatteries=max(1,math.ceil((seconds+transit)/usable)))
 
 
@@ -239,7 +251,7 @@ def split_mission(m):
         end=start+2
         while end<=len(ps) and end-start<=maximum:
             test=deepcopy(m); test['points']=ps[start:end]
-            if review(test)['seconds']>budget: break
+            if review(test,include_acquisition=False)['seconds']>budget: break
             end+=1
         end-=1
         if end<start+2: raise ValueError('Even a two-point sortie exceeds the battery budget. Adjust the route or takeoff point.')

@@ -20,6 +20,7 @@ import urllib.request
 import uuid
 import zipfile
 from transfer import save_json
+import imagery
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
 VIDEOS={'.mp4','.mov','.lrv','.ts'}
@@ -102,19 +103,10 @@ class Processing:
             with part.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
             target=p/'media'/name;part.replace(target)
             meta=self.metadata(target);entry={'name':name,'size':total,'sha256':digest,'kind':'photo' if target.suffix.lower() in IMAGES else 'video' if target.suffix.lower() in VIDEOS else 'sidecar',**meta}
-            c=self.read(cid);c['files'].append(entry);self.write(c);return {'received':total,'file':entry}
+            c=self.read(cid);c['files'].append(entry);c['audit']=imagery.audit(c['files']);self.write(c);return {'received':total,'file':entry}
     def metadata(self,path):
         if path.suffix.lower() not in IMAGES:return {}
-        try:
-            from PIL import Image
-            with Image.open(path) as im:
-                ex=im.getexif();result={'width':im.width,'height':im.height,'camera':str(ex.get(272,'')).strip('\x00 '),'captured':str(ex.get(36867,ex.get(306,'')))}
-                gps=ex.get_ifd(34853)
-                def coord(v):return float(v[0])+float(v[1])/60+float(v[2])/3600
-                if gps.get(2) and gps.get(4):result['gps']=[coord(gps[4])*(-1 if gps.get(3)=='W' else 1),coord(gps[2])*(-1 if gps.get(1)=='S' else 1)]
-                if 'gps' in result and not (all(math.isfinite(x) for x in result['gps']) and abs(result['gps'][0])<=180 and abs(result['gps'][1])<=90):result.pop('gps');result['metadataWarning']='GPS metadata was invalid.'
-                return result
-        except Exception as e:return {'metadataWarning':'Metadata unavailable: '+str(e)[:160]}
+        return imagery.metadata(path)
     def command(self,args,timeout=120,input=None):
         try:r=subprocess.run(['docker',*args],input=input,text=True,capture_output=True,timeout=timeout,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         except FileNotFoundError:raise ValueError('Install and start Docker Desktop or Docker Engine, then retry. Planning works without Docker.')
@@ -220,7 +212,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
     def submit(self,body):
         if not self.ready:raise ValueError('Start processing first.')
         if self.busy.is_set():raise ValueError('A capture is already uploading. Wait for it to finish.')
-        c=self.read(body['id']);media=[f for f in c['files'] if Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name'] in ('gcp_list.txt','geo.txt')]
+        c=self.read(body['id'])
+        paired=imagery.audit(c['files'])['pairedRaw']
+        if paired and body.get('pairedRaw') not in ('jpeg','both'):
+            raise ValueError('Choose JPEG only or include both files for matched RAW and JPEG pairs.')
+        omit=set(paired) if body.get('pairedRaw')=='jpeg' else set()
+        media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name'] in ('gcp_list.txt','geo.txt'))]
         if sum(f['kind']=='photo' for f in media)<2 and not any(f['kind']=='video' for f in media):raise ValueError('Import at least two photos or one video. Other records stay in the capture archive.')
         preset=body.get('preset','survey')
         if preset not in PRESETS:raise ValueError('Unknown processing preset.')

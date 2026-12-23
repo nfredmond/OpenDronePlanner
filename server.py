@@ -18,6 +18,7 @@ import urllib.request
 import uuid
 
 from planner import generate, review, DEFAULTS
+from acquisition import CAMERAS, phone_summary
 from formats import import_file, export_kmz, export_split
 from terrain import apply_terrain
 from processing import Processing
@@ -80,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             download_ok=path=='/api/processing/download' and grant and grant['expires']>time.time() and grant['query']==urlsplit(self.path).query.split('&ticket=')[0]
             if not self.authorized() and not download_ok: return self.respond({'error':'Session token required'},403)
             try:
-                if path=='/api/status': result=dict(name='OpenDronePlanner',version='2.0.0',root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS)
+                if path=='/api/status': result=dict(name='OpenDronePlanner',version='2.0.0',root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS)
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/options': result=self.server.processing.options()
@@ -152,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
                 review(body['mission'])
                 with self.server.data_lock: save_json(DATA/'draft.json',body['mission'])
                 result=dict(saved=True)
+            elif path=='/api/phone': result=phone_summary(body.get('csv'))
             elif path=='/api/generate': result=generate(body['mission'])
             elif path=='/api/review': result=review(body['mission'])
             elif path=='/api/import':
