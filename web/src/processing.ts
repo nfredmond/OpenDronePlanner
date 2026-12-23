@@ -7,6 +7,7 @@ import {mountPhotos,reviewSelection,type Reviewed,type Omitted} from './photo_re
 import {selectedWarnings} from './photo_check';
 import {mountControl,type Summary} from './control';
 import L from 'leaflet';
+import {captureBackground} from './background_maps';
 type FileRecord={name:string;size:number;sha256:string;kind:string;width?:number;height?:number;gps?:number[];camera?:string;metadataWarning?:string;orientation?:number;captured?:string;exposure?:number;focalLength?:number;telemetry?:Record<string,number>};
 type Audit={pairedRaw:string[];duplicates:number;withoutGPS:number;withoutTime:number;rotated:number;cameras:string[];sizes:[number,number][];rtkFlags:Record<string,number>;reportedRanges?:Record<string,[number,number,number]>;hasGeo:boolean};
 type Run={id:string;photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
@@ -130,7 +131,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
     node.addEventListener('field-edited',()=>{edited=true;});
   }
   if($('capture-map')){
-   captureMap=L.map('capture-map',{scrollWheelZoom:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(captureMap);
+   captureMap=L.map('capture-map',{scrollWheelZoom:false,maxZoom:22});captureBackground(captureMap);
    const positions:L.LatLngTuple[]=[];
    selected.files.filter(f=>f.gps).forEach(f=>{const point:L.LatLngTuple=[f.gps![1],f.gps![0]];positions.push(point);L.circleMarker(point,{radius:5,color:'#27704d',fillOpacity:.8}).bindPopup(esc(f.name)).addTo(captureMap!);});
    if(positions.length)captureMap.fitBounds(L.latLngBounds(positions),{padding:[30,30],maxZoom:18});

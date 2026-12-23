@@ -23,6 +23,7 @@ from formats import import_file, export_kmz, export_split
 from terrain import apply_terrain
 from processing import Processing
 from atlas import Atlas
+from background_maps import BackgroundMaps
 import photo_review
 from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
 
@@ -41,6 +42,7 @@ class Service(ThreadingHTTPServer):
         self.origin=f'http://127.0.0.1:{self.server_port}'
         self.processing=Processing(DATA);self.native=False;self.downloads={}
         self.atlas=Atlas(self.processing)
+        self.maps=BackgroundMaps(DATA)
     def job(self,work):
         ident=uuid.uuid4().hex; future=self.pool.submit(work); self.jobs[ident]=future
         # Drop only completed old jobs; active copies must remain queryable.
@@ -101,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             download_ok=path=='/api/processing/download' and grant and grant['expires']>time.time() and grant['query']==urlsplit(self.path).query.split('&ticket=')[0]
             if not self.authorized() and not download_ok: return self.respond({'error':'Session token required'},403)
             try:
-                if path=='/api/status': result=dict(name='OpenDronePlanner',version='2.0.0',root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS)
+                if path=='/api/status': result=dict(name='OpenDronePlanner',version='2.0.0',root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/options': result=self.server.processing.options()
@@ -163,7 +165,11 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length)); path=urlsplit(self.path).path
             if path.startswith('/api/processing/maps/'):
                 op=path.rsplit('/',1)[-1]
-                if op in ('cache','client','copy'):
+                if op in ('backgrounds','background-info','background'):
+                    result=self.server.maps.command(self.server.atlas,op,body)
+                    if op=='background':
+                        return self.respond(result,mime='image/png')
+                elif op in ('cache','client','copy'):
                     result=self.server.job(lambda:self.server.atlas.command(op,body))
                 else:
                     result=self.server.atlas.command(op,body)
@@ -231,8 +237,13 @@ class Handler(BaseHTTPRequestHandler):
                 data=base64.b64decode(body['data'],validate=True)
                 if len(data)>28*1024*1024: raise ValueError('Crop the DEM to less than 28 MB before importing.')
                 ident=hashlib.sha256(data).hexdigest(); (DATA/'terrain'/(ident+'.tif')).write_bytes(data); result=dict(id=ident)
-            elif path=='/api/terrain': result=self.server.job(lambda:apply_terrain(body['mission'],body['source'],DATA/'terrain',self.server.stop_event))
+            elif path=='/api/map-provider': result=self.server.maps.choose(body)
+            elif path=='/api/terrain':
+                if body['source']=='usgs':
+                    self.server.maps.require_online()
+                result=self.server.job(lambda:apply_terrain(body['mission'],body['source'],DATA/'terrain',self.server.stop_event))
             elif path=='/api/search':
+                self.server.maps.require_online()
                 query=str(body['query'])[:250]
                 def search():
                     req=urllib.request.Request('https://nominatim.openstreetmap.org/search?'+urlencode(dict(q=query,format='json',limit=5)),headers={'User-Agent':'OpenDronePlanner/1.0 (local desktop mission planner)'})

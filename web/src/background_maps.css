@@ -1,0 +1,35 @@
+.leaflet-container.local-grid{
+ background-color:#e5ecef!important;
+ background-image:linear-gradient(90deg,#879fb329 1px,transparent 1px),linear-gradient(#879fb329 1px,transparent 1px);
+ background-size:32px 32px
+}
+#background-toggle{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px;width:50px;border:1px solid #c1d0d6;
+ font:600 11px/1.15 var(--sans);box-shadow:0 2px 8px #102e3f24;background:#fff;color:var(--ink)}
+#background-toggle.using-local{color:#00695e;box-shadow:0 2px 8px #102e3f24,inset 0 -3px #008c7b}
+#background-toggle[aria-busy=true] svg{animation:bg-reading 1.2s ease-in-out infinite}
+@keyframes bg-reading{50%{opacity:.28}}
+#background-toggle:hover{background:#edf5f4}
+#background-dialog{width:min(600px,96vw);padding:24px}
+#background-dialog .bg-heading{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+#background-dialog .bg-heading h2{margin:0}
+#bg-close{padding:7px}
+#background-dialog p{font-size:13px;line-height:1.5;color:#46626f}
+.bg-provider{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 12px}
+.bg-provider button{font-size:12px}
+.bg-provider [aria-pressed=true]{background:#00695e;border-color:#00695e;color:white}
+.bg-note{background:#eff5f6;border-radius:5px;padding:12px}
+#background-dialog h3{font-size:16px;margin:21px 0 6px}
+#bg-list{max-height:32dvh;overflow:auto}
+#bg-list button{display:flex;gap:14px;align-items:center;justify-content:start;border-width:0 0 1px;border-radius:0;text-align:left;width:100%;padding:12px}
+#bg-list button>span{min-width:0;flex:1;overflow-wrap:anywhere}
+#bg-list small{display:block;color:#526b79;line-height:1.4;font-size:12px;font-weight:400;margin-top:4px}
+#bg-list p{margin:0;padding:15px 12px;border:1px dashed #91aab5;border-radius:6px}
+#bg-message:not(:empty){font-size:13px;line-height:1.5;color:#854100;background:#fff2df;padding:9px;margin-top:12px}
+.bg-current{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px;background:#e7f4f1;font-size:12px}
+.bg-current b{width:100%;overflow-wrap:anywhere}.bg-current label{display:flex;align-items:center;gap:8px;flex:1;min-width:120px}
+.bg-current button{font-size:12px;padding:7px}
+@media(max-width:560px){
+ #background-dialog{padding:16px}.bg-provider{grid-template-columns:1fr 1fr}
+ .bg-current label{flex:auto;width:100%}#bg-list{max-height:none}
+ #background-toggle{width:44px;font-size:10px}
+}

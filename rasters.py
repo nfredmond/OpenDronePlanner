@@ -150,10 +150,14 @@ def preview_image(path,p,window=None,limit=MAX_VIEW):
             alpha=ds.read(ds.colorinterp.index(ColorInterp.alpha)+1,window=Window(x,y,r-x,b-y),
                           out_shape=(h,w),resampling=Resampling.nearest)
             valid&=alpha>0
-    rgba=np.zeros((h,w,4),dtype=np.uint8)
+    return colorize(result.data,valid,p)
+
+
+def colorize(data,valid,p):
+    rgba=np.zeros((*valid.shape,4),dtype=np.uint8)
     rgba[:,:,3]=valid.astype('uint8')*255
     for i,(low,high) in enumerate(p['stretch']):
-        a=result.data[i]
+        a=data[i]
         if p['kind'] in SURFACES:
             a=physical(a,p)
         channel=np.where(valid,a,low).astype('float64')

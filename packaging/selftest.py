@@ -22,7 +22,7 @@ def check(exe,output):
         evidence.mkdir()
         report=evidence/('launch-'+platform.system()+'.json')
         result=subprocess.run([str(exe.resolve()),'--offline','--self-test',str(report)],timeout=135,
-                              env={**os.environ,'ODP_DATA_DIR':str(temp/'data')})
+                              env={**os.environ,'ODP_DATA_DIR':str(temp/'data'),'ODP_LOCAL_MAPS':'1'})
         if not report.is_file():
             raise RuntimeError(f'No launch evidence from the bundle. Exit code {result.returncode}.')
         d=json.loads(report.read_text(encoding='utf8'))
