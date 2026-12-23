@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import {drawWaypoints} from './route_markers';
 import {localMaps,planningBackground,type MapSetting} from './background_maps';
 import './style.css';
 import {fieldBrief, flightEstimate, phoneDialog, targetRows, targetName, type Camera, type Target, type Estimate} from './field';
@@ -97,10 +98,27 @@ document.querySelector('#app')!.innerHTML=`
 <div id="map-help" class="map-help"></div><div id="busy-status" role="status" class="hidden"></div><div class="map-bottom-tools"><button id="undo" title="Ctrl+Z">↶ Undo</button><button id="redo" title="Ctrl+Shift+Z">↷ Redo</button><button id="fit">Fit route</button><button id="simulate">▶ Preview</button></div>
 <div class="stats" id="stats"></div><div class="profile"><div class="profile-title"><span>ALTITUDE PROFILE · RELATIVE TO TAKEOFF</span><span id="profile-source">Terrain not loaded</span></div><svg id="profile" role="img" aria-label="Waypoint altitude and ground profile"></svg><div id="profile-empty" class="empty">Your route and terrain profile will appear here</div></div></main></div>
 <div id="toast" class="toast hidden" role="status"></div><dialog id="dialog"></dialog><input type="file" id="file" class="hidden" accept=".kmz,.kml,.json,.geojson"><input type="file" id="profile-file" class="hidden" accept=".kmz"><input type="file" id="dem" class="hidden" accept=".tif,.tiff"><div id="drop-overlay" class="drop-overlay hidden">Drop a KMZ, KML, GeoJSON or ODP project to plan</div>`;
-const map=L.map('map',{zoomControl:false,doubleClickZoom:false,preferCanvas:true,maxZoom:22}).setView([39.2191,-121.0611],14);
+const map=L.map('map',{zoomControl:false,doubleClickZoom:false,preferCanvas:true,maxZoom:22,zoomSnap:.25}).setView([39.2191,-121.0611],14);
 L.control.zoom({position:'topright'}).addTo(map);L.control.scale({imperial:true,metric:true}).addTo(map);
 const setBackground=planningBackground(map,api,toast);
 const shapesLayer=L.layerGroup().addTo(map),coverageLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
+const waypointsLayer=L.layerGroup().addTo(map);
+function renderWaypoints(){
+ if(!m)return;
+ drawWaypoints(map,waypointsLayer,m.points,{
+   enabled:tool==='select',coverage:coverageVisible,selected,height:heightLabel,beforeMove:stamp,
+   select:(i,event)=>{
+     if(!event.ctrlKey&&!event.metaKey)selected.clear();
+     if(selected.has(i))selected.delete(i);else selected.add(i);
+     shapeIndex=-1;tab='points';renderPanel();renderMap();
+     const row=document.querySelector<HTMLElement>('[data-point="'+i+'"]');
+     if(row?.parentElement)row.parentElement.scrollTop=row.offsetTop-row.parentElement.offsetTop-row.parentElement.clientHeight/2;
+   },
+   move:(i,c)=>{const p=m.points[i];p.lon=c.lng;p.lat=c.lat;invalidateTerrain();void changed();}
+ });
+}
+map.on('moveend resize',renderWaypoints);
+new ResizeObserver(()=>{if($('map').clientWidth)map.invalidateSize({pan:false,animate:false});}).observe($('map'));
 const symbols:Record<string,string>={area:'polygon',exclusion:'exclude',poi:'checks'};
 for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')){
  const id=b.dataset.tool!;
@@ -129,14 +147,19 @@ bind('coverage',()=>{
  coverageVisible=!coverageVisible;renderMap();renderCoverage();
 });
 const latlng=(c:Coord):L.LatLngTuple=>[c[1],c[0]];
-function fit(){const cs=[...(m.targets||[]).map(t=>[t.lon,t.lat] as Coord),...m.points.map(p=>[p.lon,p.lat] as Coord),...m.shapes.flatMap(s=>s.coords),...(m.home?[m.home]:[])];if(cs.length)map.fitBounds(L.latLngBounds(cs.map(latlng)),{padding:[70,140],maxZoom:22});}
+function fit(){const cs=[...(m.targets||[]).map(t=>[t.lon,t.lat] as Coord),...m.points.map(p=>[p.lon,p.lat] as Coord),...m.shapes.flatMap(s=>s.coords),...(m.home?[m.home]:[])];if(!cs.length||!$('map').clientWidth)return;
+ map.invalidateSize({pan:false,animate:false});
+ const size=map.getSize(),horizontal=Math.min(60,size.x*.13);
+ map.fitBounds(L.latLngBounds(cs.map(latlng)),{paddingTopLeft:[horizontal,Math.min(174,size.y*.3)],
+   paddingBottomRight:[horizontal,Math.min(79,size.y*.17)],maxZoom:22});
+}
 function setTool(value:string){tool=value;drawing=[];shapeIndex=-1;drawLayer.clearLayers();renderMap();renderHelp();}
 function renderHelp(){
  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach(b=>{
    b.classList.toggle('active',b.dataset.tool===tool);b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
  });
  $('map').classList.toggle('drawing',tool!=='select');
- const hints:Record<string,string>={select:m.points.length?'Drag a waypoint to adjust it. Ctrl-click selects several. Shift-drag selects and zooms to a group.':'Start by drawing a boundary, or import an existing flight.',area:'Click the boundary corners, then finish the polygon.',rectangle:'Click two opposite corners of your survey rectangle.',corridor:'Click along the route, then finish the corridor.',exclusion:'Outline the area to avoid. Include your own clearance buffer.',waypoint:'Click to add waypoints in flight order.',poi:'Click the subject to create an orbit center.',home:'Click the actual takeoff location. This anchors altitude and return estimates.'};
+ const hints:Record<string,string>={select:m.points.length?'Zoom for numbers. Select a dot to edit it. Ctrl-click selects several. Shift-drag selects a group.':'Start by drawing a boundary, or import an existing flight.',area:'Click the boundary corners, then finish the polygon.',rectangle:'Click two opposite corners of your survey rectangle.',corridor:'Click along the route, then finish the corridor.',exclusion:'Outline the area to avoid. Include your own clearance buffer.',waypoint:'Click to add waypoints in flight order.',poi:'Click the subject to create an orbit center.',home:'Click the actual takeoff location. This anchors altitude and return estimates.'};
  $('map-help').innerHTML=esc(tool.startsWith('target-')?'Click the proposed target center. Drag to refine. Approximate planning pin only.':hints[tool])+(drawing.length?` <button id="finish-drawing">Finish ${tool}</button><button id="cancel-drawing">Cancel</button>`:'');
  $('finish-drawing')?.addEventListener('click',handle(finishDrawing));$('cancel-drawing')?.addEventListener('click',()=>setTool('select'));
  $('undo').toggleAttribute('disabled',!history.length);$('redo').toggleAttribute('disabled',!future.length);
@@ -176,13 +199,8 @@ function renderMap(){
  if(m.points.length){
   L.polyline(m.points.map(p=>[p.lat,p.lon] as L.LatLngTuple),{color:'#fff',weight:5,opacity:.8,interactive:false}).addTo(routeLayer);
   L.polyline(m.points.map(p=>[p.lat,p.lon] as L.LatLngTuple),{color:'#236d50',weight:2.5,opacity:.95,interactive:false}).addTo(routeLayer);
-  m.points.forEach((p,i)=>{
-   const marker=(m.points.length<=750&&!coverageVisible)||selected.has(i)?L.marker([p.lat,p.lon],{draggable:tool==='select',icon:L.divIcon({className:'number-pin'+(selected.has(i)?' selected':''),html:String(i+1),iconSize:[24,24]})}):L.circleMarker([p.lat,p.lon],{radius:3,color:'#00695e'});
-   if(tool!=='select')marker.options.interactive=false;
-   marker.on('click',(ev)=>{const e=ev as L.LeafletMouseEvent;L.DomEvent.stopPropagation(e.originalEvent);if(tool!=='select')return;if(!e.originalEvent.ctrlKey&&!e.originalEvent.metaKey)selected.clear();if(selected.has(i))selected.delete(i);else selected.add(i);shapeIndex=-1;tab='points';renderPanel();renderMap();});
-   marker.on('dragstart',()=>stamp()).on('dragend',e=>{const c=(e.target as L.Marker).getLatLng();p.lon=c.lng;p.lat=c.lat;invalidateTerrain();void changed();});marker.addTo(routeLayer);
-  });
  }
+ renderWaypoints();
  (m.targets||[]).forEach((t,i)=>L.marker([t.lat,t.lon],{
    title:targetName(t,i)+' · proposed '+t.role,draggable:tool==='select',zIndexOffset:500,
    icon:L.divIcon({className:'target-pin '+esc(t.role),html:esc(targetName(t,i)),iconSize:[Math.max(34,10+targetName(t,i).length*7),34]})
@@ -289,7 +307,7 @@ function bindPanel(){
   stamp();const key=el.dataset.setting!;m.settings[key]=el instanceof HTMLInputElement&&el.type==='checkbox'?el.checked:el instanceof HTMLInputElement?Number(el.value)/(el.dataset.unit?factor():1):el.value;void changed(false);
  }));
  $('mode')?.addEventListener('change',()=>{stamp();m.mode=$<HTMLSelectElement>('mode').value;renderPanel();setTool(m.mode==='orbit'?'poi':m.mode==='corridor'?'corridor':m.mode==='manual'?'waypoint':'area');persist();});
- $('units')?.addEventListener('change',()=>{unit=$<HTMLSelectElement>('units').value;localStorage.setItem('odp-units',unit);renderPanel();renderStats();});
+ $('units')?.addEventListener('change',()=>{unit=$<HTMLSelectElement>('units').value;localStorage.setItem('odp-units',unit);renderPanel();renderStats();renderWaypoints();});
  bind('generate',async()=>{const button=$('generate');button.classList.add('busy');try{const next=await api<Mission>('generate',{mission:m});stamp();m=next;selected.clear();tab='points';await changed();fit();toast(`Generated ${m.points.length} waypoints. Review the route and camera settings.`);}finally{button.classList.remove('busy');}});
  bind('place-poi',()=>setTool('poi'));bind('add-manual',()=>setTool('waypoint'));
  bind('reverse',()=>{stamp();m.points.reverse();selected.clear();void changed();});
