@@ -111,6 +111,8 @@ if __name__ == '__main__':
              'if False:', REPEAT+'test_client_change_duplicate_and_explicit_review'),
         ]),
         *group('client_export.py', 'test_client_viewer', [
+            ('share reference as checkpoint', "if record.get('kind')=='reference':", 'if False:',
+             'test_references.ReferenceTests.test_private_record_misfiled_in_check_list_still_blocked'),
             ('export after edit', "if packet['review']!=body.get('review'):", 'if False:',
              VIEWER+'test_edited_or_missing_review_blocks_all_formats'),
             ('wrong packet checksum', "checksum[name]=hashlib.sha256(data).hexdigest()", "checksum[name]='0'*64",

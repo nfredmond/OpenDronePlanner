@@ -320,20 +320,44 @@ def evaluate(body,p,surface,baseline,path,observations,origin=None):
 
 def check_observations(body,product,surface,book,path,history):
     """Direct map readings only. No adjustment, transformation or use of controls in the sample."""
+    if body.get('withheld') is not True:
+        raise ValueError('Confirm the selected checkpoints were withheld from all fitting and tuning.')
     checks={p['id']:p for p in book['points'] if p['role']=='check'}
     if not checks or body.get('register')!=book['id']:
         raise ValueError('Review the current checkpoint register first.')
+    return _differences(body,product,surface,book,path,history,checks)
+
+
+def reference_observations(body,product,surface,book,path):
+    """Explore offsets from third-party or uncertain reference points without asserting independence."""
+    if body.get('withheld') is not None or body.get('limits') is not None:
+        raise ValueError('A private reference comparison does not assess checkpoint limits or independence.')
+    if not book or body.get('register')!=book['id']:
+        raise ValueError('Review the current survey register first.')
+    if any(p['source'].get('copyOf') for p in (product,surface) if p):
+        raise ValueError('Compare reference points in the original capture.')
+    refs={p['id']:p for p in book['points'] if p['role']=='reference'}
+    if not refs:
+        raise ValueError('Use only points assigned the Reference role in Ground control.')
+    warnings=['Private reference comparison only. The points may have influenced processing. '
+              'Independence and reference accuracy are unverified.']
+    result=_differences(body,product,surface,book,path,warnings,refs)
+    result.update(kind='reference',sourceHash=book['sourceHash'],scope=(
+        'Exploratory map minus reference differences only. Heights use the cell containing the supplied XY. '
+        'No independent accuracy assessment. Keep this record out of client reports.'))
+    return result
+
+
+def _differences(body,product,surface,book,path,history,checks):
     if not same_frame(product['frame'],book['frame']):
         raise ValueError('Survey and product grid, realization and epoch must agree for residuals.')
     if product['kind']=='plan':
         raise ValueError('Use a measured map or surface to check positions.')
     if product['kind'] in maps.SURFACES and surface and product['id']!=surface['id']:
         raise ValueError('Select the active elevation grid for height-only checks.')
-    if body.get('withheld') is not True:
-        raise ValueError('Confirm the selected checkpoints were withheld from all fitting and tuning.')
     rows=body.get('picks',[])
     if not isinstance(rows,list) or len(rows)!=len(checks) or set(r.get('id') for r in rows)!=checks.keys():
-        raise ValueError('Account for each checkpoint once. Mark it or give a reason for omission.')
+        raise ValueError('Account for each selected target once. Mark it or give a reason for omission.')
     if surface:
         maps.check_grid(product,surface)
         maps.require_heights(surface)

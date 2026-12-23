@@ -1,4 +1,4 @@
-import {$,binary,esc,numberText as n,options,PixelView,val,type Api,type XY} from './workspace';
+import {$,binary,download,esc,numberText as n,options,PixelView,val,type Api,type XY} from './workspace';
 import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,overlap,projectUnit,
         compatible,toGrid,toPixel,tools,warning,type Cache,type Catalog,type Check,type MeasureKind,
         type Observation,type Pick,type Product,type Project,type Tool} from './map_types';
@@ -36,6 +36,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  const product=(id:string)=>doc?.products.find(p=>p.id===id);
  const measures=()=>doc?.measurements.filter(r=>!r.archived&&r.product.id===current?.id)||[];
  const checks=()=>doc?.checks.filter(c=>c.product.id===current?.id)||[];
+ const references=()=>doc?.references?.filter(c=>c.product.id===current?.id)||[];
+ const targetList=()=>focused==='references'?doc?.register?.references:doc?.register?.points;
  const surfaces=()=>doc?.products.filter(p=>heights(p)&&current&&overlap(current,p))||[];
  const post=<T>(action:string,params:Record<string,unknown>={})=>api<T>('processing/maps/'+action,{id:cid,...params});
  function say(text:string,error=false){
@@ -264,8 +266,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(view)view.focus([x+w/2,y+h/2],Math.min(10,.72*view.size[0]/(w||1),.72*view.size[1]/(h||1)));
  }
  function records(panel:HTMLElement){
-   const rows=measures(),scores=checks(),p=current!;
-   const entry=rows.find(r=>r.id===focused),check=scores.find(c=>c.id===focused);
+   const rows=measures(),scores=checks(),refs=references(),p=current!;
+   const entry=rows.find(r=>r.id===focused),check=[...scores,...refs].find(c=>c.id===focused);
    const back=`<button class="back-list" id="back-list">← All observations</button>`;
    if(entry){
      panel.innerHTML=back+observationDetail(entry,doc!.quantities,us);
@@ -296,7 +298,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    }else if(check){
      panel.innerHTML=back+checkDetail(check);
      picks=check.rows.filter(r=>r.pixel);
-     void inspectCheck(panel,check,()=>post('residuals',{checks:check.id,product:p.id,revision:doc!.revision}),pixel=>{
+     const exploratory=check.kind==='reference';
+     act('reference-record',()=>download('private-map-comparison.json',JSON.stringify(check,null,2),'application/json'));
+     void inspectCheck(panel,check,()=>post(exploratory?'reference-residuals':'residuals',
+       {...(exploratory?{reference:check.id}:{checks:check.id}),product:p.id,revision:doc!.revision}),pixel=>{
        highlight=pixel;view?.focus(pixel,Math.max(view.zoom,4));
      });
    }else{
@@ -310,7 +315,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        <span>${esc(r.title)}<small>${esc(tools[r.kind])} · ${esc(labelOutcome(r))}</small></span>${icon('arrow',16)}</button>`).join('')||
        `<p>Select a map tool, then click on the image to draw. Use the arrow keys and Enter for precise placement.</p>
        <button id="start-line">${icon('line')}Measure a span</button>`}
-     ${scores.slice().reverse().map(c=>`<button data-observation="${c.id}">${icon('checks')}<span>Checkpoint differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}</div>
+     ${scores.slice().reverse().map(c=>`<button data-observation="${c.id}">${icon('checks')}<span>Checkpoint differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}
+     ${refs.slice().reverse().map(c=>`<button data-observation="${c.id}" data-reference>${icon('point')}<span>Private reference differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}</div>
      ${archived.length?`<details class="archive-list"><summary>Archived observations · ${archived.length}</summary>
      ${archived.map(r=>`<div class="section-line"><span>${esc(r.title)}<small>${esc(labelOutcome(r))}</small></span>
      <button data-restore="${r.id}">Restore</button></div>`).join('')}</details>`:''}
@@ -340,7 +346,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  function handlePick(pos:XY){
    if(working||!view)return;
    if(tool==='checks'){
-     if(!doc?.register?.points.length||current?.kind!=='ortho'||!picks[activeCheck])return;
+     if(!targetList()?.length||current?.kind!=='ortho'||!picks[activeCheck])return;
      if(!view.nativeAt(pos)){
        view.focus(pos,Math.max(view.zoom,1.5,Math.max(...view.size)/1800));say('Zoomed to this area. Wait for the native cells, then mark the target center again.');return;
      }
@@ -465,7 +471,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  function showPick(){
    const record=doc?.register,observation=picks[activeCheck];
    if(!record||!observation||!$('check-draft'))return;
-   const point=record.points[activeCheck];
+   const point=targetList()![activeCheck];
    const amount=picks.filter(p=>p.pixel||p.reason?.trim()).length;
    const status=(i:number)=>picks[i].pixel?' · marked':picks[i].reason?' · omitted':'';
    $('check-draft').innerHTML=`<label>Target · ${amount} / ${picks.length} accounted for<select id="check-point">
@@ -512,26 +518,35 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      return;
    }
    const eligible=reg&&compatible(p.frame,reg.frame);
+   if(reg&&!reg.points.length&&reg.references.length)focused='references';
+   const exploratory=focused==='references',targets=targetList()||[];
    const grids=surfaces().filter(q=>!q.source.copyOf&&reg&&equalZ(q.frame,reg.frame)&&(ortho||q.id===p.id));
-   const need=reg?.points.length?(!eligible?'The reference grid, realization or epoch differs from this map. Reconcile it before checking.':
+   const need=targets.length?(!eligible?'The reference grid, realization or epoch differs from this map. Reconcile it before checking.':
       !ortho&&!grids.length?'Height checks need matching vertical references and declared units. Use an orthomosaic to check horizontal positions.':''):
-      'Import a survey register with withheld check points. Phone fixes and points used to fit the map cannot establish accuracy.';
+      'Import a survey register with withheld checkpoints or references. Phone fixes and fitted points cannot verify accuracy.';
    panel.innerHTML=`<h2>Check positions</h2>
+     ${reg?.references.length&&reg.points.length?`<label>Use these points<select id="check-mode">
+       ${options([['','Withheld checkpoints · '+reg.points.length],['references','Private references · '+reg.references.length]],focused)}
+       </select></label>`:''}
      ${need?warning(need)+'<button id="check-register">Open ground control</button>':
-     `<p>${ortho?'Mark each withheld target before viewing residuals. Use the original cells.':'Height-only assessment at the registered locations.'}</p>
+     `${exploratory?warning('Private comparison of reference points. These results cannot verify accuracy and stay out of client reports.'):''}
+      <p>${ortho?'Mark each visible target before viewing differences. Use the original cells.':'Height-only assessment at the registered locations.'}</p>
       ${reg!.warnings.length?warning(reg!.warnings.join(' ')):''}
-      ${ortho?'<div class="draft-box" id="check-draft"></div>':`<p>${reg!.points.length} registered checkpoints. Missing reference heights and invalid cells are counted separately.</p>`}
+      ${ortho?'<div class="draft-box" id="check-draft"></div>':`<p>${targets.length} selected points. Missing heights and invalid cells are counted separately.</p>`}
       ${grids.length?`<label>Height comparison<select id="check-surface">${options([...(ortho?[['','Horizontal only'] as [string,string]]:[]),...allProducts(grids)])}</select></label>
        <small>Sample the cell containing surveyed XY, even if a target cannot be marked visually. Confirm that the point represents the measured surface.</small>`:
         '<small>No eligible surface in this height reference. Only horizontal differences will be assessed.</small>'}
-      ${reviewFields(ortho,grids.length>0)}
+      ${exploratory?'':reviewFields(ortho,grids.length>0)}
       <label>Reviewer<input id="check-reviewer" maxlength="80" autocomplete="off"></label>
-      <label class="check"><input type="checkbox" id="check-declare">I withheld these points from all fitting, calibration and tuning.</label>
-      <button class="primary wide" id="check-save">Lock observations & calculate</button>
-      <small>Repeated checks are recorded separately. A small or clustered sample cannot verify a whole map.</small>`}`;
+      ${exploratory?'<button class="primary wide" id="check-save">Save private comparison</button><small>No independence claim. Only withheld checkpoints can appear as evidence in Deliver.</small>':
+      `<label class="check"><input type="checkbox" id="check-declare">I withheld these points from all fitting, calibration and tuning.</label>
+       <button class="primary wide" id="check-save">Lock observations & calculate</button>
+       <small>Repeated checks are recorded separately. A small or clustered sample cannot verify a whole map.</small>`}`}`;
+   const mode=$<HTMLSelectElement>('check-mode');
+   if(mode)mode.onchange=()=>{const next=mode.value;mode.value=focused;choose('checks',next);};
    act('check-register',()=>openControl(cid));
    if(need||!reg)return;
-   picks=reg.points.map(t=>({id:t.id}));
+   picks=targets.map(t=>({id:t.id}));
    if(ortho&&view){
      const finder=document.createElement('div');
      $('check-draft').before(finder);
@@ -541,9 +556,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    bindLimits(()=>{dirty=true;});
    for(const id of ['check-reviewer','check-declare','check-surface'])if($(id))$(id).oninput=()=>{dirty=true;};
    act('check-save',()=>run(async()=>{
-     say('Checking source identity, holdouts and coverage…');
-     const result=await post<{observation:Check}>('check',{product:p.id,revision:doc!.revision,register:reg.id,
-       reviewer:val('check-reviewer'),limits:limits(),surface:val('check-surface')||null,withheld:$<HTMLInputElement>('check-declare').checked,picks});
+     say(exploratory?'Verifying map and comparing references…':'Checking source identity, holdouts and coverage…');
+     const result=await post<{observation:Check}>(exploratory?'references':'check',{product:p.id,revision:doc!.revision,register:reg.id,
+       reviewer:val('check-reviewer'),surface:val('check-surface')||null,picks,
+       ...(exploratory?{}:{limits:limits(),withheld:$<HTMLInputElement>('check-declare').checked})});
      doc=await post<Catalog>('read');switchTool('records',result.observation.id);
    }));
  }

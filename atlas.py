@@ -131,7 +131,9 @@ class Atlas:
             controls = None if not book else dict(
                 id=book['id'], frame=book['frame'], warnings=book['warnings'],
                 points=[dict(id=p['id'], description=p['description'], height=p['z'] is not None)
-                        for p in book['points'] if p['role']=='check'])
+                        for p in book['points'] if p['role']=='check'],
+                references=[dict(id=p['id'], description=p['description'], height=p['z'] is not None)
+                            for p in book['points'] if p['role']=='reference'])
             warnings = {}
             for p in doc['products']:
                 reasons = engine_review.messages(p['source'].get('engineFindings'))
@@ -275,6 +277,8 @@ class Atlas:
             warnings.append('These map bytes were previously assessed. Repeated observations are exploratory.')
         if any(obs['register']==book['id'] for obs in doc['checks']):
             warnings.append('These checkpoints were previously opened. Check for reuse in fitting or tuning.')
+        if any(obs['product']['sha256']==product['sha256'] for obs in doc.get('references',[])):
+            warnings.append('Reference differences were explored on this map. Confirm checks were kept independent of any adjustments.')
         return warnings
 
     def record(self, action, body):
@@ -325,6 +329,11 @@ class Atlas:
                     warnings = self.evidence(doc,product,surface,book,capture)
                     obs = measurements.check_observations(body,product,surface,book,file,warnings)
                     doc['checks'].append(obs)
+            elif action=='references':
+                with self.owner.lock:
+                    book = self.owner.field.read(self.owner.read(cid))
+                    obs = measurements.reference_observations(body,product,surface,book,file)
+                    doc.setdefault('references',[]).append(obs)
             else:
                 raise ValueError('Unknown map edit.')
             self.save(doc)
@@ -356,13 +365,14 @@ class Atlas:
             return training.make(self)
         if action=='read':
             return self.status(body['id'])
-        if action=='residuals':
+        if action in ('residuals','reference-residuals'):
             from residuals import diagram
             with self.lock:
                 doc=self.read(body['id'],body.get('revision'))
-                check=survey.lookup(doc['checks'],body.get('checks'))
+                check=(survey.lookup(doc['checks'],body.get('checks')) if action=='residuals'
+                       else survey.lookup(doc.get('references',[]),body.get('reference')))
                 if check['product']['id']!=body.get('product'):
-                    raise ValueError('Open this checkpoint record on its original product.')
+                    raise ValueError('Open this record on its original product.')
             return diagram(check)
         if action=='begin':
             return self.start_upload(body)

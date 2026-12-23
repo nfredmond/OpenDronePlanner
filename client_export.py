@@ -109,6 +109,8 @@ def assemble(atlas,body,verify=False):
     check_id=body.get('checks')
     if check_id:
         record=survey.lookup(doc['checks'],check_id)
+        if record.get('kind')=='reference':
+            raise ValueError('Private reference comparisons cannot enter client checkpoint reports.')
         include(record)
         capture=atlas.owner.read(cid)
         book=atlas.owner.field.read(capture)
