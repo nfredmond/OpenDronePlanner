@@ -1,0 +1,28 @@
+#relief{position:absolute;inset:0;background:radial-gradient(ellipse at 48% 45%,#265062,#112e3e 76%);isolation:isolate}
+#relief canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#relief canvas:active{cursor:grabbing}
+#relief canvas:focus-visible{outline:2px solid #8fead8;outline-offset:-2px}
+.relief-tools{position:absolute;display:flex;gap:3px;top:16px;right:16px;align-items:center}
+.relief-tools button{font-size:13px;height:34px;padding:7px 11px}
+.relief-tools button:first-child{margin-right:7px;color:var(--green)}
+.relief-compass{position:absolute;top:20px;left:20px;width:58px;height:58px;border:1px solid #c2e8fa6b;background:#0b273b90;border-radius:50%;pointer-events:none}
+.relief-compass span{display:block;color:white;font-size:11px;text-align:center;margin-top:2px;font-weight:650}
+.relief-compass i{display:block;width:14px;height:31px;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(#ffbf70 50%,#d9e4e7 50%);margin:auto}
+.relief-caption,#relief-state{position:absolute;bottom:16px;left:16px;background:#0d2535eb;color:#fff;padding:7px 11px;font:600 12px var(--sans);border-radius:5px;pointer-events:none}
+#relief-state{inset:50% auto auto 50%;transform:translate(-50%,-50%);font-size:14px;width:max-content;max-width:85%;line-height:1.6;padding:13px 18px;font-weight:500}
+.relief-caption:empty,#relief-state:empty{display:none}
+#relief-factor{float:right;color:var(--green);font-weight:700}
+.map-stage:has(#relief:not([hidden])) .map-status span:first-child{display:none}
+.map-stage:has(#relief:not([hidden])) .map-status::before{content:'3D preview · Orthographic'}
+.map-stage:has(#relief:not([hidden])) .map-topleft{visibility:hidden}
+.relief-ramp{display:flex;align-items:center;gap:9px;font-size:12px;color:#395468;margin-bottom:12px}
+.relief-ramp i{flex:1;height:9px;border-radius:2px;background:linear-gradient(90deg,#1c3558,#1b6988,#29938d,#7ab87e,#d6d374,#fedb93,#fffae6)}
+@media(max-width:480px){
+ .relief-compass{left:8px;top:8px;scale:.8}
+ .relief-tools{right:9px;top:12px}.relief-tools button{padding:5px 8px}
+ .map-topleft{gap:4px}.map-topleft button{padding:7px 8px}
+}
+@media(max-width:395px){
+ .map-topleft button .ui-icon{display:none}.map-topleft button{padding:6px}
+ .map-wrap .pixel-controls button{min-width:25px;padding:6px}
+}

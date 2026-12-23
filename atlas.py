@@ -338,7 +338,7 @@ class Atlas:
             with rasters.open_grid(path) as ds:
                 coords = measurements.grid_input(p,body['pixels'])
                 return dict(height=rasters.samples(ds,surface,coords)[0])
-        if action=='preview':
+        if action in ('preview','relief'):
             cid = body['id']
             with self.lock:
                 doc = self.read(cid)
@@ -346,7 +346,7 @@ class Atlas:
                 path = self.path(cid,p,False)
                 if path.stat().st_mtime_ns != p['modified']:
                     self.path(cid,p)
-            return rasters.preview(path,p,body)
+            return rasters.relief(path,p,body) if action=='relief' else rasters.preview(path,p,body)
         if action=='verify':
             doc = self.read(body['id'])
             p = survey.lookup(doc['products'],body.get('product'))

@@ -1,7 +1,7 @@
 import {esc,numberText as num,type Frame,type XY} from './workspace';
 export type LayerKind='ortho'|'dsm'|'dtm'|'plan';
 export type MeasureKind='point'|'line'|'area'|'volume'|'stable'|'change';
-export type Tool=MeasureKind|'compare'|'checks'|'send'|'records';
+export type Tool=MeasureKind|'compare'|'checks'|'send'|'records'|'relief';
 export type ProductRef={id:string;sha256:string;name:string;frame:Frame;kind:LayerKind;date:string};
 export type Product=ProductRef&{source:{type:'example'|'file'|'run';run?:string;control?:string;asset?:string};
   width:number;height:number;bounds:[number,number,number,number];dx:number;dy:number;top:number;left:number;
@@ -21,7 +21,7 @@ export type Catalog={id:string;revision:string;products:Product[];measurements:O
 export type Cache={id:string;run:string;asset:string};
 export type Project={id:string;name:string;runs:{id:string;assets?:string[];status:string}[]};
 export const kindNames={ortho:'Orthomosaic',dsm:'Surface model',dtm:'Terrain model',plan:'Plan overlay'};
-export const tools:Record<Tool,string>={records:'Observations',point:'Note',line:'Line',area:'Area',volume:'Volume',change:'Change',stable:'Stable ground',compare:'Compare',checks:'Checks',send:'Deliver'};
+export const tools:Record<Tool,string>={records:'Observations',point:'Note',line:'Line',area:'Area',volume:'Volume',change:'Change',stable:'Stable ground',compare:'Compare',checks:'Checks',send:'Deliver',relief:'3D terrain'};
 export const projectUnit=(p:ProductRef)=>p.frame.unit==='us-ft'?'US ft':p.frame.unit;
 export const humanSize=(n:number)=>n>1024**3?num(n/1024**3,2)+' GB':num(n/1024**2,1)+' MB';
 export const toGrid=(p:Product,pos:XY):XY=>[p.left+pos[0]*p.dx,p.top-pos[1]*p.dy];

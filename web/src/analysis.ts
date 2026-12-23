@@ -6,6 +6,7 @@ import {plot,CompareLayer} from './map_canvas';
 import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,productInfo} from './map_panels';
 import {importDialog} from './map_import';
 import {delivery} from './map_delivery';
+import {mountRelief} from './relief';
 import {icon} from './icons';
 import './analysis.css';
 
@@ -22,6 +23,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  let focused='',highlight:XY|undefined,picks:Pick[]=[],vertices:XY[]=[],activeCheck=0;
  let epoch=0,working=false,dirty=false,showMarks=true,probeTimer:ReturnType<typeof setTimeout>|undefined;
  let probing=0;
+ let closeRelief:(()=>void)|undefined;
  const product=(id:string)=>doc?.products.find(p=>p.id===id);
  const measures=()=>doc?.measurements.filter(r=>!r.archived&&r.product.id===current?.id)||[];
  const checks=()=>doc?.checks.filter(c=>c.product.id===current?.id)||[];
@@ -46,6 +48,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    return window.confirm('Leave this tool and discard the unsaved changes? Saved observations will remain.');
  }
  function reset(){
+   closeRelief?.();closeRelief=undefined;
    overlay?.clear();overlay=undefined;view?.destroy();view=undefined;
    clearTimeout(probeTimer);probing++;
    tool='records';focused='';highlight=undefined;picks=[];vertices=[];showMarks=true;dirty=false;surfaceId='';earlierId='';
@@ -88,8 +91,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
     <nav aria-label="Map tools" class="map-toolstrip">${mainTools.filter(k=>k!=='send').map(k=>`<button data-map-tool="${k}">${icon(k,18)}${tools[k]}</button>`).join('')}</nav>
     <div class="map-wrap"><div class="pixel-view" id="map-viewport"></div>
     <div class="map-topleft"><span class="north" title="Grid north is up">N ↑</span>
-    <button id="map-marks" aria-pressed="true" title="Show or hide saved shapes">${icon('hide',15)}<span>Shapes</span></button></div>
-    <div id="map-ramp"></div><div id="map-swipe"></div></div>
+    <button id="map-marks" aria-pressed="true" title="Show or hide saved shapes">${icon('hide',15)}<span>Shapes</span></button>
+    <button id="map-3d" title="Inspect the surface in 3D">${icon('volume',15)}3D</button></div>
+    <div id="map-ramp"></div><div id="map-swipe"></div><div id="relief" hidden></div></div>
     <div class="map-status"><span>${esc(viewFrame(p))} · ${n(p.resolution*100,2)} cm/cell</span>
     <span id="map-location">Drag to pan · Scroll to zoom</span></div>
    </div><aside class="map-inspector" aria-label="Active tool"><section id="map-panel"></section><div id="map-product-info">${productInfo(p)}</div></aside></main>`;
@@ -126,6 +130,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      current=product(val('map-product'));reset();render();
    };
    act('map-deliver',()=>choose('send'));
+   act('map-3d',()=>choose('relief'));
    act('map-verify',()=>run(async()=>{
      say('Rechecking the saved bytes…');await post('verify',{product:p.id});say('Saved bytes match the original SHA-256. This verifies file identity only.');
    }));
@@ -194,6 +199,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    switchTool(k,select);
  }
  function switchTool(k:Tool,select=''){
+   closeRelief?.();closeRelief=undefined;
+   clearTimeout(probeTimer);probing++;
    overlay?.clear();overlay=undefined;highlight=undefined;
    $('map-swipe').replaceChildren();
    tool=k;focused=select;vertices=[];picks=[];dirty=false;activeCheck=0;say('');
@@ -205,6 +212,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const panel=$('map-panel');
    panel.parentElement!.scrollTop=0;
    if(k==='records')records(panel);
+   else if(k==='relief')closeRelief=mountRelief(panel,cid,current!,doc!.products,view!,()=>choose('records'),()=>add());
    else if(k==='compare')compare(panel);
    else if(k==='checks')assess(panel);
    else if(k==='send')delivery(panel,api,doc!,current!,measures(),checks(),say,()=>{dirty=true;});
@@ -295,7 +303,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        if(d<dist){dist=d;id=row.id;}
      }
      if(id&&showMarks)choose('records',id);
-   }else if(tool!=='compare'&&tool!=='send'){
+   }else if(tool!=='compare'&&tool!=='send'&&tool!=='relief'){
      if(vertices.length===500){say('Each measurement supports up to 500 vertices.',true);return;}
      if(tool==='point')vertices=[pos];else vertices.push(pos);
      dirty=true;updateVertices();

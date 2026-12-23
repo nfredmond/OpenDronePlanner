@@ -151,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
                     result=self.server.atlas.command(op,body)
                     if op=='preview':
                         return self.respond(result,mime='image/png')
+                    if op=='relief':
+                        return self.respond(result,mime='application/octet-stream')
                     if op=='report':
                         return self.respond(result,mime='text/html; charset=utf-8')
             elif path.startswith('/api/processing/field/'):

@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -218,6 +219,32 @@ class AtlasTests(MapCase):
         other=self.upload(tif(transform=from_origin(600500,4300500,1,1)),'dtm')
         with self.assertRaisesRegex(ValueError,'overlap'):
             self.measure(over,'area',surface=other['id'])
+
+    def test_visual_relief_window_units_mask_and_bound(self):
+        arr=np.arange(24,dtype='float32').reshape(4,6)
+        arr[1,2]=-9999
+        dsm=self.upload(tif(arr,scale=.5,offset=10),'dsm',frame={'zUnit':'ft'})
+        blob=self.op('relief',product=dsm['id'],window=[1,1,5,3])
+        self.assertEqual(struct.unpack('<II',blob[:8]),(4,2))
+        expected=arr[1:3,1:5].copy()
+        expected[0,1]=np.nan
+        np.testing.assert_allclose(np.frombuffer(blob,offset=8,dtype='<f4').reshape(2,4),
+                                   (expected*.5+10)*.3048,rtol=1e-6)
+        with self.assertRaisesRegex(ValueError,'outside'):
+            self.op('relief',product=dsm['id'],window=[1,0,7,2])
+        with self.assertRaisesRegex(ValueError,'Height reference'):
+            self.op('probe',product=dsm['id'],surface=dsm['id'],pixels=[[0,0]])
+        for p in (self.upload(),self.upload(kind='dtm',frame={})):
+            with self.assertRaisesRegex(ValueError,'units'):
+                self.op('relief',product=p['id'])
+        big=np.ones((960,1920),dtype='float32')
+        big[31,15]=-9999
+        packet=self.op('relief',product=self.upload(tif(big),'dtm')['id'])
+        self.assertEqual(struct.unpack('<II',packet[:8]),(480,240))
+        heights=np.frombuffer(packet,offset=8,dtype='<f4').reshape(240,480)
+        self.assertTrue(np.isnan(heights[7,3]))
+        self.assertEqual(heights[7,4],1.)
+        self.assertEqual(np.count_nonzero(np.isnan(heights)),1)
 
     def test_checkpoints_omissions_and_signs(self):
         self.controls()

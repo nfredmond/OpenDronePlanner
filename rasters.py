@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 import io
 import math
+import struct
 import warnings
 
 import numpy as np
@@ -176,6 +177,29 @@ def preview(path,product,body):
     out=io.BytesIO()
     result.save(out,format='PNG',compress_level=3)
     return out.getvalue()
+
+
+def relief(path, product, body):
+    """A bounded visual mesh only. No analytical operation consumes this resampling."""
+    if product['kind'] not in SURFACES or product['frame']['zUnit'] not in UNITS:
+        raise ValueError('Select a surface with known elevation units for a scaled 3D view.')
+    x,y,r,b = window_bounds(body,product['width'],product['height']) or (0,0,product['width'],product['height'])
+    w,h = preview_size(r-x,b-y,480)
+    if min(w,h)<2:
+        raise ValueError('Choose a wider surface area for 3D inspection.')
+    # Use a bounded set of sub-samples around each vertex. A missing sampled
+    # cell removes its vertex, never a zero elevation or an invented bridge.
+    nx,ny = min(4,(r-x)//w),min(4,(b-y)//h)
+    with open_grid(path) as ds:
+        cells = ds.read(1,window=Window(x,y,r-x,b-y),out_shape=(h*ny,w*nx),
+                        masked=True,resampling=Resampling.nearest)
+    raw = physical(cells.data,product)
+    raw[np.ma.getmaskarray(cells) | ~np.isfinite(raw)] = np.nan
+    values = raw.reshape(h,ny,w,nx).mean(axis=(1,3))
+    if not np.any(np.isfinite(values)) or np.any(np.abs(values[np.isfinite(values)])>1e7):
+        raise ValueError('Check surface coverage, missing data and elevation units before opening 3D.')
+    # NaNs carry the valid-data mask. Pixel centers are at half-cell offsets.
+    return struct.pack('<II',w,h) + values.astype('<f4').tobytes()
 
 
 def require_heights(p):
