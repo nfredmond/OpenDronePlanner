@@ -24,6 +24,7 @@ changes=[
  ('missing elevations','terrain.py','if not math.isfinite(height) or not -500<=height<=9000:', 'if False:','test_planner.PlanningTests.test_missing_terrain_never_becomes_zero',False),
  ('API token','server.py',"secrets.compare_digest(self.headers.get('X-ODP-Token',''),self.server.token)",'True','test_server.ApiTests.test_token_and_origin_required',False),
  ('disk draft','server.py',"save_json(DATA/'draft.json',body['mission'])",'pass','test_server.ApiTests.test_draft_is_saved_outside_browser_origin',False),
+ ('separate review routes','server.py','result=capture_spacing.review(', 'from capture_spacing import review;result=review(', 'test_server.ApiTests.test_mission_and_camera_reviews_share_one_service',False),
  ('library identity','server.py',"{**json.loads(p.read_text()),'id':p.stem}","{'id':p.stem,**json.loads(p.read_text())}",'test_server.ApiTests.test_library_identity_survives_saved_project_id',False),
  ('API host','server.py',"if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}':",'if False:','test_server.ApiTests.test_bad_host_and_traversal',False),
  ('offline USB','server.py',"if self.offline: raise ValueError('Controller access is disabled in this test session.')",'if False: pass','test_server.ApiTests.test_offline_blocks_controller_mutation',False),

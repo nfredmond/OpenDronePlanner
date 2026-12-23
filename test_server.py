@@ -38,6 +38,27 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(code,200);self.assertIsInstance(json.loads(body),dict);self.assertEqual(json.loads(body)['name'],mission()['name'])
         self.assertEqual(json.loads((Path(self.temp.name)/'draft.json').read_text())['home'],[-121,39])
 
+    def test_mission_and_camera_reviews_share_one_service(self):
+        from test_planner import mission
+        headers={'X-ODP-Token':self.service.token}
+        def post(path,payload):
+            status,response=self.request('/api/'+path,headers,payload)
+            self.assertEqual(status,200,response)
+            return json.loads(response)
+        planned=post('generate',{'mission':mission()})
+        self.assertGreater(len(planned['points']),0)
+        report=post('review',{'mission':planned})
+        self.assertEqual(report['waypoints'],len(planned['points']))
+        self.assertIn('acquisition',report)
+        capture=post('processing/create',{'name':'Synthetic linked capture','mission':planned})
+        self.assertEqual(post('processing/spacing',{'id':capture['id'],'files':0})['choices'],[])
+        self.assertEqual(post('review',{'mission':planned}),report)
+        self.assertTrue(post('draft',{'mission':planned})['saved'])
+        saved=post('save',{'value':planned})
+        library=json.loads(self.request('/api/library',headers)[1])
+        self.assertEqual(library['missions'][0]['id'],saved['id'])
+        self.assertEqual(library['missions'][0]['points'],planned['points'])
+
     def test_browser_batch_reuses_connection_and_stops_at_invalid_body(self):
         connection=http.client.HTTPConnection('127.0.0.1',self.service.server_port,timeout=10)
         self.addCleanup(connection.close)

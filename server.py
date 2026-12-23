@@ -26,6 +26,7 @@ from atlas import Atlas
 from background_maps import BackgroundMaps
 from app_version import VERSION
 import photo_review
+import capture_spacing
 from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
 
 ROOT=Path(__file__).resolve().parent
@@ -191,8 +192,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path=='/api/processing/scan-photo':
                 result=photo_review.scan(self.server.processing,body)
             elif path=='/api/processing/spacing':
-                from capture_spacing import review
-                result=review(self.server.processing.read(body['id']),body)
+                result=capture_spacing.review(self.server.processing.read(body['id']),body)
             elif path in ('/api/processing/camera-preview','/api/processing/camera-export'):
                 from camera_positions import preview
                 export=path.endswith('camera-export')
