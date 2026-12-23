@@ -60,6 +60,8 @@ def public_observation(row,number):
         if row.get(role):
             item[role]=allowed(row[role],('name','date','sha256','kind','frame'))
     item['number']=number
+    if row.get('shapeOrigin'):
+        item['shapeMethod']=row['shapeOrigin']['method']
     item['result']=allowed(row['result'],(*PUBLIC_RESULTS,'profile'))
     return item
 
@@ -245,7 +247,7 @@ def records(packet,source,staging,grids,prior=None):
     yield 'report.html',map_report.render(packet,source,grids)
     yield 'map-record.json',json.dumps(packet,indent=2,allow_nan=False).encode('utf8')
     if rows:
-        columns=['number','title','description','kind','severity','material','baseMethod','baseM',
+        columns=['number','title','description','kind','severity','material','shapeMethod','baseMethod','baseM',
                  'stableNumber','epsg','gridUnit',*PUBLIC_RESULTS,'mapSHA256','surfaceSHA256','baselineSHA256']
         if 'usUnits' in packet:
             columns.extend(quantities.FIELDS)

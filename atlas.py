@@ -283,10 +283,25 @@ class Atlas:
             raise ValueError('Refresh the map workspace before making changes.')
         with self.lock:
             doc = self.read(cid,body['revision'])
-            if action=='archive':
+            if action in ('archive','restore'):
                 obs = survey.lookup(doc['measurements'],body.get('observation'))
+                if action=='restore':
+                    if not obs.get('archived'):
+                        raise ValueError('This observation is already active.')
+                    if obs.get('stableId') and survey.lookup(doc['measurements'],obs['stableId']).get('archived'):
+                        raise ValueError('Restore the linked unchanged-ground check first.')
+                    for role in ('product','surface','baseline'):
+                        if ref:=obs.get(role):
+                            layer=survey.lookup(doc['products'],ref['id'])
+                            if measurements.identity(layer)!=ref:
+                                raise ValueError('The map identity changed. Recheck the observation.')
+                            self.path(cid,layer)
+                    obs.setdefault('archiveHistory',[]).append(dict(archived=obs.pop('archived'),restored=survey.timestamp()))
+                    return self.save(doc)
                 if any(r.get('stableId')==obs['id'] and not r.get('archived') for r in doc['measurements']):
                     raise ValueError('Archive linked change estimates first.')
+                if obs.get('archived'):
+                    raise ValueError('This observation is already archived.')
                 obs['archived'] = survey.timestamp()
                 return self.save(doc)
             product,surface,baseline = matching_products(doc,body)
@@ -296,7 +311,12 @@ class Atlas:
             def file(p):
                 return files[p['id']]
             if action=='measure':
-                obs = measurements.evaluate(body,product,surface,baseline,file,doc['measurements'])
+                origin=None
+                if body.get('shapeSource'):
+                    origin,original=measurements.shape_origin(doc,product,body)
+                    if original['id'] not in files:
+                        self.path(cid,original)
+                obs = measurements.evaluate(body,product,surface,baseline,file,doc['measurements'],origin)
                 doc['measurements'].append(obs)
             elif action=='check':
                 with self.owner.lock:

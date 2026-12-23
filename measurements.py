@@ -187,7 +187,33 @@ def identity(p):
     return {k:p[k] for k in ('id','sha256','kind','name','date','frame')}
 
 
-def evaluate(body,p,surface,baseline,path,observations):
+def shape_family(kind):
+    return kind if kind in ('line','point') else 'outline'
+
+
+def shape_origin(doc,product,body):
+    """Reuse only the geometry, never a previous sample, price, base, or control decision."""
+    source=lookup(doc['measurements'],body['shapeSource'])
+    if source.get('archived'):
+        raise ValueError('Restore the archived observation before using its shape.')
+    if shape_family(source['kind'])!=shape_family(body.get('kind')):
+        raise ValueError('Choose a matching point, line or outline.')
+    original=lookup(doc['products'],source['product']['id'])
+    if identity(original)!=source['product']:
+        raise ValueError('The original map identity changed. Recheck the observation.')
+    if (original['source']['type']=='example')!=(product['source']['type']=='example'):
+        raise ValueError('Keep practice shapes separate from project maps.')
+    maps.check_grid(original,product)
+    if original['id']!=product['id'] and not product['frame']['realization']:
+        raise ValueError('Declare the same grid realization on both maps before reusing a shape.')
+    for coord in source['coordinates']:
+        u,v=maps.to_pixel(product,coord)
+        if not (-1e-7<=u<=product['width']+1e-7 and -1e-7<=v<=product['height']+1e-7):
+            raise ValueError('The entire source shape must fit on the active map.')
+    return source,original
+
+
+def evaluate(body,p,surface,baseline,path,observations,origin=None):
     kind=body.get('kind')
     if kind not in KINDS:
         raise ValueError('Choose a measurement tool.')
@@ -201,6 +227,15 @@ def evaluate(body,p,surface,baseline,path,observations):
     record=dict(id=uuid.uuid4().hex,created=timestamp(),kind=kind,product=identity(p),
                 title=clean(body.get('title'),'a title',120,True),description=clean(body.get('description'),'Description',800),
                 severity=severity,coordinates=coords)
+    if origin:
+        # Avoid floating-point drift across repeated grid -> pixel -> grid conversions.
+        prior=origin['coordinates']
+        same=(len(prior)==len(coords) and
+              all(math.dist(a,b)<=1e-7*max(p['dx'],p['dy']) for a,b in zip(prior,coords)))
+        if same:
+            coords=record['coordinates']=prior
+        record['shapeOrigin']=dict(observation=origin['id'],mapSHA256=origin['product']['sha256'],
+                                   method='unchanged' if same else 'edited')
     if kind=='point' and (len(coords)!=1 or not maps.contains(p,coords[0])):
         raise ValueError('Choose one location inside the product.')
     if kind=='line' and len(coords)<2:

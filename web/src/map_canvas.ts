@@ -37,6 +37,29 @@ export function drawScale(ctx:CanvasRenderingContext2D,v:PixelView,p:Product){
  ctx.font='600 12px system-ui';ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,w/2,-8);ctx.restore();
 }
 
+/** Prefer a number, then the closest edge, then the smallest enclosed observation. */
+export function hitTest(v:PixelView,p:Product,rows:Observation[],pos:XY){
+ const [x,y]=v.screen(pos);
+ let label='',edge='',inside='',best=8,area=Infinity;
+ for(const row of rows){
+   const poly=row.kind!=='line'&&row.kind!=='point';
+   const vertices=row.coordinates.map(q=>v.screen(toPixel(p,q)));
+   if(Math.abs(vertices[0][0]-x)<=16&&Math.abs(vertices[0][1]-y-15)<=13)label=row.id;
+   let enclosed=false;
+   for(let i=0;i<vertices.length;i++){
+     const [a,b]=vertices[i],[c,d]=vertices[poly?(i+1)%vertices.length:Math.min(i+1,vertices.length-1)];
+     const dx=c-a,dy=d-b;
+     const u=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1)));
+     const distance=Math.hypot(x-a-u*dx,y-b-u*dy);
+     if(distance<=best){best=distance;edge=row.id;}
+     if(poly&&(b>y)!==(d>y)&&x<a+dx*(y-b)/dy)enclosed=!enclosed;
+   }
+   const size=row.result.areaM2;
+   if(enclosed&&typeof size==='number'&&size<=area){area=size;inside=row.id;}
+ }
+ return label||edge||inside;
+}
+
 export function plot(ctx:CanvasRenderingContext2D,v:PixelView,p:Product,rows:Observation[],selected:string,points:XY[],type:string,picks:Pick[],highlight?:XY){
  rows.forEach((r,i)=>drawGeometry(ctx,v,r.coordinates.map(xy=>toPixel(p,xy)),!['point','line'].includes(r.kind),
                  r.id===selected?'#ffda72':r.severity==='urgent'?'#ff9971':'#72f4da',

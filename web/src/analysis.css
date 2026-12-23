@@ -68,6 +68,21 @@
 .draft-box .studio-actions{margin-top:9px}
 .draft-box .studio-actions button{padding:6px 10px;font-size:12px}
 #draft-info,.draft-box small{font-variant-numeric:tabular-nums}
+#shape-editor .studio-actions{gap:5px;flex-wrap:wrap}
+#shape-editor button{font-size:12px;min-height:31px;padding:5px 9px}
+#shape-editor [aria-pressed=true]{background:#065f58;color:white;border-color:#065f58}
+#shape-editor small{display:block;font-size:12px;margin:8px 0 0;line-height:1.45}
+#shape-editor [hidden]{display:none}
+#shape-options,.archive-list{margin:12px 0 0;border-top:1px solid #d0dfe4;padding:8px 0 0}
+#shape-options summary,.archive-list summary{color:#075e57;font-weight:650;font-size:13px;cursor:pointer}
+#shape-editor #shape-options label{margin:10px 0}
+#shape-source{max-width:100%;min-width:0}
+#shape-use{margin-top:9px}
+.vertex-nav{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:10px}
+.vertex-nav span{font-size:12px;font-weight:650}
+.archive-list{margin:15px 0;font-size:13px}
+.archive-list .section-line{margin:10px 0;overflow-wrap:anywhere}
+.archive-list small{display:block}
 .mode-toggle{display:flex;gap:2px;background:#eaf1f4;padding:3px;border-radius:6px;margin:14px 0}
 .mode-toggle button{flex:1;padding:8px;font-size:12px;background:transparent;border-color:transparent}
 .mode-toggle button.active{background:#fff;color:#00594c;box-shadow:0 1px 4px #17326418;border-color:#cedee4}

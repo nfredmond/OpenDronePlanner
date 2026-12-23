@@ -184,6 +184,9 @@ def observation(row,grid=None):
             ('aboveMassTonnes','Mass above','t'),('aboveValueUSD','Value above','USD')]
     cards=[(label,n(r[key])+' '+unit if r[key] is not None else 'Unknown') for key,label,unit in fields if key in r]
     text=[]
+    if row.get('shapeMethod'):
+        text.append('Reused a saved shape without moving its vertices.' if row['shapeMethod']=='unchanged'
+                    else 'Adjusted the vertices of a saved shape before measuring.')
     if row.get('us'):
         converted=[f"{label} {n(value, digits)} {unit}" if value is not None else f"{label} unknown"
                    for label,value,unit,digits in quantities.labels(kind,row['us'])]

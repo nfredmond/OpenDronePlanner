@@ -11,6 +11,7 @@ type Outcome={profile?:[number,number|null][];[k:string]:number|null|undefined|[
 export type Observation={id:string;title:string;description:string;kind:MeasureKind;created:string;severity:string;
   product:ProductRef;surface?:ProductRef;baseline?:ProductRef;result:Outcome;coordinates:XY[];material?:string;
   archived?:string;stableId?:string;stableRmsM?:number;stableMeanM?:number;
+  shapeOrigin?:{observation:string;mapSHA256:string;method:'unchanged'|'edited'};
   base?:{method:string;zM:number;samples?:number;fitRmseM?:number}};
 export type Point={id:string;description:string;height:boolean};
 export type Register={id:string;frame:Frame;warnings:string[];points:Point[]};

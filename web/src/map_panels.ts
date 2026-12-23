@@ -62,7 +62,7 @@ export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],sur
  <p>${hints[kind]}</p>${callout}
  ${!has?'<button id="need-layer">Add an elevation surface</button>':''}
  ${compare?`<div class="mode-toggle"><button data-measure-mode="stable" class="${kind==='stable'?'active':''}">1 · Stable area</button><button data-measure-mode="change" class="${kind==='change'?'active':''}">2 · Change</button></div>`:''}
- <div class="draft-box"><div id="draft-info"></div><div class="studio-actions"><button id="vertex-undo">${icon('undo',15)}Undo</button><button id="vertex-reset">Clear</button></div></div>
+ <div class="draft-box"><div id="draft-info"></div><div id="shape-editor"></div></div>
  <label>Name<input id="obs-name" maxlength="120" value="${esc(tools[kind])} ${count+1}"></label>
  ${surfaces.length?`<label>${compare?'Later surface':'Elevation surface'}<select id="obs-surface">${options(picks,surface)}</select></label>`:''}
  ${!surfaces.length&&!needed?'<small>Horizontal only. Add a matching, referenced surface to read heights.</small>':''}
@@ -140,7 +140,8 @@ export function observationDetail(row:Observation,schema:QuantitySchema,us:boole
  return `<div class="map-result">
  <small>${esc(tools[row.kind])} · ${esc(row.severity)} · ${new Date(row.created).toLocaleDateString()}</small>
  <h2>${esc(row.title)}</h2><p>${esc(row.description)}</p>
- <div class="studio-actions"><button id="map-locate">${icon('expand')}Locate</button><button id="map-archive">Archive</button></div>
+ <div class="studio-actions"><button id="map-locate">${icon('expand')}Locate</button><button id="map-repeat">Use shape</button><button id="map-archive">Archive</button></div>
+ ${row.shapeOrigin?'<p>Saved shape · '+(row.shapeOrigin.method==='unchanged'?'original vertices':'vertices edited')+'</p>':''}
  ${usDetail(row,schema,us)}
  ${profileChart(row)}
  ${change||row.kind==='volume'?'<div id="difference-layer"></div>':''}

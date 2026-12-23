@@ -2,7 +2,7 @@ import {$,binary,esc,numberText as n,options,PixelView,val,type Api,type XY} fro
 import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,overlap,projectUnit,
         compatible,toGrid,toPixel,tools,warning,type Cache,type Catalog,type Check,type MeasureKind,
         type Observation,type Pick,type Product,type Project,type Tool} from './map_types';
-import {plot,CompareLayer} from './map_canvas';
+import {hitTest,plot,CompareLayer} from './map_canvas';
 import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,productInfo} from './map_panels';
 import {importDialog} from './map_import';
 import {repeatDialog} from './repeat_maps';
@@ -14,6 +14,7 @@ import {icon} from './icons';
 import './analysis.css';
 import {targetSearch} from './target_search';
 import {quantityInputs} from './quantities';
+import {ShapeEditor} from './shape_editor';
 
 const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
 const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
@@ -29,6 +30,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  let epoch=0,working=false,dirty=false,showMarks=true,probeTimer:ReturnType<typeof setTimeout>|undefined;
  let probing=0;
  let us=false;
+ let editor:ShapeEditor|undefined;
  let closeRelief:(()=>void)|undefined;
  let difference:DifferenceLayer|undefined;
  const product=(id:string)=>doc?.products.find(p=>p.id===id);
@@ -55,6 +57,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    return window.confirm('Leave this tool and discard the unsaved changes? Saved observations will remain.');
  }
  function reset(){
+   editor=undefined;
    difference?.close();difference=undefined;
    closeRelief?.();closeRelief=undefined;
    overlay?.clear();overlay=undefined;view?.destroy();view=undefined;
@@ -231,6 +234,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    switchTool(k,select);
  }
  function switchTool(k:Tool,select=''){
+   editor=undefined;
    difference?.close();difference=undefined;
    closeRelief?.();closeRelief=undefined;
    clearTimeout(probeTimer);probing++;
@@ -243,6 +247,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    });
    $('map-deliver').setAttribute('aria-pressed',String(k==='send'));
    const panel=$('map-panel');
+   panel.oninput=null;
    panel.parentElement!.scrollTop=0;
    if(k==='records')records(panel);
    else if(k==='relief')closeRelief=mountRelief(panel,cid,current!,doc!.products,view!,()=>choose('records'),()=>add());
@@ -266,6 +271,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      panel.innerHTML=back+observationDetail(entry,doc!.quantities,us);
      if($('difference-layer')&&view)difference=new DifferenceLayer(doc!,p,entry,view);
      act('map-locate',()=>locate(entry));
+     act('map-repeat',()=>{switchTool(entry.kind);editor?.use(entry.id);});
      act('map-archive',async()=>{
        if(!window.confirm('Archive this observation? It will be removed from the active map and future handoffs.'))return;
        await run(async()=>{
@@ -294,7 +300,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        highlight=pixel;view?.focus(pixel,Math.max(view.zoom,4));
      });
    }else{
-     const latest=scores.at(-1);
+     const latest=scores.at(-1),archived=doc!.measurements.filter(r=>r.archived&&r.product.id===p.id);
      const currentChecks=latest&&latest.register===doc?.register?.id;
      panel.innerHTML=`<div class="section-line"><h2>Observations</h2><span class="map-count">${rows.length}</span></div>
      <div class="evidence-line">${icon('checks',19)}<div><b>${currentChecks?latest!.stats.nHorizontal+' horizontal · '+latest!.stats.nVertical+' vertical':latest?'Register changed':'Position unverified'}</b>
@@ -305,6 +311,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        `<p>Select a map tool, then click on the image to draw. Use the arrow keys and Enter for precise placement.</p>
        <button id="start-line">${icon('line')}Measure a span</button>`}
      ${scores.slice().reverse().map(c=>`<button data-observation="${c.id}">${icon('checks')}<span>Checkpoint differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}</div>
+     ${archived.length?`<details class="archive-list"><summary>Archived observations · ${archived.length}</summary>
+     ${archived.map(r=>`<div class="section-line"><span>${esc(r.title)}<small>${esc(labelOutcome(r))}</small></span>
+     <button data-restore="${r.id}">Restore</button></div>`).join('')}</details>`:''}
      <h3 class="small-head">Related layers</h3>
      <div class="layer-list">${doc!.products.filter(q=>q.id!==p.id).map(q=>`<button data-layer="${q.id}">${icon(q.kind==='plan'?'map':'process')}
       <span>${esc(q.name)}<small>${esc(kindNames[q.kind])} · ${esc(q.date||'Date unknown')}</small></span>${icon('arrow',15)}</button>`).join('')||
@@ -313,6 +322,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      act('map-add-layer',()=>add());act('start-line',()=>choose('line'));
      offerRepeat(panel);
      panel.querySelectorAll<HTMLButtonElement>('[data-observation]').forEach(b=>b.onclick=()=>choose('records',b.dataset.observation));
+     panel.querySelectorAll<HTMLButtonElement>('[data-restore]').forEach(b=>b.onclick=()=>run(async()=>{
+       await post('restore',{observation:b.dataset.restore,revision:doc!.revision});
+       doc=await post<Catalog>('read');switchTool('records',b.dataset.restore);say('Observation restored and source files verified.');
+     }));
      panel.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(b=>b.onclick=()=>{
        const q=product(b.dataset.layer!)!;
        if(overlap(p,q)){
@@ -333,28 +346,17 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      }
      picks[activeCheck]={id:picks[activeCheck].id,pixel:pos};dirty=true;showPick();say('');view.paint();
    }else if(tool==='records'){
-     let dist=18,id='';
-     const [x,y]=view.screen(pos);
-     for(const row of measures()){
-       const [a,b]=view.screen(toPixel(current!,row.coordinates[0]));
-       const d=Math.hypot(a-x,b-y+12);
-       if(d<dist){dist=d;id=row.id;}
-     }
-     if(id&&showMarks)choose('records',id);
-   }else if(tool!=='compare'&&tool!=='send'&&tool!=='relief'){
-     if(vertices.length===500){say('Each measurement supports up to 500 vertices.',true);return;}
-     if(tool==='point')vertices=[pos];else vertices.push(pos);
-     dirty=true;updateVertices();
-   }
+     const id=showMarks&&hitTest(view,current!,measures(),pos);
+     if(id)choose('records',id);
+   }else editor?.pick(pos);
  }
  function updateVertices(){
    if(!$('draft-info'))return;
    const button=$<HTMLButtonElement>('obs-save');
    const necessary=tool==='volume'||tool==='change'||tool==='stable';
-   button.disabled=vertices.length<Number(button.dataset.minimum)||(necessary&&!surfaceId)||
+   button.disabled=!!editor?.pending||vertices.length<Number(button.dataset.minimum)||(necessary&&!surfaceId)||
      ((tool==='change'||tool==='stable')&&!earlierId)||(tool==='change'&&!val('obs-stable'));
    $('draft-info').textContent=draftInfo(tool as MeasureKind,vertices,current!,us?doc!.quantities:undefined);
-   for(const id of ['vertex-reset','vertex-undo'])$<HTMLButtonElement>(id).disabled=vertices.length===0;
    view?.paint();
  }
  function form(panel:HTMLElement,kind:MeasureKind){
@@ -362,8 +364,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(!list.some(s=>s.id===surfaceId))surfaceId=needs?list.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.id||'':'';
    panel.innerHTML=measureForm(kind,measures().filter(r=>r.kind===kind).length,list,surfaceId);
    const units=quantityInputs(doc!.quantities,us,customary=>{us=customary;updateVertices();});
-   act('need-layer',()=>add());act('vertex-undo',()=>{vertices.pop();updateVertices();});
-   act('vertex-reset',()=>{vertices=[];updateVertices();});
+   act('need-layer',()=>add());
+   editor=new ShapeEditor($('shape-editor'),doc!,current!,kind,view!,(points,active,edited)=>{
+     vertices=points;highlight=active;dirty||=edited;updateVertices();
+   },say,()=>working);
    const base=()=>{
      if($('obs-base-option'))$('obs-base-option').innerHTML=val('obs-base')==='constant'?
       '<label><span>Base elevation · <span data-unit>m</span></span><input id="obs-z" type="number" step="any" placeholder="In the surface height datum"></label>':
@@ -392,7 +396,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    };
    if($('obs-surface'))$('obs-surface').onchange=()=>{surfaceId=val('obs-surface');comparison();updateVertices();};
    panel.querySelectorAll<HTMLButtonElement>('[data-measure-mode]').forEach(b=>b.onclick=()=>choose(b.dataset.measureMode as MeasureKind));
-   panel.querySelectorAll('textarea,input').forEach(el=>el.addEventListener('input',()=>{dirty=true;}));
+   panel.oninput=()=>{dirty=true;};
    base();comparison();updateVertices();
    if(kind==='stable'||kind==='change')offerRepeat(panel);
    act('obs-save',()=>run(async()=>{
@@ -400,7 +404,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      say('Verifying source maps and measuring in the original grid…');
      const saved=await post<{observation:Observation}>('measure',{product:current!.id,revision:doc!.revision,
        kind,title:val('obs-name'),description:val('obs-notes').trim().replace(/\r?\n/g,' '),severity:val('obs-priority')||'note',
-       surface:surfaceId||null,baseline:change?earlierId:null,pixels:vertices,tapeM:units.read('obs-tape'),
+       surface:surfaceId||null,baseline:change?earlierId:null,pixels:vertices,shapeSource:editor?.source,tapeM:units.read('obs-tape'),
        biasM:units.read('obs-bias'),baseMode:val('obs-base'),baseM:units.read('obs-z'),stable:val('obs-stable'),
        thresholdM:units.read('obs-threshold'),material:val('obs-material'),density:units.read('obs-density'),cost:units.read('obs-cost')});
      doc=await post<Catalog>('read');
@@ -545,11 +549,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  }
  root.addEventListener('keydown',e=>{
    if((e.target as HTMLElement).matches('input,select,textarea')||working)return;
-   if($('draft-info')){
-     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'||e.key==='Backspace'){
-       e.preventDefault();vertices.pop();updateVertices();
-     }else if(e.key==='Escape'){vertices=[];updateVertices();}
-   }
+   editor?.key(e);
  });
  return {root,open,canLeave,hide:()=>{epoch++;reset();root.classList.add('hidden');}};
 }
