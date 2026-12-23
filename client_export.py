@@ -217,11 +217,17 @@ def comparison_path(atlas,body,packet):
     return atlas.path(body['id'],item)
 
 
+def reviewed(atlas,body):
+    """Called under the workspace and capture locks for every client-facing output."""
+    packet,main=assemble(atlas,body,verify=True)
+    if packet['review']!=body.get('review'):
+        raise ValueError('The export contents changed. Review the report again before saving.')
+    return packet,main
+
+
 def viewer(atlas,body):
     with atlas.lock,atlas.owner.lock:
-        packet,main=assemble(atlas,body,verify=True)
-        if packet['review']!=body.get('review'):
-            raise ValueError('The export contents changed. Review the map again before saving.')
+        packet,main=reviewed(atlas,body)
         prior=comparison_path(atlas,body,packet)
     return client_viewer.render(packet,atlas.path(body['id'],main,False),prior,differences(atlas,body))
 
@@ -259,9 +265,7 @@ def build(atlas,body):
         raise ValueError('Another delivery or map download is active.')
     try:
         with atlas.lock, atlas.owner.lock:
-            packet,main=assemble(atlas,body,verify=True)
-            if packet['review']!=body.get('review'):
-                raise ValueError('The export contents changed. Review the report again before saving.')
+            packet,main=reviewed(atlas,body)
         cid=body['id']
         path=atlas.path(cid,main,False)
         grids=differences(atlas,body)

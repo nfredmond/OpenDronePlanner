@@ -34,6 +34,16 @@ class ViewerTests(MapCase):
         preview=self.op('contents',**body)
         return body|dict(review=preview['review'])
 
+    def test_edited_or_missing_review_blocks_all_formats(self):
+        form=self.submit(comparison=self.first['id'],comparisonReviewed=True)
+        for action in ('report','viewer','client'):
+            for edit in (dict(brief=form['brief']|dict(client='Another company')),
+                         dict(comparison=''),dict(measurements=[]),dict(review=None)):
+                with self.subTest(action=action,field=list(edit)),self.assertRaisesRegex(ValueError,'contents changed'):
+                    self.op(action,**(form|edit))
+        self.assertFalse(self.processing.delivery_lock.locked())
+        self.assertFalse((self.atlas.folder(self.cid)/'handoffs').exists())
+
     def test_viewer_is_optional_and_uses_only_selected_content(self):
         form=self.submit()
         output=self.op('viewer',**form).decode()

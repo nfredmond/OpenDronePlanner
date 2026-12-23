@@ -106,7 +106,7 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
    ${form.includeViewer?'<button id="ship-interactive" class="wide">Save interactive map · HTML</button>':''}
    <button id="ship-zip" class="primary wide">${icon('export')}Save client ZIP</button></div>`;
    preview.scrollIntoView({block:'nearest'});
-   const report=async()=>binary('maps/report',form);
+   const report=async()=>binary('maps/report',{...form,review:summary.review});
    act('ship-view',async()=>{
      const html=await (await report()).text();
      if(version!==serial||!host.isConnected)return;

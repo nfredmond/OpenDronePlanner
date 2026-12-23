@@ -19,10 +19,14 @@ def run_probes(cases):
             scratch = Path(directory)
             for f in ROOT.glob('*.py'):
                 shutil.copyfile(f, scratch / f.name)
+            if filename in ('client_export.py', 'client_viewer.py'):
+                (scratch / 'viewer').mkdir()
+                for asset in ('client.js', 'client.css'):
+                    shutil.copyfile(ROOT / 'viewer' / asset, scratch / 'viewer' / asset)
             path = scratch / filename
             source = path.read_text(encoding='utf-8')
-            if original not in source or original == altered:
-                raise RuntimeError(f'{case} mutation no longer applies')
+            if original not in source or original == altered or (not control and source.count(original) != 1):
+                raise RuntimeError(f'{case} needs one unambiguous edit in {filename}, found {source.count(original)}')
             source = source.replace(original, altered, 1)
             compile(source, filename, 'exec')
             path.write_text(source, encoding='utf-8')

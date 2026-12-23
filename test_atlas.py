@@ -51,6 +51,9 @@ class MapCase(unittest.TestCase):
     def op(self,action,**body):
         return self.atlas.command(action,dict(id=self.cid,**body))
 
+    def report(self,**body):
+        return self.op('report',review=self.op('contents',**body)['review'],**body)
+
     def upload(self,data=None,kind='ortho',frame=FRAME,date='2026-12-01',name='Synthetic map'):
         if data is None:
             data=tif()
@@ -330,7 +333,7 @@ class AtlasTests(MapCase):
                 p=self.op('cache',run=run['id'],asset='orthophoto.tif',name='Synthetic map')
             body=dict(product=p['id'],revision=self.op('read')['revision'],
                       brief=dict(title='Synthetic report',limitations='Software test only'))
-            report=self.op('report',**body).decode('utf8')
+            report=self.report(**body).decode('utf8')
             self.assertIn('Camera input · '+label,report)
             self.assertNotIn('PRIVATE',report+json.dumps(p))
             if warning:

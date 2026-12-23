@@ -72,7 +72,7 @@ class EngineReviewTests(MapCase):
             p=self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic review')
         state=self.op('read')
         self.assertEqual(len(state['alerts'][p['id']]),5)
-        result=self.op('report',product=p['id'],revision=state['revision'],
+        result=self.report(product=p['id'],revision=state['revision'],
                        brief=dict(title='Synthetic report',limitations='Practice only.')).decode()
         self.assertIn('OpenPointClass',result)
         self.assertIn('Fewer cameras',result)

@@ -4,8 +4,8 @@ from mutation_probe import run_probes
 
 CASES=[
  ('no-op control','Local capture custody','Local imagery custody',True),
- ('path traversal',"raise ValueError('Invalid file name.')","return value",False),
- ('byte checksum',"hashlib.file_digest(source,'sha256').hexdigest()","'0'*64",False),
+ ('path traversal',"raise ValueError('Invalid file name.')\n    if value.endswith","return value\n    if value.endswith",False),
+ ('byte checksum',"digest=hashlib.file_digest(source,'sha256').hexdigest()","digest='0'*64",False),
  ('offset ordering','part.stat().st_size!=offset','False',False),
  ('duplicate name',"any(f['name'].casefold()==name.casefold() for f in c['files'])",'False',False),
  ('disk headroom','shutil.disk_usage(self.root).free<length+1024**3','False',False),

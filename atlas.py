@@ -321,7 +321,7 @@ class Atlas:
             return (candidates if action=='related' else copy_maps)(self,body)
         if action in ('contents','report'):
             with self.lock, self.owner.lock:
-                packet,main=client_export.assemble(self,body,verify=action=='report')
+                packet,main=(client_export.reviewed if action=='report' else client_export.assemble)(self,body)
             if action=='report':
                 return map_report.render(packet,self.path(body['id'],main,False),
                                          client_export.differences(self,body))

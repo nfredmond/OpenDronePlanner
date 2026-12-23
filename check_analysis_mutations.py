@@ -8,6 +8,8 @@ MAP = 'test_atlas.AtlasTests.'
 EXPORT = 'test_client_export.HandoffTests.'
 PHOTO = 'test_photo_review.ReviewTests.'
 REPEAT = 'test_repeat_maps.RepeatTests.'
+CAMERA = 'test_camera_positions.PositionTests.'
+VIEWER = 'test_client_viewer.ViewerTests.'
 
 
 def group(file, baseline, cases):
@@ -40,6 +42,28 @@ if __name__ == '__main__':
             ('skip original identity', "if hashlib.file_digest(stream,'sha256').hexdigest()!=record['sha256']:",
              'if False:', PHOTO+'test_readable_header_is_not_a_full_image_check'),
         ]),
+        *group('camera_positions.py', 'test_camera_positions', [
+            ('halve horizontal camera uncertainty', "h = 2 * max(", "h = max(",
+             CAMERA+'test_autel_adapter_double_weights_and_corroboration'),
+            ('accept changed camera solution', "selection.get('review')!=record['review']", 'False',
+             CAMERA+'test_csv_import_and_live_review'),
+            ('ignore inconsistent camera position', 'GEOD.inv(x,y,x2,y2)[2]>.05', 'False',
+             CAMERA+'test_autel_adapter_double_weights_and_corroboration'),
+            ('treat an ambiguous MPO as one photo', "if image.format == 'JPEG':", "if image.format in ('JPEG','MPO'):",
+             CAMERA+'test_autel_primary_with_thumbnail_is_one_position'),
+        ]),
+        *group('target_print.py','test_target_print', [
+            ('incorrect physical print scale', 'POINTS=72/25.4', 'POINTS=72/24.5',
+             'test_target_print.TargetTests.test_physical_layout_xref_and_ink_saver'),
+        ]),
+        *group('target_search.py','test_target_search', [
+            ('lose search origin', 'dict(center=[x,y]', 'dict(center=[x-20,y]',
+             'test_target_search.SearchTests.test_search_never_reads_reference_and_cannot_edit_a_pick'),
+        ]),
+        *group('checkerboard.py','test_checkerboard', [
+            ('half pixel map error', 'return result(gray,x,y,box,.5)', 'return result(gray,x,y,box,0)',
+             'test_checkerboard.CheckerTests.test_no_reference_input_and_distinct_pixel_conventions'),
+        ]),
         *group('rasters.py', MAP+'test_visual_relief_window_units_mask_and_bound', [
             ('invent missing terrain', ' | ~np.isfinite(raw)] = np.nan', ' | ~np.isfinite(raw)] = 0',
              MAP+'test_visual_relief_window_units_mask_and_bound'),
@@ -59,10 +83,18 @@ if __name__ == '__main__':
             ('skip other client review', "if not row['sameClient'] and body.get('otherClient') is not True:",
              'if False:', REPEAT+'test_client_change_duplicate_and_explicit_review'),
         ]),
-        *group('client_export.py', 'test_client_export', [
+        *group('client_export.py', 'test_client_viewer', [
             ('export after edit', "if packet['review']!=body.get('review'):", 'if False:',
-             EXPORT+'test_contents_bound_to_specific_product_and_review'),
+             VIEWER+'test_edited_or_missing_review_blocks_all_formats'),
             ('wrong packet checksum', "checksum[name]=hashlib.sha256(data).hexdigest()", "checksum[name]='0'*64",
              EXPORT+'test_allowlist_preview_checksums_and_vector_geometry'),
+            ('share prior imagery without review', "if body.get('comparisonReviewed') is not True:", "if False:",
+             VIEWER+'test_reviewed_comparison_is_clipped_and_digest_bound'),
+        ]),
+        *group('client_viewer.py','test_client_viewer', [
+            ('share pixels outside review extent', 'encoded_image(earlier_path,earlier,box)',
+             'encoded_image(earlier_path,earlier)', VIEWER+'test_reviewed_comparison_is_clipped_and_digest_bound'),
+            ('weaken offline viewer policy', "default-src 'none'", "default-src *",
+             VIEWER+'test_viewer_is_optional_and_uses_only_selected_content'),
         ]),
     ])

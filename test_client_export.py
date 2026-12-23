@@ -100,12 +100,12 @@ class HandoffTests(MapCase):
         self.assertFalse(self.processing.delivery_lock.locked())
 
     def test_report_leads_with_sample_counts_and_scope(self):
-        html=self.op('report',**self.body).decode('utf8')
+        html=self.report(**self.body).decode('utf8')
         self.assertIn('Horizontal RMSE · n = 1',html)
         self.assertIn('Vertical RMSE · n = 1',html)
         self.assertIn('compact-checks',html)
         self.assertNotIn('Signed volumes use',html)
-        untested=self.op('report',**(self.body|dict(checks=None,measurements=[]))).decode('utf8')
+        untested=self.report(**(self.body|dict(checks=None,measurements=[]))).decode('utf8')
         self.assertIn('No checkpoint assessment included.',untested)
         self.assertNotIn('RMSE · n =',untested)
         self.assertNotIn('Height readings use',untested)
@@ -158,7 +158,7 @@ class HandoffTests(MapCase):
 
     def test_no_observations_no_accuracy_claims(self):
         body=self.body|dict(measurements=[],checks=None)
-        report=self.op('report',**body)
+        report=self.report(**body)
         self.assertIn(b'Positional accuracy remains unverified',report)
         self.assertNotIn(b'Synthetic reviewer',report)
         self.assertNotIn(b'Horizontal sample RMSE',report)
