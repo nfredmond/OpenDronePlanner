@@ -5,6 +5,7 @@ from pathlib import Path
 
 from transfer import save_json
 import survey
+import checkerboard
 
 
 class FieldBook:
@@ -29,13 +30,15 @@ class FieldBook:
     def command(self, action, body):
         with self.owner.lock:
             c = self.owner.read(body['id'])
-            if action=='photo':
+            if action in ('photo','refine'):
                 f=survey.lookup(c['files'],body['photo'],'name')
                 survey.usable_photo(f)
                 region=survey.window_bounds(body,f['width'],f['height'])
                 path=self.owner.capture_path(c['id'])/'media'/f['name']
             else:
                 return self.edit(c,action,body)
+        if action=='refine':
+            return checkerboard.photo(f,path,body.get('pixel'))
         return survey.photo_preview(f,path,region)
 
     def edit(self, c, action, body):

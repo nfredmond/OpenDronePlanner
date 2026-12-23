@@ -37,6 +37,9 @@
 .tag-list{display:flex;flex-direction:column;max-height:43vh;overflow:auto;gap:2px;margin-top:8px;overscroll-behavior:contain}
 .tag-list button{overflow-wrap:anywhere;font-size:12px;text-align:left;font-weight:600;border-radius:4px}
 .tag-list .active small{color:#fff}.photo-caption{font-variant-numeric:tabular-nums;font-size:13px;overflow-wrap:anywhere}
+.refine-tools{margin:8px 0 13px}.refine-tools button,#check-refine{font-size:12px;padding:7px 9px}
+.refine-tools small{flex:1;min-width:154px}
+#check-refine+small{margin-top:7px}
 .pixel-view{position:relative;isolation:isolate;width:100%;height:clamp(370px,57vh,1060px);background:#132e3d;color:#dfedf3;overflow:hidden;border-radius:7px;min-width:0;outline:1px solid #193b4b}
 .pixel-view canvas{touch-action:none;cursor:crosshair;display:block;position:absolute;inset:0;height:100%;width:100%}
 .pixel-view canvas:focus-visible{outline:3px solid #68dbd2;outline-offset:-3px}

@@ -309,6 +309,8 @@ def mark(book, files, body):
             for axis,size in [('x','width'),('y','height')]:
                 # Integer indices represent pixel centers. Do not shift across the image boundary.
                 m[axis]=finite(body.get(axis),axis,0,f[size]-1)
+            from checkerboard import method
+            m.update(method(body,[m['x'],m['y']]))
             if any(k['photo']==m['photo'] and not k['excluded'] and math.hypot(
                     k['x']-m['x'],k['y']-m['y'])<1 for k in marks):
                 raise ValueError('Another target is marked at the same pixel.')

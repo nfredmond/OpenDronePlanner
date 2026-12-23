@@ -14,7 +14,7 @@ export type Observation={id:string;title:string;description:string;kind:MeasureK
   base?:{method:string;zM:number;samples?:number;fitRmseM?:number}};
 export type Point={id:string;description:string;height:boolean};
 export type Register={id:string;frame:Frame;warnings:string[];points:Point[]};
-export type Pick={id:string;pixel?:XY;reason?:string};
+export type Pick={id:string;pixel?:XY;reason?:string;initialPixel?:XY;pickMethod?:string;shiftPx?:number};
 export type Check={id:string;product:ProductRef;surface:ProductRef|null;stats:Record<string,number|null>;
   reference:Frame;rows:(Pick&{dx?:number;dy?:number;dz?:number;horizontalError?:number;omitted?:string;noHeight?:string})[];
   created:string;reviewer:string;scope:string;warnings:string[];register:string};

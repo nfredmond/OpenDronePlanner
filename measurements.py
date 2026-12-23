@@ -9,6 +9,7 @@ from shapely import contains_xy
 from shapely.geometry import LineString, Polygon
 
 import rasters as maps
+import checkerboard
 from survey import clean, finite, lookup, timestamp, UNITS, same_frame, stats
 
 KINDS = ('point','line','area','volume','change','stable')
@@ -324,6 +325,7 @@ def check_observations(body,product,surface,book,path,history):
                     raise ValueError(f"{p['id']} lies in an empty pixel. Mark a visible target or omit it.")
                 f=UNITS[product['frame']['unit']]
                 row.update(pixel=obs['pixel'],observedE=x,observedN=y,dx=(x-p['x'])*f,dy=(y-p['y'])*f)
+                row.update(checkerboard.method(obs,list(map(float,obs['pixel'])),.5))
                 row['horizontalError']=math.hypot(row['dx'],row['dy'])
             elif image:
                 row['omitted']=clean(obs.get('reason'),f"why {p['id']} could not be located",160,True)

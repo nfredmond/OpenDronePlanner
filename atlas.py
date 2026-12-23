@@ -12,6 +12,7 @@ import engine_review
 import imagery
 import measurements
 from difference import Difference
+import checkerboard
 import rasters
 import survey
 import client_export
@@ -346,6 +347,13 @@ class Atlas:
             return self.finish(body,action=='cancel')
         if action=='cache':
             return self.from_run(body)
+        if action=='refine':
+            cid=body['id']
+            with self.lock:
+                doc=self.read(cid,body.get('revision'))
+                p=survey.lookup(doc['products'],body.get('product'))
+                path=self.path(cid,p)
+            return checkerboard.orthomosaic(p,path,body.get('pixel'))
         if action=='difference':
             cid=body['id']
             with self.lock:

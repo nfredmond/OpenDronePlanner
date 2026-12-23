@@ -24,7 +24,7 @@ PUBLIC_RESULTS = (
     'aboveM3','belowM3','netM3','ignoredCells','thresholdM','biasM','sensitivityM3','densityKgM3',
     'aboveMassTonnes','usdPerM3','aboveValueUSD')
 PUBLIC_CHECKS = ('id','refE','refN','refZ','horizontal','vertical','observedE','observedN','observedZM',
-                 'dx','dy','horizontalError','dz','omitted','noHeight')
+                 'dx','dy','horizontalError','dz','omitted','noHeight','pickMethod','shiftPx')
 
 
 def allowed(obj,keys):

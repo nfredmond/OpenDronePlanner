@@ -151,6 +151,8 @@ export function checkDetail(check:Check){
  return `<div class="map-result"><small>Recorded by ${esc(check.reviewer)} · ${new Date(check.created).toLocaleDateString()}</small>
  <h2>Checkpoint differences</h2>
  <p>${s.nHorizontal} horizontal · ${s.nVertical} vertical · ${s.total} registered</p>
+ ${check.rows.some(r=>r.pickMethod==='checkerboard-assisted')?
+   `<small>${check.rows.filter(r=>r.pickMethod==='checkerboard-assisted').length} checkerboard refinements. Pixel shifts are listed in the exported checkpoint table.</small>`:''}
  ${warning(check.warnings.join(' '))}
  <dl class="metric-rows">${([['rmseH','Sample RMSE · horizontal'],['maxH','Worst horizontal'],['rmseZ','Sample RMSE · vertical'],
  ['maxZ','Largest vertical offset'],['biasX','Mean east'],['biasY','Mean north'],['biasZ','Mean height']]).map(([k,l])=>item(l,s[k]==null?'Unknown':n(s[k],3)+' m')).join('')}</dl>

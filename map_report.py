@@ -230,6 +230,9 @@ def checkpoint_section(check):
         cells.extend([('Vertical sample RMSE',n(s['rmseZ'],3)+' m'),('Largest |ΔZ|',n(s['maxZ'],3)+' m')])
     summary=(f"<p>Reviewer · {e(check['reviewer'])} · {e(check['created'][:10])}. "
              f"Withholding declared for {s['total']} points. Horizontal n = {s['nHorizontal']}. Vertical n = {s['nVertical']}.</p>")
+    assisted=[r for r in check['rows'] if r.get('pickMethod')=='checkerboard-assisted']
+    if assisted:
+        summary+=f"<p>{len(assisted)} horizontal picks used local checkerboard refinement. See checkpoints.csv for pixel shifts. This does not establish survey accuracy.</p>"
     rows=[]
     for i,r in enumerate(check['rows'],1):
         notes=[r[k] for k in ('omitted','noHeight') if k in r]
