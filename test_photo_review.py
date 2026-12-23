@@ -86,3 +86,57 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(json.loads(record.read_text())['omittedPhotos'][0]['reason'],'Synthetic motion blur')
         self.assertEqual(restored['runs'][0]['omittedPhotos'],run['omittedPhotos'])
         self.assertEqual(len(restored['files']),4)
+
+    def test_readable_header_is_not_a_full_image_check(self):
+        image=Image.effect_noise((1024,768),70).convert('RGB')
+        data=io.BytesIO()
+        image.save(data,'JPEG',quality=90)
+        content=data.getvalue()
+        complete=self.add('synthetic-full.jpg',content)
+        partial=self.add('synthetic-incomplete.jpg',content[:len(content)//2])
+        self.assertTrue(partial['checkEnding'])
+        self.assertEqual(partial['width'],complete['width'])
+        self.assertNotIn('checkEnding',complete)
+        with self.assertRaisesRegex(ValueError,'incomplete'):
+            photo_review.submission_warnings([partial],{})
+        def scan(f):
+            return photo_review.scan(self.owner,dict(id=self.cid,name=f['name'],sha256=f['sha256']))
+        verified=scan(complete)
+        self.assertEqual(verified['state'],'decoded')
+        self.assertGreater(verified['detail'],1)
+        self.assertEqual(verified['patchSize'],192)
+        self.assertEqual(scan(partial)['state'],'unreadable')
+        saved=self.owner.read(self.cid)
+        self.assertNotIn('excludedPhotos',saved)
+        self.assertEqual(saved['files'][0]['inspection'],verified)
+        self.assertEqual(photo_review.submission_warnings(saved['files'][:1],{}),[])
+        for v in [0,'true',False]:
+            with self.assertRaisesRegex(ValueError,'incomplete'):
+                photo_review.submission_warnings(saved['files'],dict(acceptReadWarnings=v))
+        warnings=photo_review.submission_warnings(saved['files'],dict(acceptReadWarnings=True))
+        self.assertEqual([(f['name'],f['reason']) for f in warnings],[('synthetic-incomplete.jpg','unreadable')])
+        path=self.owner.capture_path(self.cid)/'media'/complete['name']
+        path.write_bytes(b'changed')
+        self.assertEqual(scan(complete)['state'],'changed')
+        with self.assertRaisesRegex(ValueError,'Restore'):
+            photo_review.submission_warnings(self.owner.read(self.cid)['files'],dict(acceptReadWarnings=True))
+        path.unlink()
+        self.assertEqual(scan(complete)['state'],'missing')
+        self.assertEqual(scan(self.add('synthetic.dng',b'Synthetic RAW'))['state'],'unsupported')
+        with self.assertRaisesRegex(ValueError,'Refresh'):
+            scan(dict(complete,sha256='not the saved digest'))
+
+    def test_camera_preview_does_not_hide_a_failed_primary_frame(self):
+        image=Image.new('RGB',(400,300),'white')
+        preview=Image.new('RGB',(40,30),'navy')
+        data=io.BytesIO()
+        image.save(data,'MPO',save_all=True,append_images=[preview])
+        f=self.add('synthetic-multi.jpg',data.getvalue())
+        result=photo_review.scan(self.owner,dict(id=self.cid,name=f['name'],sha256=f['sha256']))
+        self.assertEqual((result['state'],result['frames'],result['lightPct']),('decoded',2,100))
+        self.assertEqual(result['detail'],0)
+        self.assertTrue(self.owner.scan_lock.acquire(False))
+        try:
+            with self.assertRaisesRegex(ValueError,'already running'):
+                photo_review.scan(self.owner,dict(id=self.cid,name=f['name'],sha256=f['sha256']))
+        finally:self.owner.scan_lock.release()

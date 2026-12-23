@@ -3,9 +3,87 @@ import hashlib
 import io
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageOps
 
 import survey
+
+
+def texture(im):
+    """Describe five native-resolution patches, without grading the camera or the scene."""
+    size=min(256,im.width//4,im.height//4)
+    if size<8 or im.mode not in ('RGB','L','RGBA'):
+        return {}
+    patches=[]
+    for u,v in ((.5,.5),(.25,.25),(.75,.25),(.25,.75),(.75,.75)):
+        x,y=int(im.width*u)-size//2,int(im.height*v)-size//2
+        patches.append(np.asarray(im.crop((x,y,x+size,y+size)).convert('L'),dtype='int16'))
+    a=np.stack(patches)
+    edge=(np.abs(np.diff(a,axis=1)).mean()+np.abs(np.diff(a,axis=2)).mean())/2
+    return dict(detail=round(float(edge),3),darkPct=round(float((a<=5).mean()*100),2),
+                lightPct=round(float((a>=250).mean()*100),2),patchSize=size)
+
+
+def decode(path,record):
+    """Hash the stored bytes, then ask the local decoder to read every pixel."""
+    try:
+        with path.open('rb') as stream:
+            if hashlib.file_digest(stream,'sha256').hexdigest()!=record['sha256']:
+                return dict(state='changed')
+            if path.suffix.lower() not in ('.jpg','.jpeg','.png','.tiff','.tif'):
+                return dict(state='unsupported')
+            stream.seek(0)
+            with Image.open(stream) as im:
+                # Autel MPO JPEGs can also carry a smaller preview. Inspect the
+                # full-resolution primary frame used in marking and reconstruction.
+                if im.width*im.height>100_000_000 or (im.format!='MPO' and getattr(im,'n_frames',1)!=1):
+                    return dict(state='unsupported')
+                im.load()
+                return dict(state='decoded',frames=getattr(im,'n_frames',1),**texture(im))
+    except FileNotFoundError:
+        return dict(state='missing')
+    except Image.DecompressionBombError:
+        return dict(state='unsupported')
+    except (OSError,ValueError,SyntaxError,OverflowError):
+        return dict(state='unreadable')
+
+
+def scan(owner,body):
+    """One file per request so closing the gallery stops after the current photo."""
+    if not owner.scan_lock.acquire(False):
+        raise ValueError('A photo check is already running. Wait for it to finish.')
+    try:
+        with owner.lock:
+            c,f=original(owner,body['id'],body.get('name'))
+            if f['sha256']!=body.get('sha256'):
+                raise ValueError('Refresh the photo list before checking this file.')
+            path=owner.capture_path(c['id'])/'media'/f['name']
+        result=dict(**decode(path,f),checked=survey.timestamp(),sha256=f['sha256'])
+        with owner.lock:
+            latest,entry=original(owner,c['id'],f['name'])
+            if entry['sha256']!=f['sha256']:
+                raise ValueError('The original record changed during inspection.')
+            entry['inspection']=result
+            owner.write(latest)
+        return result
+    finally:
+        owner.scan_lock.release()
+
+
+def submission_warnings(media,body):
+    warnings=[]
+    for f in media:
+        if f['kind']!='photo':
+            continue
+        check=f.get('inspection',{})
+        state=check.get('state')
+        if state in ('changed','missing'):
+            raise ValueError('Restore the exact original and recheck it, or exclude this photo: '+f['name'])
+        if state=='unreadable' or (f.get('checkEnding') and state!='decoded'):
+            warnings.append(dict(name=f['name'],sha256=f['sha256'],reason=state or 'jpeg-ending'))
+    if warnings and body.get('acceptReadWarnings') is not True:
+        raise ValueError('Some selected photos may be incomplete. Inspect them in Media before processing.')
+    return warnings
 
 
 def guard_tiff(path):

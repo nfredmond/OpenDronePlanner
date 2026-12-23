@@ -59,6 +59,7 @@ class Processing:
         self.field=FieldBook(self)
         self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event()
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
+        self.scan_lock=threading.Lock()
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
         self.bridge=secrets.token_urlsafe(32);self.compose_path=self.root/'compose.json';self.open_request=None
         self.config_path=self.root/'settings.json'
@@ -229,6 +230,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if body.get('controlSource')=='uploaded':
             photo_review.check_sidecar(self.capture_path(c['id'])/'media'/'gcp_list.txt',omit)
         media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name']=='geo.txt')]
+        scan_warnings=photo_review.submission_warnings(media,body)
         for f in media:
             if Path(f['name']).suffix.lower() in ('.tif','.tiff'):
                 photo_review.guard_tiff(self.capture_path(c['id'])/'media'/f['name'])
@@ -247,6 +249,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 raise ValueError('Capture inputs changed. Refresh and review the selection before processing.')
             prepared,book,generated=self.field.prepare(c,body,media,opts)
             prepared['omittedPhotos']=list(omit.values())
+            if scan_warnings:prepared['photoWarnings']=scan_warnings
         if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
         self.busy.set()
         run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}

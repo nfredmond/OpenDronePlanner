@@ -178,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(result,mime='image/jpeg')
             elif path=='/api/processing/photo-review':
                 result=photo_review.change(self.server.processing,body)
+            elif path=='/api/processing/scan-photo':
+                result=photo_review.scan(self.server.processing,body)
             elif path.startswith('/api/processing/field/'):
                 op=path.rsplit('/',1)[-1]
                 result=self.server.processing.field.command(op,body)

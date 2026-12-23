@@ -64,6 +64,12 @@ def metadata(path):
                 tags = dji_position(stream.read(256 * 1024))
                 if tags:
                     result['telemetry'] = tags
+                if path.suffix.lower() in ('.jpg', '.jpeg'):
+                    # Readable EXIF and even a thumbnail can survive a partial download.
+                    # A trailer may follow a valid JPEG, so this is only a review flag.
+                    stream.seek(max(0,path.stat().st_size-8192))
+                    if b'\xff\xd9' not in stream.read():
+                        result['checkEnding'] = True
     except Exception:
         result['metadataWarning'] = 'Camera metadata could not be fully read.'
     return result
