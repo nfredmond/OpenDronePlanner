@@ -151,7 +151,10 @@ class RegisterTests(unittest.TestCase):
         inputs={}
         def send(path,file):
             inputs[file.name]=file.read_bytes()
-        def api(path,body=None):
+        def api(path,body=None,*,limit=None):
+            if path.endswith('output/?line=0'):
+                self.assertIsNotNone(limit)
+                return ['[INFO] Synthetic reconstruction completed']
             return {'id': 'synthetic', 'status': 40, 'available_assets':['dsm.tif']}
         args=dict(id=self.cid,preset='custom',revision=self.current['revision'])
         with patch.object(p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(p,'api',side_effect=api),patch.object(p,'send_file',side_effect=send):
@@ -174,6 +177,7 @@ class RegisterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'used as control'):
                 p.field.history(p.read(self.cid),changed,fake)
             p.control({'id':self.cid,'run':run['id'],'action':'restart'})
+            self.assertEqual(p.read(self.cid)['runs'][0]['engineReview']['codes'],[])
             self.assertIn('changed',str(p.field.history(p.read(self.cid),self.current,fake)))
             inputs.clear()
             p.submit(args|{'controlSource':'none','revision':self.current['revision']})
