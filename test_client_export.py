@@ -99,6 +99,18 @@ class HandoffTests(MapCase):
             self.op('client',review=contents['review'],**self.body)
         self.assertFalse(self.processing.delivery_lock.locked())
 
+    def test_report_leads_with_sample_counts_and_scope(self):
+        html=self.op('report',**self.body).decode('utf8')
+        self.assertIn('Horizontal RMSE · n = 1',html)
+        self.assertIn('Vertical RMSE · n = 1',html)
+        self.assertIn('compact-checks',html)
+        self.assertNotIn('Signed volumes use',html)
+        untested=self.op('report',**(self.body|dict(checks=None,measurements=[]))).decode('utf8')
+        self.assertIn('No checkpoint assessment included.',untested)
+        self.assertNotIn('RMSE · n =',untested)
+        self.assertNotIn('Height readings use',untested)
+        self.assertNotIn('C1 · Checks',untested)
+
     def test_difference_cells_thresholds_masks_and_scope(self):
         z=np.full((50,50),60,dtype='float32')
         z[0,:4]=[61,57,60.125,-9999]

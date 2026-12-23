@@ -21,7 +21,13 @@ h2{border-top:2px solid #163444;font-size:23px;padding-top:14px;margin:30px 0 10
 h3{font-size:19px;margin:8px 0}p{margin:6px 0 12px}small,.quiet,figcaption{color:#476473;font-size:13px}
 strong{font-size:20px}b{font-weight:650}article{border-top:1px solid #cfdbdf;padding:16px 0}
 article,figure,tr,.metrics,.notice{break-inside:avoid}h1,h2,h3{break-after:avoid}
-figure{margin:18px 0 12px}.map{display:block;width:100%;height:auto;max-height:548px;background:#e8eef0}
+figure{margin:18px 0 12px}.map{display:block;width:100%;height:auto;max-height:600px;background:#e8eef0}
+.overview{display:grid;grid-template-columns:1fr;gap:0}
+.overview>div{min-width:0}.overview h2{margin-top:14px}
+.tall{grid-template-columns:1.08fr 1fr;gap:24px;align-items:start}
+.tall figcaption{display:block}.tall figcaption span{display:block}
+.legend{display:inline-flex;gap:12px;align-items:center}
+.legend b{color:#00695e}.legend b.check{color:#235db4}
 figcaption{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;margin-top:6px}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(137px,1fr));gap:10px;margin:14px 0}
 .metrics>div{border-left:3px solid #138578;padding:2px 12px}.metrics span{display:block;font-size:12px;color:#48636d}
@@ -40,13 +46,16 @@ table{border-collapse:collapse;width:100%;font:12px/1.4 system-ui;text-align:lef
 td,th{border-bottom:1px solid #cad8de;padding:6px 8px}th{background:#edf4f5}
 code{font-size:11px;word-break:break-all}body{overflow-wrap:anywhere}p.text{white-space:pre-line}
 @page{margin:15mm 16mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-@media print{body,html{background:white;margin:0;padding:0;font-size:10pt}.map{max-height:110mm}h1{font-size:24pt}
-h2{font-size:16pt}h3{font-size:13pt}small,.quiet,figcaption,table{font-size:9pt}.metrics>div{padding:0 8px}
+@media print{body,html{background:white;margin:0;padding:0;font-size:10pt;line-height:1.35}.map{max-height:108mm}h1{font-size:23pt;margin:8px 0}
+h2{font-size:16pt;margin:18px 0 8px;padding-top:10px}h3{font-size:13pt}small,.quiet,figcaption,table{font-size:9pt}.metrics>div{padding:0 8px}
+.overview{display:block}.overview.tall{display:grid;gap:16px}.tall .map{max-height:132mm}
+figure{margin:12px 0 8px}td,th{padding:4px 6px}.notice{padding:8px 12px}
+.compact-checks table{break-inside:avoid}.detail-page{break-before:page}.detail-page h2{margin-top:0}
 strong{font-size:14pt}code{font-size:8pt}article{padding:10px 0}.metrics{margin:9px 0}header{padding:9px 0}
 .methods{font-size:9pt;line-height:1.32}.methods p{margin:4px 0}.methods article{padding:6px 0}
 .methods article .quiet{font-size:8.5pt;margin:2px 0}.methods h2{margin:16px 0 7px;padding-top:9px}
 footer{margin-top:13px;padding-top:8px}.residuals{margin:8px 0}.residuals svg{width:46mm}}
-@media screen and (max-width:700px){body{padding:20px;margin:0}table{display:block;overflow:auto}h1{font-size:28px}}
+@media screen and (max-width:760px){body{padding:20px;margin:0}.overview{display:block}table{display:block;overflow:auto}h1{font-size:28px}}
 """
 
 
@@ -86,8 +95,10 @@ def figure(p,path,rows,check):
         x,y=rasters.to_pixel(p,pos)
         return ox+x*scale,oy+y*scale
     def pin(x,y,label,fill):
-        return (f'<g transform="translate({x:.2f},{y:.2f})"><circle r="14" fill="{fill}" stroke="white" stroke-width="2"/>'
-                f'<text y="5" text-anchor="middle" font-weight="700" font-size="14" fill="white">{e(label)}</text></g>')
+        size = 21 if len(str(label))<3 else 17 if len(str(label))==3 else 14
+        cx,cy=min(vw-22,max(22,x)),min(vh-22,max(22,y))
+        return (f'<g transform="translate({cx:.2f},{cy:.2f})"><circle r="20" fill="{fill}" stroke="white" stroke-width="2.5"/>'
+                f'<text y="{size*.35:.2f}" text-anchor="middle" font-weight="700" font-size="{size}" fill="white">{e(label)}</text></g>')
     shapes=[]
     for obs in rows:
         points=[at(pos) for pos in obs['coordinates']]
@@ -97,7 +108,7 @@ def figure(p,path,rows,check):
             shapes.append(f'<{t} points="{coords}" fill="none" stroke="#112f40" stroke-width="5"/>')
             shapes.append(f'<{t} points="{coords}" fill="#32d9c2" fill-opacity="{0 if t=="polyline" else .18}" stroke="#75fce2" stroke-width="3"/>')
         x,y=points[0]
-        shapes.append(pin(min(vw-14,max(14,x)),min(vh-14,max(14,y)),obs['number'],'#00695e'))
+        shapes.append(pin(x,y,obs['number'],'#00695e'))
     if check:
         for i,row in enumerate(check['rows'],1):
             if 'observedE' in row:
@@ -105,6 +116,12 @@ def figure(p,path,rows,check):
                 shapes.append(pin(x,y,'C'+str(i),'#235db4'))
     step=scale_step(w*.24*p['resolution']/scale)
     length=step*scale/p['resolution']
+    legend=[]
+    if rows:
+        legend.append('<b>1 · Observations</b>')
+    if check and check['stats']['nHorizontal']:
+        legend.append('<b class="check">C1 · Checks</b>')
+    key='<span class="legend">'+' '.join(legend)+'</span>' if legend else ''
     ramp=''
     if p['kind'] in rasters.SURFACES:
         low,high=p['stretch'][0]
@@ -115,11 +132,11 @@ def figure(p,path,rows,check):
     return f"""<figure><svg class="map" role="img" aria-label="Map with numbered observations and grid north" viewBox="0 0 {vw} {vh}">
     <image href="{uri}" x="{ox}" y="{oy}" width="{w}" height="{h}" preserveAspectRatio="none"/>
     {''.join(shapes)}
-    <g transform="translate(12,{vh-50})"><rect width="{max(length+26,92)}" height="40" rx="4" fill="#102c3e" opacity=".88"/>
-    <text x="12" y="18" fill="white" font-size="15">{step:g} m</text><path d="M12,25 v5 h{length} v-5" stroke="white" stroke-width="3" fill="none"/></g>
+    <g transform="translate(12,{vh-64})"><rect width="{max(length+26,130)}" height="52" rx="5" fill="#102c3e" opacity=".9"/>
+    <text x="12" y="25" fill="white" font-size="21">{step:g} m</text><path d="M12,32 v7 h{length} v-7" stroke="white" stroke-width="3" fill="none"/></g>
     <g transform="translate({vw-35},44)"><circle r="25" fill="#102c3e" opacity=".88"/><path d="M0,-9 L-9,15 L0,10 L9,15 Z" fill="white"/>
     <text font-size="13" x="0" y="-11" text-anchor="middle" fill="white">N</text></g>
-    </svg><figcaption><span>Grid north up · EPSG:{p['frame']['epsg']} · {e(p['crsName'])}</span><span>Display preview · Use the original grid for measurements</span></figcaption>{ramp}</figure>"""
+    </svg><figcaption><span>Grid north up · EPSG:{p['frame']['epsg']} · {e(p['crsName'])}</span>{key}<span>Preview only · Measure on the original grid.</span></figcaption>{ramp}</figure>"""
 
 
 def profile(points):
@@ -219,8 +236,9 @@ def checkpoint_section(check):
         notes.extend(f"{axis.title()} over limit" for axis in ('horizontal','vertical') if r.get(axis+'Review')=='over')
         rows.append([f"C{i} · {r['id']}",*[n(r.get(k),3) if r.get(k) is not None else '·'
                      for k in ('dx','dy','horizontalError','dz')],'. '.join(notes)])
+    means=[f"{axis} {n(s[key],3)} m" for axis,key in [('E','biasX'),('N','biasY'),('Z','biasZ')] if s.get(key) is not None]
     return (header+summary+f'<p class="notice">{e(check["scope"])}</p>'+metrics(cells)+
-            f"<p>Mean signed error · E {n(s['biasX'],3)} · N {n(s['biasY'],3)} · Z {n(s['biasZ'],3)} m.</p>"+
+            ('<p>Mean signed error · '+' · '.join(means)+'.</p>' if means else '')+
             residuals.report(check)+
             table(['Point','ΔE m','ΔN m','Horizontal m','ΔZ m','Review / omission'],rows)+
             '<p class="quiet">Horizontal RMSE uses the mean squared radial error. Vertical RMSE uses signed height differences squared. See the checkpoint table for reference coordinates and reported uncertainties. A centered dot marks an unavailable component.</p>')
@@ -234,15 +252,29 @@ def render(packet,path,grids=None):
     f=p['frame']
     client=' · '.join(e(brief[k]) for k in ('client','author') if brief[k])
     tag='SYNTHETIC TRAINING · NO FIELD EVIDENCE' if packet['training'] else 'MAP REVIEW'
+    def accuracy_card(label,count,value):
+        total=check['stats'][count] if check else 0
+        if not total:
+            return label+' checks','No samples' if check else 'None included'
+        return f'{label} RMSE · n = {total}',n(check['stats'][value],3)+' m'
     summary=metrics([('Grid spacing',n(p['resolution']*100,2)+' cm'),('Mapped items',str(len(rows))),
-                     ('Horizontal checks',str(check['stats']['nHorizontal']) if check else 'None included'),
-                     ('Vertical checks',str(check['stats']['nVertical']) if check else 'None included')])
+                     accuracy_card('Horizontal','nHorizontal','rmseH'),accuracy_card('Vertical','nVertical','rmseZ')])
     warnings='<p class="notice">'+' '.join(e(w) for w in packet['warnings'])+'</p>' if packet['warnings'] else ''
     # Bound the HTML in large reports. Native grid exports are independent of this display limit.
     insets=dict(list((grids or {}).items())[:12])
     cards=''.join(observation(row,insets.get(row['number'])) for row in rows)
     if grids and len(grids)>len(insets):
         cards+='<p>Insets show the first 12 volume and change observations in this report.</p>'
+    tall=p['height']>p['width'] and len(brief['findings'])+len(brief['limitations'])+len(warnings)<1400
+    methods=['Horizontal positions use the projected grid. Pixel spacing describes detail and cannot establish accuracy.']
+    if any(row['kind'] in ('line','area','volume','stable','change') for row in rows):
+        methods.append('Grid distances and plan areas can differ from measurements on the ground.')
+    if any(row.get('surface') for row in rows) or (check and check['stats']['nVertical']):
+        methods.append('Height readings use original cells. A DSM can include structures and vegetation. A DTM depends on ground classification.')
+    if any('validCells' in row['result'] for row in rows):
+        methods.append('Totals use valid cell centers inside the outline. Missing cells are excluded.')
+    if any(row['kind'] in ('volume','change') for row in rows):
+        methods.append('Signed volumes use surface minus base or later minus earlier elevation.')
     provenance=[]
     for product in packet['layers']:
         ref=product['frame']
@@ -258,13 +290,12 @@ def render(packet,path,grids=None):
     <header><b>OpenDronePlanner &nbsp; / &nbsp; {tag}</b><span>Prepared {e(packet['prepared'][:10])} UTC</span></header>
     <h1>{e(brief['title'])}</h1><p>{client}</p>
     <p class="quiet">{e(p['name'])} · {e(PRODUCTS[p['kind']])} · {e(p['date'] or 'Flight date unknown')} · {p['width']:,} × {p['height']:,} cells</p>
-    {summary}{figure(p,path,rows,check)}
-    <h2>Findings and intended use</h2><p class="text">{e(brief['findings'] or 'No reviewed findings supplied.')}</p>
-    <p class="text">{e(brief['limitations'])}</p>{warnings}
+    {summary}<section class="overview{' tall' if tall else ''}">{figure(p,path,rows,check)}
+    <div><h2>Findings and intended use</h2><p class="text">{e(brief['findings'] or 'No reviewed findings supplied.')}</p>
+    <p class="text">{e(brief['limitations'])}</p>{warnings}</div></section>
     {'<h2>Map observations</h2>'+cards if cards else ''}
-    {checkpoint_section(check)}
-    <section class="methods"><h2>Method and source files</h2><p>Horizontal distances and plan areas use the projected grid. Results may differ from ground measurements. Pixel spacing describes map detail. It cannot establish accuracy.</p>
-    <p>Height readings use the original cell at the requested position. Area totals use valid cell centers within each outline. Missing cells are excluded. Volumes use the signed difference above or below the specified base. A DSM may include structures and vegetation. A DTM depends on ground classification.</p>
+    <section class="position-checks{' compact-checks' if check and len(check['rows'])<=10 else ''}{' detail-page' if check and not rows and tall else ''}">{checkpoint_section(check)}</section>
+    <section class="methods"><h2>Method and source files</h2><p>{' '.join(methods)}</p>
     <p>These results describe the submitted samples and assumptions. They do not certify a boundary, a survey standard, a payment quantity or compliance with a contract.</p>
     {''.join(provenance)}</section>
     <footer><b>{tag}</b><span>EPSG:{f['epsg']} · Sources identified by SHA-256</span></footer></body></html>""".encode('utf8')
