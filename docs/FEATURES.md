@@ -1,4 +1,25 @@
-# WaypointMap feature coverage
+# Feature coverage
+
+## Photogrammetry beta
+
+| Work | Available in ODP | Limits to keep in mind |
+|---|---|---|
+| Prepare a Mini 4 Pro or mapping camera | 12 MP and 48 MP presets, Matrice 4E wide camera, custom geometry, spacing, overlap, blur and target estimates | Planning assumptions require verification against saved images. No automatic flight or firmware validation. |
+| Place and identify targets | Numbered vector checkerboards, tiled or full-size PDFs and a blank field register | Check physical scale and placement. Print visibility is site-specific. |
+| Use a phone | Standalone visit logger, scatter plot, cumulative means, return visits and known-point offsets | Scouting only. No raw GNSS processing or automatic promotion to control. |
+| Review an actual capture | Original checksums, full frame checks, RAW pairs, camera tags, positions, date gaps, modeled footprints and exclusion reasons | Timed exposures and assumed coverage do not establish matches. |
+| Bring corrected positions | Mapped survey records, headerless controller layouts, explicit units, named height references, return comparison and per-image overrides | File exchange only. No live receiver driver, network correction subscription, geoid conversion or PPK solver. |
+| Mark a control | Original photo windows, checkerboard search, crossing refinement and skipped marks | The operator identifies each target. Guided control and the Autel XT705 adapter remain experimental. |
+| Reconstruct | Local WebODM and ODX with CPU or supported CUDA stages, selectable settings, logs and results | Docker is separate. See [verified samples](VERIFICATION.md). |
+| Inspect site products | Independent GeoTIFF copies, native detail windows, swipe, plan blend, 3D terrain, draped imagery and visual contours | Measurement uses the projected raster. Full textured models and point clouds open in WebODM. |
+| Record quantities | Notes, lines, taped spans, profiles, area, fitted or level bases, volumes, material estimates, reusable shapes and archives | Grid lengths and sampled areas. Missing cells, assumed bases and bias affect the outcome. |
+| Review repeat flights | Separate date snapshots, stable-ground check, thresholds, signed changes and difference grids | Requires matching frames. No automatic horizontal or vertical adjustment. |
+| Check positions | Withheld ID history, signed differences, residual diagram, separate sample sizes, limits, RMSE and omissions | Private reference comparisons remain separate. Neither is automatic certification. |
+| Deliver | Reviewed report, offline interactive HTML, selected CSV files, GeoPackage, optional rasters, US equivalents and SHA-256 | Explicit local files. Users control review, distribution, permission and retention. |
+
+ODP is a local desktop application. The embedded WebODM server is dedicated to local reconstruction. This version does not provide a hosted customer portal, multi-user permissions, payment processing or real-time collaboration. See the [field workflow](PROCESSING.md) and [release notes](RELEASE_NOTES.md).
+
+## Historical mission-planning comparison
 
 Observed in the signed-in test editor and public premium description on 2026-09-06. Premium controls were disabled in the source service; their labels and public descriptions establish advertised behavior, not hands-on verification of its implementation. No paid software or private source was copied.
 

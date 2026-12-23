@@ -1,6 +1,6 @@
 # Local API and command-line tools
 
-The easiest agent interface needs no running server:
+Run these commands from the checkout to work with mission files without starting the desktop.
 
 ```bash
 .venv/bin/python cli.py import input.kmz -o mission.json
@@ -20,17 +20,17 @@ Shapes use `kind: area | exclusion | corridor | poi` and `coords`. Waypoints use
 
 ## HTTP service
 
-The desktop binds only `127.0.0.1` on a dynamically assigned port. For a fixed development port:
+The desktop binds only `127.0.0.1` on a dynamically assigned port. For development, use a separate data folder and a fixed port.
 
 ```bash
 ODP_DATA_DIR=/tmp/odp-dev .venv/bin/python server.py --port 8765 --offline
 ```
 
-GET `/session.js` from the same origin supplies a short-lived token. API requests require `X-ODP-Token`, the correct Host header and matching Origin when supplied. Cross-origin browser resource requests are rejected. Do not publish the token or expose the service beyond loopback.
+GET `/session.js` from the same origin supplies a token for this service session. API requests require `X-ODP-Token`, the correct Host header and matching Origin when supplied. Cross-origin browser resource requests are rejected. Do not publish the token or expose the service beyond loopback.
 
 | Endpoint | Method | Body/result |
 |---|---|---|
-| `/api/status` | GET | App version, checkout root, PID, defaults, offline flag |
+| `/api/status` | GET | App version, root, PID, defaults, camera presets, maps mode and controller offline flag |
 | `/api/library` | GET | Local missions and presets |
 | `/api/profile` | GET | Last imported aircraft profile |
 | `/api/draft` | GET/POST | Read current draft; write `{mission}` |
@@ -51,26 +51,113 @@ GET `/session.js` from the same origin supplies a short-lived token. API request
 
 `--offline` blocks every controller operation. Terrain and controller work run in background workers and expose pollable jobs. No shell command or arbitrary-path execution endpoint exists.
 
-## Capture processing
+Confirm the root and PID from `/api/status` against the process listening on the selected port. POST requests need a single Content-Length. Send JSON objects up to 40 MiB unless a route specifies a binary body. A background operation returns `{job}`. Poll `/api/job/{id}` until `done`, then use `result`. Treat HTTP errors and their `error` field as failures. A completed upload job can still have an active reconstruction upstream.
 
-The same authenticated API manages local media and the app-owned WebODM stack. `--offline` disables physical controller operations; it does not disable image processing. Large media uses binary chunks rather than base64 JSON.
+## Field planning
 
-| Endpoint after `/api/processing/` | Method | Body / result |
-|---|---|---|
-| `status` | GET | Engine status, CPU/CUDA mode, disk space, presets |
-| `start` | POST | `{mode: cpu or cuda, threads}`; returns a background job |
-| `stop` | POST | Stops services after active tasks finish/cancel; retains volumes |
-| `open` | POST | Opens full WebODM in the desktop tab; browser clients get a local login bridge |
-| `captures` | GET | Persistent flight-linked capture library |
-| `create` | POST | `{name, mission?}`; retains a snapshot of the linked plan |
-| `notes` | POST | `{id, name?, client?, operator?, notes?, findings?, limitations?}` |
-| `upload?id=…&name=…&offset=…&total=…` | POST | Raw binary, at most 8 MB per chunk, up to 64 GB per file; SHA-256 on completion |
-| `options` | GET | All options advertised by the live processing node |
-| `submit` | POST | `{id, preset, options}`; verifies originals, streams to a partial WebODM task, commits after upload |
-| `refresh` | POST | `{id}`; updates run status, progress and actual output inventory |
-| `control` | POST | `{id, run, action: cancel or restart}` |
-| `log?id=…&run=…` | GET | WebODM processing output |
-| `delivery` | POST | `{id, run, assets: [...]}`; background job streams selected outputs into a ZIP and hashes them |
-| `download-ticket` | POST | `{id, kind: report or packet or asset or prepared, run?, asset?, delivery?}`; short-lived, exact-download URL |
+| Endpoint | POST body and response |
+|---|---|
+| `/api/map-provider` | `{provider}` with `street`, `satellite`, `topo` or `local`. Setting `ODP_LOCAL_MAPS=1` at launch locks the planner to local mode, including search and terrain. |
+| `/api/phone` | `{csv, repeat?, reference?}`. Use a header with `latitude,longitude` in decimal degrees and 2 to 50,000 chronological fixes per CSV string. Optional `reference` holds independently known WGS 84 `latitude` and `longitude`. Response describes scatter, drift and offsets in meters. It never returns an accuracy estimate or a survey fix. |
+| `/api/field-target` | `{marks, widthCm, paper, outline?, print?}`. Supply 1 to 100 unique IDs, a 10 to 400 cm pattern and `letter`, `a4` or `shop`. Returns a sheet layout, or application/pdf when `print` is true. |
 
-Files are retained under the planner data folder's `processing/` directory. WebODM uses the separate `odp-processing` Compose project and named volumes. It does not overwrite an existing independent WebODM installation or another project's NodeODM services. The local API never prints or returns WebODM's account password or JWT. Complete reports and delivery packets contain private flight/media metadata; external sharing is a separate user action.
+## Captures and jobs
+
+All paths below start with `/api/processing/`. All calls require authentication. POST is the default unless labeled GET. Use `{}` for empty POST bodies. IDs refer to the active data directory. Never log session headers, download URLs, raw capture requests or the WebODM login bridge.
+
+| Route | Request and result |
+|---|---|
+| GET `captures` | Private capture records including original metadata, audit findings, exclusions, register summary and runs. |
+| `create` | `{name, mission?}` creates a capture, optionally with a frozen mission snapshot. |
+| `notes` | `{id, name?, client?, operator?, notes?, findings?, limitations?}` updates the private record. |
+| `upload?id=…&name=…&offset=…&total=…` | URL-encode names. Send raw bytes in order, up to 8 MiB per chunk and 64 GiB per file. The first offset is 0. Check `received` after every call. The final response includes `file` and SHA-256. Never reuse a filename within a capture. |
+| `scan-photo` | `{id, name, sha256}` checks a single original. Read the stored scan status. Serialize requests. Unsupported formats can remain unverified. |
+| `thumbnail` and `inspect-photo` | `{id, name, window?}` returns JPEG pixels for review. For inspection, use integer `[left, top, right, bottom]` edges in the orientation-corrected image. Use `field/photo` for control. |
+| `photo-review` | `{id, name, sha256, reviewRevision?, action, reason?}`. Use `exclude` with a reason or `include` to restore. Remove active control marks before exclusion. Preserve the returned selection revision. |
+| `spacing` | `{id, files, reviewRevision?, group?, model?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `{agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. |
+| `find-targets` | `{id, photo, targetPx, window?}` or `{id, product, revision, targetPx, window?}`. Estimate a 10 to 500 pixel checkerboard. Returns candidates for review, without assigning identities or recording marks. |
+| GET `status` | Ready state, CPU/CUDA mode, threads, free storage and presets. |
+| `start` and `stop` | `{mode, threads}` with `cpu` or `cuda`, or `{}` to stop. Both return jobs. Active work prevents shutdown. |
+| `open` | Opens the full WebODM desktop tab or provides a private local browser bridge. |
+| GET `options` | Options advertised by the active engine. |
+| `submit` | Creates a job to verify and submit the selected inputs. See below. |
+| `refresh` | `{id}` synchronizes run state, progress, available results and camera counts when available. |
+| `control` | `{id, run, action}` with `cancel` or `restart`. Preserve a copy of needed products before restarting. |
+| GET `log?id=…&run=…` | Processing output for one task. Treat as private. |
+| `delivery` | `{id, run, assets}` creates a **private** processing archive in a background job. Choose names from available results. |
+| `download-ticket` | `{id, kind, run?, asset?, delivery?}` returns an exact GET URL valid for 120 seconds. Keep the query unchanged. |
+
+Download kinds `report` and `packet` contain private processing records. `asset` needs a run and output name. `prepared` uses the private delivery ID. Only `client` uses a reviewed map handoff from `maps/client` with its matching capture and delivery ID.
+
+### Reconstruction inputs
+
+Use `{id, preset, options, reviewRevision?, pairedRaw?, controlSource, revision?, cameraInput}`. Presets are `preview`, `survey`, `model`, `vegetation` and `custom`. The configured thread count sets maximum concurrency. A paired RAW/JPEG capture needs `pairedRaw` set to `jpeg` or `both`. Use the current `reviewRevision` for photo selections. Inspect warnings before setting `acceptReadWarnings`. A changed or missing selected original still blocks submission.
+
+Choose `controlSource` explicitly as `none`, `uploaded` for the original `gcp_list.txt` or `register` for guided control. Supply the current field register `revision` whenever one exists. Keep camera overrides separate. Use `cameraInput: {source: "embedded"}` for the original camera positions. Do not pass file paths as engine options.
+
+For camera overrides, call `camera-preview` with the capture ID, selection fields and `cameraInput`. Its `source` can be `uploaded` for `geo.txt`, `csv` with a capture `file` name, or experimental `autel` for eligible XT705 originals. Include `heightNote` describing the reference. Review the returned rows and warnings. Include the returned `review` and `confirmed: true` inside `cameraInput` for `camera-export` or `submit`. Export returns the exact text for the engine. Changes to inputs require a fresh review. A camera CSV must cover the selected stills once each. See the [processing guide](PROCESSING.md) for column order.
+
+## Ground control
+
+Routes use `field/` after the processing prefix. Pass capture `id` on every call. Field `revision`, capture `reviewRevision`, map `revision` and delivery `review` are different values. Refresh the relevant record after an edit.
+
+1. Send `field/columns` a UTF-8 `csv` string and `layout`. Use `header`, headerless `en` or `ne`, or `manual` for numbered columns. Comma, semicolon and tab delimiters are supported with decimal points, up to 2,000 points and 4 million characters.
+2. Send `field/preview` the same fields, `mapping` from field keys to column names, `frame`, `method` and optional `solution`, `roles` by exact ID, `nullHeight`, `receiver`, `antenna`, `correction`, `occupation`, `revisit` and `source`. Map `id`, `x` and `y`. Optional keys are `z`, `role`, `method`, `solution`, `horizontal`, `vertSigma`, `occupation`, `pole`, `correction` and `description`. Review all roles, positions and warnings.
+3. Repeat the payload for `field/import` with `preview` equal to the candidate's ID and the prior `revision` if replacing a book. `field/read` returns `book` and `summary`. Saving the same register restores its observations.
+4. For `field/revisit`, send the second file with its mapping, frame and method, the first book's `revision` and optional `horizontalM` and `verticalM` limits. The response is a read-only, private comparison. It does not fit, average or replace points.
+5. Call `field/photos` with `point` and `revision` for candidate originals. `field/photo` takes `photo` and optional `window` and returns a JPEG. `field/refine` takes `photo` and `pixel: [x,y]` for a suggested checkerboard center.
+6. `field/mark` accepts `{id, revision, point, photo, action, x?, y?}`. Use `place`, `exclude` or `remove`. **Original-photo integer coordinates are pixel centers**, starting at the upper left. Use the returned book revision for the next edit. Only controls can be marked for submission.
+7. `field/export` takes `id` and `revision`. It returns plain text for guided ODM control. A submission also checks the selected photo set. Keep uploaded and generated files distinct.
+
+A frame contains projected `epsg`, horizontal `unit`, optional `realization` and coordinate `epoch`, `vertical`, `zUnit`, `verticalName` and `geoid`. Units are `m`, `ft` or `us-ft`. The horizontal unit must match the CRS. Height type is `unknown`, `ellipsoid`, `orthometric` or `local`. Known heights need a unit and named reference. Orthometric heights also need the geoid or leveling method. Elevation units can be known when the height type is unknown. Leave missing data empty.
+
+Methods are `rtk`, `ppk`, `total-station`, `static`, `survey-record` and `example`. Roles are `control`, `check` and `reference`. The last is the default. RTK or PPK control and checks require explicit fixed solutions. Never invent a solution, frame or independence declaration.
+
+## Map catalog and measurements
+
+Routes below use `/api/processing/maps/` and POST. Except for `example` and `backgrounds`, include the capture `id`. Use `product` for the active map's ID. Send the current map `revision` with edits, review and delivery.
+
+| Route | Request and result |
+|---|---|
+| `example` | `{}` creates the labeled synthetic yard. Returns capture `id` and primary `product`. |
+| `read` | Returns products, measurements, checks, private references when present, register summary, warnings, quantity conversions and revision. |
+| `begin` | `{id, name, date?, kind, frame, size}` starts a GeoTIFF import and returns `upload`. Use an ISO acquisition date and kind `ortho`, `dsm`, `dtm` or `plan`. |
+| `chunk?id=…&upload=…&offset=…` | Sequential raw bytes with the media chunk and file limits. Check `received`. |
+| `finish` and `cancel` | `{id, upload}` inspects and saves a complete product or cancels staging. |
+| `cache` | `{id, run, asset, name, date?, frame}`. Job to save a snapshot of `orthophoto.tif`, `dsm.tif` or `dtm.tif` from completed results. |
+| `verify` | Checks the saved `product` against its stored size and digest. |
+| `related` and `copy` | Get compatible originals in other captures for `product`. Copy by job using `layers: [{review, name}]` from one capture. Set `otherClient` only after checking any difference in client names and permission. |
+| `preview` | Returns a PNG of `product`, optionally clipped by integer-edge `window`. |
+| `relief` | Returns a bounded surface mesh for display. Two little-endian unsigned 32-bit dimensions precede row-major little-endian float32 meter values with NaN gaps. |
+| `probe` | `{id, product, surface, pixels: [[x,y]]}` samples the original height cell. Missing values stay null. |
+| `refine` | `{id, product, revision, pixel}` requests a checkerboard crossing near a map observation. Verify it visually. |
+| `backgrounds` | Lists eligible local planning images. |
+| `background-info` and `background` | In local map mode, supply `product` and `sha256`. The first returns geographic bounds. For PNG display, include `bounds: [west,south,east,north]` inside them and integer `width` and `height` up to 2,048. |
+| `measure` | Saves a new observation using the fields below. Returns `observation` and the new map `revision`. |
+| `difference` | For a saved volume or change `observation` on `product`, returns five little-endian float64 values for grid bounds and color span followed by a display PNG. |
+| `archive` and `restore` | Pass `observation`. Archive dependent changes before their stable area and restore in the opposite order. |
+
+**Map pixels use continuous edge coordinates.** The upper left cell center is `[0.5,0.5]`. Convert display locations to original resolution before calling these routes. Never treat a preview pixel as a native cell. All distances and entered quantities use SI units unless a field explicitly declares otherwise. Source grid coordinates retain their CRS units.
+
+For `measure` send `{id, revision, product, kind, title, pixels, description?, severity?, surface?, baseline?, shapeSource?}`. Use 1 to 500 vertices. Severity is `note`, `review` or `urgent`. A `shapeSource` is a prior observation ID for a compatible reused or edited shape.
+
+- `point`, `line` and `area` can use a compatible `surface`. A two-vertex line accepts `tapeM`.
+- `volume` needs a surface and `baseMode` of `boundary` or `constant`. For constant level supply `baseM`.
+- `stable` needs a surface and an earlier `baseline` of the same type. `change` also needs the matching `stable` observation ID and a positive `thresholdM`.
+- Both volume kinds need `biasM` for sensitivity. Optional `material`, `density` in kg/m³ and `cost` in USD/m³ apply to the positive volume.
+
+### Survey evidence
+
+`check` and `references` take `{id, revision, product, surface?, register, reviewer, picks}`. Use the current book ID for `register`. Include one row per point of the chosen role. On an orthomosaic use `{id, pixel: [x,y]}` or `{id, reason}` if the target cannot be located. Height-only checks on a surface use `{id}`. Elevations come from the cell at the surveyed XY. Results describe map minus reference, with separate horizontal and vertical counts.
+
+- `check` requires `withheld: true` for genuine held-out points. Optional `limits` accepts `horizontalM` and `verticalM` at millimeter resolution. Use `residuals` with `product` and `checks` set to the returned observation ID for a diagram.
+- `references` is exploratory and private. Omit `withheld` and `limits`. Use `reference-residuals` with `product` and `reference` set to that observation ID. A reference record cannot be passed off as a check in a client packet.
+
+### Reviewed delivery
+
+1. POST `contents` with `{id, revision, product, measurements, checks?, brief}`. List the selected observation IDs, including supporting stable areas. The brief requires `title` and `limitations`. Optional fields are `author`, `client` and `findings`.
+2. Include any `includeUS`, `includeViewer`, `includeDifferences` or `includeMap` choices in the same request. An earlier `comparison` requires the viewer and explicit `comparisonReviewed`. Review embedded tags before confirming `metadataReviewed` for an original TIFF.
+3. Read `files`, `warnings` and `training`. Confirm the content with the intended reviewer. Repeat the exact selection with its returned `review` digest for **each** of `report`, `viewer` and `client`. The first two return HTML. The last creates a ZIP by background job. Re-review any changed inputs.
+4. Use `download-ticket` under the processing prefix with `{id, kind: "client", delivery}`. Open the extracted files and verify `SHA256SUMS.txt` before handing them over. No API operation sends the package to another person.
+
+For methods, storage and interpretation see [Processing and analysis](PROCESSING.md). For software and live-data evidence see [Verification](VERIFICATION.md).

@@ -1,29 +1,133 @@
-# From flight media to a delivery
+# From a photo survey to a client map
 
-1. Open **Process & present**. Create a capture from the current plan, or choose a capture without a plan for an existing image survey.
-2. Drop the flight media or choose its folder. Originals are copied and checksummed. File names must be unique within a capture. Use separate captures for flights with repeated camera filenames. Review photo counts, GPS positions and metadata warnings.
-3. Install Docker once if needed, then start it. In ODP choose CPU or optional NVIDIA CUDA and click **Start engine**. First use downloads several GB. The engine stays local and ODP opens its own free port.
-4. Choose **Reconstruction** and a preset. Map and elevation requests an orthomosaic, DSM, DTM and classified point cloud. Load all supported options to adjust the engine. Start reconstruction and follow **Results** or the processing log.
-5. Open **Full WebODM workspace** to inspect the orthomosaic, point cloud or model and use upstream tools. Runs created there are also protected against accidental app shutdown.
-6. In **Report & delivery**, enter field conditions, findings and limitations, then save. Download the printable report or small metadata packet. In **Results**, choose output files and build a ZIP that includes the actual products plus the report and checksums.
-7. Close the desktop window when work is finished. Active processing, imports and delivery builds must finish or be canceled before services stop. Captures, engine results and report notes remain for the next session. Nothing starts at login.
+You can practice, measure a finished GeoTIFF and prepare a report without installing Docker. Open **Analyze** and choose **Open practice site** to start with two dates at a synthetic stockpile yard. Select **West pile** to inspect the fitted base or **Compare** to swipe between dates. Use **Field guide** anywhere in the app for the [illustrated walkthrough](FIELD_GUIDE.html).
 
-## Inputs and outputs
+## Before the flight
 
-Supported video extensions are MP4, MOV, LRV and TS. Include matching SRT telemetry when available. Name ground control `gcp_list.txt` and optional image geolocation overrides `geo.txt`, using the running engine's format. Other accepted sidecars are archived as field records. They are not silently treated as photos. Video extraction, multispectral, thermal and GCP workflows depend on the upstream engine and suitable inputs.
+Decide what a client needs to know and what would count as a usable result. A progress photo, a local length, a stockpile estimate and a map for construction have different requirements. Agree on the site boundary, deliverables, coordinate system, units, height reference, accuracy checks and who is authorized to provide the service. Record the limits before seeing results. Check applicable flight rules, land access and professional licensing. See [primary sources](SOURCES.md).
 
-The map of EXIF photo positions is not a flight track or an overlap assessment. Ground sample distance is pixel size, not positional accuracy. Review coordinate/vertical references, artifacts, control points and independent checkpoints before using reconstructed measurements.
+### With a Mini 4 Pro
 
-The report is HTML and prints to PDF from a browser. The engine provides its own quality PDF. The small delivery packet contains metadata, report and linked plan. The Results ZIP includes the selected actual processing outputs, with separate output checksums. Choosing `all.zip` nests the engine's complete archive inside the delivery.
+1. Select the resolution and check the actual saved image size. Set a level-ground survey height and enter overlap, trigger interval and shutter assumptions. Choose enough overlap for the scene, including turns, relief and edge coverage. Give low-texture and complex scenes additional views.
+2. Check the estimated speed against the capture interval. The distance between timed exposures is approximately ground speed times interval. For example, 5 m/s for five seconds gives 25 m. If the planner allows only 12.5 m between photos, slow down or change the acquisition method. A second pass cannot recover every blurred or obstructed view.
+3. Print targets at actual size and measure the ruler on the paper. Use a matte, flat, secure surface. Record the target IDs, center definition, visibility and site notes. Photograph the placement. Distribute targets across the perimeter, interior and changes in elevation. Reserve checks before fitting.
+4. Look for obstacles and steep slopes. Compare takeoff-relative heights to terrain. Check the actual aircraft profile, camera mode and mission in DJI Fly. Imported identity and valid XML alone cannot establish flight behavior.
+5. After landing, inspect original photos before leaving. Check exposure, motion, timestamps, missing strips, visible targets and obstructions. A 48 MP image can have more pixels and a longer interval. The six-second median in the first seven Iuvanum images is one observed sequence, not a camera minimum.
 
-## CPU and GPU
+### How far can a phone take you?
 
-CPU mode works without an NVIDIA card. CUDA mode probes Docker GPU access and refuses to claim acceleration when that probe fails. Install the NVIDIA Container Toolkit on Linux or configure supported WSL2 GPU access on Windows. CUDA accelerates supported stages; other stages still use CPU and memory. Mac computers use CPU processing. The desktop is native on Apple Silicon; the pinned Linux x64 engine currently uses Docker emulation there.
+A long average can reduce random scatter. It cannot reliably remove a shared offset caused by reflections, satellite geometry, receiver behavior or location fusion. Successive phone positions can repeat. A small circle around their mean says little about the position of the circle itself.
 
-ODP processes one reconstruction at a time per node, with the chosen CPU thread limit and a 16 GB memory limit. Large surveys may require splitting or a separately configured WebODM installation. The default is suitable for a small photo survey, not a promise that every dataset fits.
+Use **Plan → Check phone GPS scatter**. Save the standalone logger to a phone if its browser permits location in a local file. Grant location access only for the visit. Keep the phone still at the same defined point. Export the fixes. If the browser refuses, use a trusted location logger and a CSV with `latitude,longitude` in decimal degrees. Repeat under different conditions. Transfer the files privately and compare both visits with an independently known point in the same reference system. The 95th percentile is a radius around the visit mean. It is **not a 95% confidence bound for ground position**. A standard browser location reading contains no raw carrier-phase observations.
 
-## Local storage and recovery
+For local scale, measure several separate horizontal spans between clearly visible marks. Use **Analyze → Line** with exactly two vertices and a taped distance. Allow for slope, projection scale and the physical measurement. Good agreement cannot establish translation, orientation, elevation or absolute accuracy across the site.
 
-ODP owns the Compose project `odp-processing`. It does not reconfigure another WebODM installation. Media records and local engine settings are under the ODP data directory; the database and products are in its named Docker volumes. Preserve both when backing up. Do not delete volumes to repair a startup issue.
+When absolute position matters, obtain control through a qualified survey professional or a suitable receiver and verified survey procedure. A phone can operate a corrected rover. Record the device actually providing the coordinates. In the [Bowers Drones example at 40:06](https://www.youtube.com/watch?v=F6MuOdLmFS0&t=2406s), the operator averages a fixed rover solution. Copying the elapsed time on an internal phone receiver does not reproduce that measurement.
 
-After an interrupted desktop session, **Start engine** reconnects to an existing ODP stack. Finish its jobs before changing acceleration. A failed media upload retains its record; source originals remain unchanged. Retrying reconstruction creates a new run. It does not overwrite a completed result.
+## Keep the originals
+
+Open **Process → Without a plan** for existing imagery or **From current plan** for a linked copy. Use **Edit details** to give each flight a distinct name and client. A capture is one set of original files and its runs. Save the private record before changing workspaces.
+
+- Choose files or a folder in **Media**. ODP copies and hashes originals. Filenames must be unique even on a case-insensitive disk. Use a new capture for another flight with repeated names. Keep the original storage card and an independent backup.
+- Add camera TIFFs here. Add a completed orthomosaic, elevation grid or georeferenced drawing in **Analyze**. Matching SRT sidecars can accompany MP4, MOV, LRV or TS video. Other field records stay private.
+- Run the full photo check. A thumbnail or readable EXIF can survive a damaged image. Review missing positions, unreadable frames, suspected duplicates, RAW/JPEG pairs, camera changes, outliers and low texture. Inspect sharpness at full detail. Exclude a bad frame with a reason. Restore it when resolved. A checksum only identifies the bytes.
+- Use **Photo spacing** to inspect time and distance breaks in each camera group. Choose an explicit height **above ground** and diagonal field of view to model footprints from eligible near-nadir photos. Click an area to see possible views and inspect originals. Camera offsets, yaw, tree cover, terrain and actual optics can all change coverage. The display cannot establish image matches or usable overlap.
+
+## Bring in survey records
+
+Use **Ground control** in the correct capture. Preserve the receiver export, antenna and correction record, control descriptions, site calibration, adjustment report and field notes separately.
+
+| What you have | How to bring it in |
+|---|---|
+| Header row | Select the header layout. Confirm each suggested source column. |
+| Trimble-style grid export | Choose the exact headerless order, point name then E/N or N/E, then elevation and optional code. |
+| Custom controller layout | Choose manual mapping. Identify point name, easting, northing and any height, quality and description columns. |
+| Repeat occupation | Load the second file into the return-visit comparison and review the signed differences. Keep the original register. |
+| Geographic coordinates, localized ground or an unknown projection | First resolve the projected grid with the survey lead. Changing an EPSG label does not transform coordinates. |
+
+Use UTF-8, decimal points and one delimiter, comma, semicolon or tab. Enter the missing height marker exactly as the controller exported it. Zero can be a measured elevation. Never replace missing heights with zero. Use unique point IDs, preserving case and leading zeros across visits. Import reduced target coordinates. Pole height is recorded as evidence. ODP does not subtract it from an elevation.
+
+**Frame** means the projected EPSG grid, units, datum realization and coordinate epoch. Choose meters, international feet or US survey feet as appropriate. Specify the actual height type and unit separately, including the benchmark or ellipsoid and geoid or leveling method as needed. Unknown reference information can remain unknown. Resolve datum conversions, geoid corrections and ground-to-grid factors with appropriate survey tools. The app never estimates them from a visual alignment.
+
+- **Control** goes into the adjustment if you choose guided control.
+- **Check** stays out of fitting, tuning and camera adjustments. Use points with separately established coordinates and documented field history.
+- **Reference** supports private exploration. Use it for uncertain target identity, control history or public examples where independence is unclear.
+
+Check a known mark before and after work. Reoccupy points with a fresh setup and an independent initialization where the procedure calls for it. Review receiver quality, pole setup, centering, correction age and obstruction notes. Return differences are second minus first. Missing points, unsuitable solutions and unknown heights remain visible. A repeated bias can affect both visits. Keep this comparison separate from map accuracy.
+
+### Mark controls in the originals
+
+Select a control and inspect candidate photographs. A nearby camera is only a starting point. Verify the same physical intersection on each original. Search for checkerboards using the estimated pattern width in pixels. Inspect every suggested center before accepting it. Strong roof corners, paving and other markings can look similar. Zoom in and replace a poor suggestion manually. Skip occluded targets.
+
+The guided exporter requires at least five distributed controls with a nondegenerate footprint, measured heights and three distinct image hashes per control. This is an input check. The right number and distribution for the job depend on terrain, accuracy needs and geometry. Export the generated `gcp_list.txt` for review or select the register for a new run. The app snapshots the input list, roles and marks. An uploaded `gcp_list.txt` is a separate path and requires its own review.
+
+## Reconstruct on your computer
+
+Start Docker with Linux containers. In **Process**, start the local engine. First use downloads several GB. Use CPU first. CUDA requires a working NVIDIA device in Docker. The app checks device access and only supported stages use it. Apple Silicon uses the x64 Linux images through emulation. See [distribution](DISTRIBUTION.md) for prerequisites and limitations.
+
+1. In **Reconstruction**, choose the active images and whether to keep both files in a RAW/JPEG pair. Verify every exclusion.
+2. Choose the ground control source, including an explicit choice to use none. Inspect camera positions separately. **Embedded** is the normal Mini 4 Pro path.
+3. For a corrected aircraft, review the solution history and camera center reference. An optional `geo.txt` or camera CSV replaces camera position inputs. Match each selected still once by exact filename. Verify time synchronization, lever arms, datum, reference height and uncertainty. Keep the original receiver record.
+4. Pick a preset. **Quick preview** helps inspect coverage. **Map and elevation** requests an orthomosaic, surface, terrain and classified point cloud. **Detailed 3D model** and **Multispectral / vegetation** have separate requirements. Search the options from the running node and record overrides.
+5. Start the run. In **Results**, review warnings, the log, reconstructed camera records, product inventory and the engine quality report. Compare actual images with the planned site. Inspect seams, surfaces, edge gaps, blur, misalignment and target fit. A completed task can still have missing cameras or poor control.
+6. Open full WebODM for its point cloud, textured model and specialist tools. Availability depends on inputs, engine and options. Save independent local product copies through **Analyze** before a restart. Starting another submission creates another run. Restarting an existing engine task can change its upstream products.
+
+Camera CSV fields are shown below. Coordinates are WGS 84 longitude and latitude in decimal degrees. Heights and positive horizontal and vertical uncertainties are meters. Accepted solution labels are `fixed`, `rtk fixed` and `ppk fixed`. Use the label from a verified record. Do not turn aircraft or phone estimates into fixed observations.
+
+```csv
+filename,longitude,latitude,altitude_m,horizontal_m,vertical_m,solution
+```
+
+The experimental Autel XT705 path reads supported original JPEGs. It checks the position tags against EXIF and uses uncertainty weights derived from the reported standard deviations. Its raw flag value is not independent evidence of a fixed solution. See the [public-data comparison](VERIFICATION.md) before using the adapter.
+
+## Analyze a saved map
+
+Open a saved result or choose **Add GeoTIFF**. Use a self-contained, north-up projected EPSG GeoTIFF with square cells. Use grayscale or RGB imagery and single-band DSM or DTM products. Choose the acquisition date. Verify the declared frame against the file and field record. Use a georeferenced plan as an overlay for visual review. The app measures on a captured product.
+
+A DSM can include objects, stockpiles and vegetation. A DTM depends on ground classification and interpolation. Check the actual contents and the site before treating a grid as bare earth. A surface with known elevation units but an unknown datum can be viewed in 3D. Quantitative height tools require the height reference as well.
+
+| Tool | What the number means |
+|---|---|
+| Note | A point in the projected grid, with an optional height from the cell containing the point. |
+| Line | Horizontal grid distance and end-to-end grid azimuth. An optional profile uses up to 1,001 samples. Grade uses endpoint rise over horizontal path length. |
+| Area | Planimetric polygon area. Any elevation summary uses valid cell centers inside the outline. |
+| Volume | Height above and below a constant level or a plane fitted by least squares to distinct toe cells. Review the sample count and fit error. A hidden base is still an assumption. |
+| Change | Later surface minus earlier surface. Positive change is gain or fill, negative change is loss or cut. Both magnitudes and signed net are reported. |
+| Compare | Swipe between maps, blend a drawing or bring in a verified comparison copy from another capture. Check dates, permission and alignment. |
+| Checks | Compare actual mapped centers or surface heights to withheld checks. Use the separate private reference mode for other points. |
+
+Use **Observations** to locate a saved item or reuse its outline on a compatible date. Moving vertices creates a new measurement when saved. The previous observation remains intact. Archive a superseded measurement to remove it from the current list. Restore the supporting stable patch before restoring any dependent changes.
+
+### Volumes and repeat surveys
+
+1. Choose the appropriate surface for the observation date. Inspect the toe and avoid vehicles, standing water and vegetation. For absolute volume, use a defensible base and record how it was chosen.
+2. For change, use two distinct, overlapping surfaces of the same type in a common frame with a declared realization and compatible heights. Check registration in several unchanged areas. Save an unchanged patch outside the change polygon with at least four fully covered cells.
+3. Set a defensible minimum difference from independent evidence and the job's requirements. Investigate if the stable patch RMS exceeds it. Never raise a threshold merely to get past a warning. The app does not subtract an estimated alignment shift.
+4. Inspect the signed change map, missing cells, sampled area and sensitivity. For each later cell center strictly inside the polygon, ODP uses the containing earlier cell. It applies the band scale, offset and height units. Masks and missing values remain absent. It sums only differences exceeding the threshold in magnitude. The exported difference TIFF contains the **raw signed differences before thresholding** in meters.
+5. Check the net result and separate gain and loss. Sensitivity is assumed height bias times sampled area. It is a scenario, not a confidence interval. Density and unit price apply to positive volume. Document material state, density source, currency and scope. US equivalents use international feet, acres, cubic yards and short tons. Native survey coordinates keep their own units.
+
+### Evaluate the delivered surface
+
+Open **Checks** on the original product. For each withheld ID, mark the visible center or record why it is missing. Declare independence only if the points stayed out of adjustment and tuning. For a height check the app samples at the **surveyed XY**, even when the corresponding image target is obscured. Verify each point represents the intended surface. Reference heights and surface heights need compatible definitions.
+
+Signed offsets are map minus reference. The horizontal root mean square error is the square root of the mean of squared east plus squared north offsets. Vertical RMSE uses signed height offsets squared. Bias is the signed mean. The app keeps separate sample counts, maximum error and omissions. Per-point limits flag observations without removing them from the statistics. These results include reference and identification error. They cannot establish a whole-site accuracy class from a few convenient points.
+
+Use **private references** for exploratory offsets without an independence declaration. Such records stay out of client checkpoint selections. If observations influenced an adjustment, obtain a fresh set of withheld points for evaluation.
+
+## Prepare a client delivery
+
+1. Select the final map. Open **Deliver**. Include only the measurements and check record the client needs. Keep supporting stable areas with change quantities. Read all warning text.
+2. Write a title, findings and limitations in terms the recipient can use. Include date, intended use, known gaps, assumptions, evidence and excluded uses. Confirm the client, map and site.
+3. Review the file list. The HTML report and JSON record carry the selected results. Measurements can add CSV and a GeoPackage. Profiles and checkpoints have separate tables. Optional components include an offline interactive viewer, an earlier view, signed difference grids and the original GeoTIFF. Inspect the TIFF and embedded tags before including it.
+4. Preview the report, then build the reviewed ZIP. Extract it to a separate folder, verify checksums, open the report, test the viewer without networking and check any geospatial files in GIS. Print the HTML report to PDF if needed. The viewer is a bounded presentation of the selected observations. Use source products for further measurements.
+
+Locations, image content, point IDs, entered text, reviewer details and selected file metadata can identify a site or organization. Review all files before sending them. ODP never sends a delivery. The **Private record** report, audit packet, engine logs and archives in **Results** can contain original filenames, locations and a linked flight plan. Keep those under access control.
+
+## Storage and recovery
+
+The app owns Compose project `odp-processing`. Its node accepts one task at a time with a 16 GB memory limit. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
+
+- Back up the complete ODP data directory and the dedicated Docker volumes in a consistent stopped state. Keep settings and generated credentials private. A delivery ZIP is not a recoverable project backup.
+- After an interrupted session, start the engine to reconnect. Check tasks created in full WebODM as well. Finish or cancel active jobs before stopping services. Never delete volumes to resolve a startup error.
+- Close the desktop normally. No ODP login service is installed. The separate browser development server requires an explicit stop.
+- `--offline` disables physical controller operations. `ODP_LOCAL_MAPS=1` locks the planner to local maps. Neither setting disables Docker, upstream downloads or all external WebODM services.

@@ -1,10 +1,24 @@
-# OpenDronePlanner (ODP)
+# OpenDronePlanner
 
-A free desktop app for planning drone flights, exporting DJI missions, processing captured imagery with ODX/WebODM, and preparing maps, models and reports. Your projects and processing stay on your computer. No ODP account or subscription.
+Plan an image survey, process the photographs, measure the results and give a client a map they can open offline. OpenDronePlanner is free desktop software. Projects stay on your computer. No ODP account or subscription is required.
 
-**Plan flight → Export & controller → Process & present**. The original Waypoint Transfer utility remains available for unchanged KMZ installation.
+**Version 2.1.0-beta.1 is a local release candidate.** The download links below lead to published releases. The [2.0.0 release](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0) predates the Analyze workspace and the new field tools.
 
-[Download the desktop app](https://github.com/nfredmond/OpenDronePlanner/releases/latest) · [Installation guide](docs/DISTRIBUTION.md) · [Processing guide](docs/PROCESSING.md)
+## Start with what you have
+
+| Your starting point | First steps in the beta |
+|---|---|
+| No photos yet | Open **Analyze → Open practice site**. Measure a pile, swipe between two dates and prepare a sample report. The yard is synthetic. |
+| DJI Mini 4 Pro | In **Plan**, choose 12 MP or 48 MP. Draw a boundary and set takeoff. Check spacing, timing, target size and terrain before using **Export**. |
+| Existing drone photos | In **Process**, create a capture, check the originals, then select control and camera inputs. Reconstruction runs in a dedicated WebODM stack. |
+| Survey receiver | Map your grid CSV under **Ground control**, verify the frame, compare a second occupation, assign roles and mark controls in the original images. |
+| Finished mapping products | Open a north-up projected GeoTIFF in **Analyze**. Measure, check, compare and deliver without Docker. |
+
+[Illustrated field guide](docs/FIELD_GUIDE.html) · [Photo processing and analysis](docs/PROCESSING.md) · [Verification record](docs/VERIFICATION.md) · [Feature coverage](docs/FEATURES.md)
+
+## Published downloads
+
+[Published releases](https://github.com/nfredmond/OpenDronePlanner/releases) · [Installation and build guide](docs/DISTRIBUTION.md)
 
 | Computer | Installer |
 |---|---|
@@ -13,49 +27,70 @@ A free desktop app for planning drone flights, exporting DJI missions, processin
 | Mac, Intel | [Intel DMG](https://github.com/nfredmond/OpenDronePlanner/releases/latest/download/OpenDronePlanner-macOS-x64.dmg) |
 | Ubuntu 24.04+ / compatible Debian, x64 | [DEB package](https://github.com/nfredmond/OpenDronePlanner/releases/latest/download/OpenDronePlanner-Linux-x64.deb) |
 
-Install the app, then open OpenDronePlanner from its shortcut or application menu. Python, Node and Git are bundled or unnecessary. The app never adds itself to login startup. Closing its window stops its local services; it asks you to finish or cancel active work first.
+Install the app, then open OpenDronePlanner from its shortcut or application menu. Python, Node and Git are bundled or unnecessary. The app never adds itself to login startup. Closing its window stops its local services after you finish or cancel active work.
 
-The installers are unsigned, so Windows/macOS may require approval to open them. Planning works immediately. Reconstruction additionally requires Docker with Linux containers, installed once. CPU is the default; NVIDIA CUDA is optional. Automatic controller replacement currently requires Linux/KDE. Windows and Mac support planning, KMZ export and the processing workspace. See the installation guide for exact requirements and tested boundaries.
+The installers are unsigned, so Windows/macOS may require approval to open them. Planning and map analysis run locally. Reconstruction requires Docker with Linux containers. CPU is the default. NVIDIA CUDA is optional. Automatic controller replacement currently requires Linux/KDE. Windows and Mac support planning, KMZ export and the processing workspace. See the installation guide for exact requirements and tested boundaries.
 
 ![Synthetic survey and terrain profile in the native desktop app](docs/images/planning.png)
 
-## What you can do
+## Plan and export
 
 - Draw polygons, rectangles, multiple areas, exclusion polygons and corridor centerlines.
 - Generate survey grids, crosshatch coverage, corridor surveys and POI orbits.
 - Add, drag, reorder, duplicate, reverse and edit individual or grouped waypoints. Undo and redo edits.
 - Set camera dimensions, overlap, capture spacing, speed, gimbal pitch, heading, hover time and photo/video actions.
-- Choose flight direction or use the longest boundary edge; route survey connectors around exclusions.
+- Choose a flight direction or use the longest boundary edge. Route survey connectors around exclusions.
 - Import DJI KMZ, KML boundaries/routes, GeoJSON or portable ODP projects. Preserve the original KMZ for unchanged transfer.
-- Load terrain from USGS 3DEP or a local elevation GeoTIFF. See the ground and flight profile; adjust heights relative to takeoff.
+- Load terrain from USGS 3DEP or a local elevation GeoTIFF. Check the terrain profile and adjust heights relative to takeoff. Use a saved site image as a visual background.
 - Save missions and settings presets locally. Drafts survive closing the app.
 - Estimate distance, GSD, photo positions and flight time with takeoff/return transit. Split routes by waypoint count and a configurable battery budget.
 - Export DJI KMZ, a ZIP of separate flight KMZs, GeoJSON, route KML, waypoint CSV, an ODP project or a printable field brief.
-- Preview the path with a moving marker. This is a route animation, not a flight dynamics simulator.
+- Preview the route with a moving marker. The animation cannot predict aircraft dynamics.
 - Back up and replace one DJI Fly flight slot over USB/MTP, verify the copied bytes, and restore on failure.
 - Use the same planning engine through a CLI or authenticated loopback API.
 
-## Capture, reconstruct and deliver
+## Work within your equipment’s limits
+
+**Can a long phone average replace ground control?** No. Several readings can cluster tightly around a displaced location. Reflections, poor sky visibility and common errors can affect an entire visit. Use **Plan → Check phone GPS scatter** for scouting, compare a return visit and check a known point. Save the standalone phone logger if the browser supports location from a local file. A phone connected to a corrected receiver may display that receiver’s position. Record which instrument supplied the fix.
+
+A Mini 4 Pro can produce detailed imagery. For a level site at 60 m, the 12 MP preset estimates 2.07 cm per pixel. A 50 cm target spans roughly 24 pixels. At 80% front overlap the nominal shot spacing is about 12.5 m. A two-second interval at 5 m/s travels 10 m. A five-second interval travels 25 m. Confirm your actual mode, timestamps and sharpness. These are planning estimates. Pixel size alone cannot tell you where a map lies on the ground.
+
+- **On a budget**, print the checkerboards, verify their size, record their IDs and tape several level spans. Use two-point lines to compare map lengths against measured spans. Allow for grid scale and slope. This checks local scale only.
+- **When a job needs reliable coordinates**, work with a qualified survey professional or use an appropriate corrected receiver and field procedure. Establish the horizontal frame and heights, check a known mark and reoccupy targets. Reserve independent checkpoints before fitting.
+- **With an RTK or PPK aircraft**, inspect the fix history, camera positions and uncertainties. Keep independent checkpoints. A fixed flag does not establish delivered accuracy.
+
+See [field and regulatory sources](docs/SOURCES.md). Confirm operating authority, airspace, site permission and professional licensing for each job.
+
+## Capture and reconstruct
 
 ![Reconstructed public Brighton Beach sample in the embedded WebODM map](docs/images/processing-map.png)
 
 ![Point cloud generated from the public sample photos](docs/images/processing-3d.png)
 
-These outputs were reconstructed during ODP verification from [Piero Toffanin's public Brighton Beach photos](https://github.com/pierotofy/drone_dataset_brighton_beach). They are not a user flight or an independent accuracy assessment.
+These historical WebODM views use [Piero Toffanin’s public Brighton Beach photos](https://github.com/pierotofy/drone_dataset_brighton_beach). See the [verification record](docs/VERIFICATION.md) for the scope of each test.
 
 - Import photos, videos and matching SRT telemetry, ground control and field records by dropping files or selecting a folder. ODP copies originals, records SHA-256 checksums, and displays readable photo positions.
-- Link each capture to a saved flight snapshot or start an independent capture. Keep multiple processing runs and reviewer notes together.
+- Link a capture to the current plan or start without one. Run full photo checks. Inspect timestamps, duplicate bytes, repeated RAW and JPEG exposures, camera spacing and optional level-ground coverage. Exclude a photo with a reason and keep its original.
+- Separate controls, withheld checks and other references. Find likely checkerboards by image contrast, inspect the centers yourself, and export a guided control file. This processing path is experimental.
+- Choose embedded camera positions, a supplied geolocation file or supported corrected camera records. Preserve each submission’s inputs and options.
 - Choose quick preview, map/elevation, detailed model or multispectral presets. Search and edit all options advertised by the running engine.
-- Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads and optional NVIDIA CUDA. GPU access is checked before startup; only supported reconstruction stages use CUDA.
+- Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads and optional NVIDIA CUDA. The app checks GPU access before startup. Only supported stages use CUDA.
 - Open the full WebODM workspace inside the desktop app for its upstream viewers, processing controls, GCP tools, measurements and exports. Features depend on the imagery, task options and installed upstream version.
 - Download actual completed orthomosaics, DSM/DTM, point clouds, textured models, camera records and engine quality reports. Outputs appear when the engine creates them.
-- Write findings and limitations, export a printable report, or build a ZIP containing selected processing outputs, checksums, capture manifest and linked flight project.
+- Save an independent local copy of a finished map or elevation product. Preserve the **Private record** and large processing archives in protected storage.
+
+## Analyze and deliver
+
+- Inspect maps at native resolution. Add notes, trace distances and areas, read profiles and explore terrain in 3D. Move vertices or reuse a compatible outline on a new date.
+- Measure above and below a fitted plane or explicit level. Compare dates on stable ground, then estimate cut and fill. Review missing data, signed differences, height sensitivity and any cost or density assumptions.
+- Compare marked targets against withheld points. Inspect signed offsets, worst errors, counts, omissions, bias and RMSE. Use a private reference comparison for uncertain points.
+- Review one map and selected observations in **Deliver**. Prepare a printable report, CSV tables, a GeoPackage and checksums. Add an offline interactive viewer, a second date, difference grids or a reviewed source GeoTIFF as needed. Keep private processing archives separate.
 
 ODP does not infer survey accuracy from completion, GPS tags or pixel size. It preserves missing evidence and distinguishes a planned route from recorded photo positions. Video, multispectral, thermal and ground-control workflows use upstream capabilities; the verification record identifies which were exercised with real data.
 
-## Install from source on Ubuntu / KDE
+## Install from source on Ubuntu or KDE
 
-Dependencies: Python 3.12+, Node.js supported by Vite 7, npm, uv, and system Qt6 WebEngine. USB integration requires KDE KIO MTP, D-Bus and PyGObject.
+Use Python 3.12 or newer, a Node.js version supported by Vite 7, npm, uv and system Qt6 WebEngine. USB integration requires KDE KIO MTP, D-Bus and PyGObject.
 
 On Ubuntu the system packages are `python3-pyqt6.qtwebengine`, `python3-dbus`, `python3-gi`, `kio-extras` and `kdialog`. Install missing packages using your system package manager, then:
 
@@ -75,9 +110,9 @@ For bundled Windows, macOS and Linux releases, use the download links above. The
 
 1. Draw a boundary, add a takeoff point and enter your camera/flight settings. Generate the path.
 2. Click or drag waypoints to refine it. Shift-drag selects a group and zooms to it. Add terrain if needed.
-3. In **Review**, load an aircraft profile from a known-good DJI KMZ. This does not replace your drawn route. Choose mission completion and signal-loss actions.
+3. In **Export**, load an aircraft profile from a known-good DJI KMZ. This does not replace your drawn route. Choose mission completion and signal-loss actions.
 4. Resolve red validation messages, export the mission and open it in DJI Fly. Check the route, altitude reference, camera behavior and aircraft acceptance before flying.
-5. To install over USB, connect and unlock the controller, select file transfer and save a placeholder waypoint flight in DJI Fly. Use **Review → Connected controller**, or drop an existing KMZ into **Waypoint Transfer**.
+5. To install over USB, connect and unlock the controller, select file transfer and save a placeholder waypoint flight in DJI Fly. Use **Export → Connected controller**, or drop an existing KMZ into **Waypoint Transfer**.
 
 The controller installer replaces an existing saved flight, rather than creating a DJI Fly database entry. The displayed thumbnail/name in DJI Fly may remain from that slot.
 
@@ -96,20 +131,22 @@ Exclusion checks use straight route segments. Curved turns, takeoff/return behav
 - Planner missions, presets, drafts, profiles and imported DEMs: `~/.local/share/opendroneplanner/`
 - Controller slot identity and verified backup receipts: `~/.local/share/waypoint-transfer/`
 - These files are outside the source repository. An ODP project can contain the original imported KMZ, so treat exported projects as flight data.
+- Choose **Local maps** or set `ODP_LOCAL_MAPS=1` before launch to disable online basemaps, place search and USGS lookups. The `--offline` option only disables controller access.
 - Online basemaps contact OpenStreetMap, Esri or USGS. Place search sends the entered query to Nominatim. The USGS terrain button sends route coordinates to the 3DEP service. Local GeoTIFF processing stays on the computer.
-- Capture media and manifests: `~/.local/share/opendroneplanner/processing/`. Processing databases and generated products also live in local Docker volumes named `odp-processing_*`. Back up both locations.
+- Capture media, field records, map copies and manifests live in `~/.local/share/opendroneplanner/processing/`. Processing databases and generated products also live in local Docker volumes named `odp-processing_*`. Back up both locations.
 - On Windows/macOS the default data folder is also `.local/share/opendroneplanner` within your home folder. `ODP_DATA_DIR` can override it.
 - The dedicated WebODM account is generated locally. Its credentials stay in local settings. Engine images download from public registries. WebODM viewers and optional upstream services may contact their map/service providers.
-- ODP adds no telemetry or external AI API. Exported reports and archives contain location and media metadata; review them before sharing.
+- ODP adds no telemetry or external AI API. Reports, interactive maps, project files and archives can reveal locations. Review each delivery before sharing.
 
 ## Development and agents
 
 ```bash
 npm run build
-.venv/bin/python -B -m unittest -v test_planner test_server test_transfer test_mtp test_drop test_processing
+.venv/bin/python -B -m unittest discover -v
 .venv/bin/python -B check_planner_mutations.py
 .venv/bin/python -B check_mutations.py
 .venv/bin/python -B check_processing_mutations.py
+.venv/bin/python -B check_analysis_mutations.py
 
 # Browser development: explicit server lifetime, no controller access
 ODP_DATA_DIR=/tmp/odp-dev .venv/bin/python server.py --port 8765 --offline
@@ -119,4 +156,4 @@ See [API and CLI](docs/API.md), [feature coverage](docs/FEATURES.md), [verificat
 
 ## License and acknowledgments
 
-ODP source is MIT. Independent software; not affiliated with DJI or WaypointMap. WebODM/ODX run as separate official containers under their own licenses. Bundled Qt/Python/GIS libraries retain their licenses. See [third-party notices](docs/THIRD_PARTY.md) and [sources](docs/SOURCES.md). Map data and imagery retain provider attribution and terms.
+ODP source is MIT. OpenDronePlanner is independent of DJI, Trimble, DroneDeploy and WaypointMap. WebODM/ODX run as separate official containers under their own licenses. Bundled Qt/Python/GIS libraries retain their licenses. See [third-party notices](docs/THIRD_PARTY.md) and [sources](docs/SOURCES.md). Map data and imagery retain provider attribution and terms.
