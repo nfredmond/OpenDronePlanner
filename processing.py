@@ -264,6 +264,25 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             conn.send(tail);response=conn.getresponse();content=response.read()
             if response.status>=300:raise ValueError('WebODM rejected '+file.name+': '+content.decode(errors='replace')[:500])
         finally:conn.close()
+    def count_shots(self,cid,run):
+        """WebODM images_count can include non-image inputs. Count reconstructed features separately."""
+        if run.get('status')!='Completed' or 'shots.geojson' not in run.get('assets',[]):
+            return
+        if run.get('shotRecord') and run['shotRecord']['time']==run.get('processingTime'):
+            return
+        try:
+            with self.asset_response(cid,run['id'],'shots.geojson') as resp:
+                data=resp.read(24*1024**2+1)
+            if len(data)>24*1024**2:
+                return
+            body=json.loads(data)
+            if body.get('type')=='FeatureCollection' and isinstance(body['features'],list):
+                run['shotRecord']=dict(count=len(body['features']),sha256=hashlib.sha256(data).hexdigest(),
+                                       time=run.get('processingTime'))
+        except (OSError,ValueError,KeyError,TypeError,AttributeError):
+            # Optional output. Preserve an unknown count if unavailable or malformed.
+            return
+
     def refresh(self,cid):
         with self.lock:
             c=self.read(cid)
@@ -273,8 +292,17 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 t=self.api(self.run_path(c,run))
                 if run['status']=='Completed' and (t.get('status')!=40 or t.get('processing_time')!=run.get('processingTime')):
                     run['upstreamChanged']=True
+                    run.pop('shotRecord',None)
                 run.update(status=STATUS.get(t.get('status'),'Queued'),progress=t.get('running_progress',0),assets=t.get('available_assets',[]),error=t.get('last_error'),processingTime=t.get('processing_time'),imagesCount=t.get('images_count'),statistics=t.get('statistics'))
-            self.write(c);return c
+            # The asset resolver checks the persisted run allowlist first.
+            self.write(c)
+            changed=False
+            for run in c['runs']:
+                previous=run.get('shotRecord')
+                self.count_shots(cid,run)
+                changed |= previous!=run.get('shotRecord')
+            if changed:self.write(c)
+            return c
     def control(self,body):
         c=self.read(body['id']);run=next(r for r in c['runs'] if r['id']==body['run'])
         action=body['action']
@@ -286,6 +314,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 current=self.read(c['id'])
                 entry=survey.lookup(current['runs'],run['id'])
                 entry.setdefault('restarts',[]).append(now())
+                entry.pop('shotRecord',None)
                 entry.update(status='Queued',assets=[],statistics=None,progress=0)
                 self.write(current)
         return self.refresh(c['id'])
@@ -324,7 +353,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         return urllib.request.urlopen(req,timeout=120)
     def quality_summary(self,r):
         s=r.get('statistics') or {}
-        values=[('Processed images',r.get('imagesCount')),('Dense points',(s.get('pointcloud') or {}).get('points')),('Covered area, m²',s.get('area')),('Average GSD, cm',s.get('gsd')),('Processing time, minutes',round(r['processingTime']/60000,2) if r.get('processingTime') else None)]
+        values=[('Input photos',sum(f['kind']=='photo' for f in r['inputs']) if 'inputs' in r else None),('Reconstructed camera features',(r.get('shotRecord') or {}).get('count')),('Engine file count',r.get('imagesCount')),('Dense points',(s.get('pointcloud') or {}).get('points')),('Covered area, m²',s.get('area')),('Average GSD, cm',s.get('gsd')),('Processing time, minutes',round(r['processingTime']/60000,2) if r.get('processingTime') else None)]
         return '<table>'+''.join('<tr><th>'+html.escape(k)+'</th><td>'+html.escape(str(v) if v is not None else 'Not reported')+'</td></tr>' for k,v in values)+'</table><p>Engine-reported metrics. GSD is pixel size, not independent positional accuracy. Consult the engine quality PDF and independent checkpoints.</p>'
     def position_diagram(self,c):
         gps=[f['gps'] for f in c['files'] if f.get('gps')]
@@ -336,7 +365,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         return '<svg viewBox="0 0 880 380" role="img" aria-label="Recorded photo positions"><rect width="880" height="380" fill="#edf3e8"/>'+dots+'</svg><p>Recorded photo positions in EXIF. North is up. This diagram does not establish image overlap, a flown track or survey accuracy.</p>'
     def report(self,cid):
         c=self.read(cid);e=lambda x:html.escape(str(x or ''));rows=''.join(f"<tr><td>{e(f['name'])}</td><td>{e(f['kind'])}</td><td>{f['size']:,}</td><td><code>{f['sha256']}</code></td></tr>" for f in c['files'])
-        runs=''.join(f"<section><h2>{e(r.get('status'))} · {e(r.get('created'))}</h2><p>Engine mode: {e(r['mode'])}. Task: {e(r.get('task'))}</p><h3>Requested engine options</h3><pre>{e(json.dumps(r.get('options'),indent=2))}</pre><p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}<p>Available outputs: {e(', '.join(r.get('assets',[])) or 'None recorded')}</p><p>{e(r.get('error'))}</p></section>" for r in c['runs'])
+        runs=''.join(f"<section><h2>{e(r.get('status'))} · {e(r.get('created'))}</h2><p>Engine mode: {e(r['mode'])}. Task: {e(r.get('task'))}</p><p>Control source · {e((r.get('control') or {}).get('source','Unknown'))}. Control file SHA-256 · {e((r.get('control') or {}).get('hash') or 'None recorded')}</p><h3>Requested engine options</h3><pre>{e(json.dumps(r.get('options'),indent=2))}</pre><p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}<p>Available outputs: {e(', '.join(r.get('assets',[])) or 'None recorded')}</p><p>{e(r.get('error'))}</p></section>" for r in c['runs'])
         mission=c.get('mission') or {};pts=mission.get('points',[])
         return f'''<!doctype html><html><meta charset="utf-8"><title>{e(c['name'])} | ODP report</title><style>body{{font:15px/1.6 system-ui;max-width:1000px;margin:50px auto;color:#173732;padding:24px}}h1{{font-size:38px}}h2{{border-bottom:1px solid #ddd}}table{{border-collapse:collapse;width:100%;font-size:11px}}td,th{{text-align:left;padding:8px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}}code{{font-size:9px}}pre{{white-space:pre-wrap}}section{{break-inside:avoid}}@media print{{body{{margin:0}}}}</style><p>OPENDRONEPLANNER · FLIGHT AND PROCESSING RECORD</p><h1>{e(c['name'])}</h1><p>Prepared {e(now())}<br>Client: {e(c.get('client'))}<br>Operator: {e(c.get('operator'))}</p><h2>Field record</h2><p>{e(c.get('notes')).replace(chr(10),'<br>')}</p><p>Linked plan: {e(mission.get('name','No plan linked'))}. Planned waypoints: {len(pts)}. Imported files: {len(c['files'])}.</p><h2>Findings</h2><p>{e(c.get('findings') or 'No reviewer findings entered.').replace(chr(10),'<br>')}</p><h2>Limitations and review</h2><p>{e(c.get('limitations') or 'No independent accuracy assessment recorded.').replace(chr(10),'<br>')}</p><p>Processing completion does not establish survey accuracy. Review coordinate and vertical references, independent checkpoints, image coverage and artifacts before relying on measurements. The linked route is a plan, not proof of the actual flight. This report includes location and media metadata.</p><h2>Recorded photo positions</h2>{self.position_diagram(c)}{runs}<h2>Original media manifest</h2><table><thead><tr><th>Name</th><th>Kind</th><th>Bytes</th><th>SHA-256</th></tr></thead><tbody>{rows}</tbody></table></html>'''.encode()
     def package(self,cid):

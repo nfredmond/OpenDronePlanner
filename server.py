@@ -22,6 +22,7 @@ from acquisition import CAMERAS, phone_summary
 from formats import import_file, export_kmz, export_split
 from terrain import apply_terrain
 from processing import Processing
+from atlas import Atlas
 from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
 
 ROOT=Path(__file__).resolve().parent
@@ -37,6 +38,7 @@ class Service(ThreadingHTTPServer):
         super().__init__(('127.0.0.1',port),Handler)
         self.origin=f'http://127.0.0.1:{self.server_port}'
         self.processing=Processing(DATA);self.native=False;self.downloads={}
+        self.atlas=Atlas(self.processing)
     def job(self,work):
         ident=uuid.uuid4().hex; future=self.pool.submit(work); self.jobs[ident]=future
         # Drop only completed old jobs; active copies must remain queryable.
@@ -96,8 +98,12 @@ class Handler(BaseHTTPRequestHandler):
                     q=parse_qs(urlsplit(self.path).query);cid=q['id'][0];kind=q['kind'][0]
                     if kind=='report': data=self.server.processing.report(cid);name='flight-report.html';mime='text/html'
                     elif kind=='packet': data=self.server.processing.package(cid);name='flight-delivery.zip';mime='application/zip'
-                    elif kind=='prepared':
-                        file=self.server.processing.delivery_path(q['delivery'][0]);self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Length',str(file.stat().st_size));self.send_header('Content-Disposition','attachment; filename="complete-flight-delivery.zip"');self.end_headers()
+                    elif kind in ('prepared','client'):
+                        if kind=='client':
+                            file=self.server.atlas.handoff(cid,q['delivery'][0]);name='client-map-review.zip'
+                        else:
+                            file=self.server.processing.delivery_path(q['delivery'][0]);name='private-flight-record.zip'
+                        self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Length',str(file.stat().st_size));self.send_header('Cache-Control','no-store');self.send_header('Content-Disposition','attachment; filename="'+name+'"');self.end_headers()
                         with file.open('rb') as source:
                             while chunk:=source.read(1024*1024):self.wfile.write(chunk)
                         return
@@ -129,12 +135,25 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(): return self.respond({'error':'Session token or origin invalid'},403)
         try:
             length=int(self.headers.get('Content-Length','0'))
+            if urlsplit(self.path).path=='/api/processing/maps/chunk':
+                q=parse_qs(urlsplit(self.path).query)
+                return self.respond(self.server.atlas.chunk(q['id'][0],q['upload'][0],int(q['offset'][0]),self.rfile,length))
             if urlsplit(self.path).path=='/api/processing/upload':
                 q=parse_qs(urlsplit(self.path).query)
                 return self.respond(self.server.processing.upload(q['id'][0],q['name'][0],int(q['offset'][0]),int(q['total'][0]),self.rfile,length))
             if not 0<length<=40*1024*1024: raise ValueError('Request must be under 40 MB.')
             body=json.loads(self.rfile.read(length)); path=urlsplit(self.path).path
-            if path.startswith('/api/processing/field/'):
+            if path.startswith('/api/processing/maps/'):
+                op=path.rsplit('/',1)[-1]
+                if op in ('cache','client'):
+                    result=self.server.job(lambda:self.server.atlas.command(op,body))
+                else:
+                    result=self.server.atlas.command(op,body)
+                    if op=='preview':
+                        return self.respond(result,mime='image/png')
+                    if op=='report':
+                        return self.respond(result,mime='text/html; charset=utf-8')
+            elif path.startswith('/api/processing/field/'):
                 op=path.rsplit('/',1)[-1]
                 result=self.server.processing.field.command(op,body)
                 if op in ('photo','export'):

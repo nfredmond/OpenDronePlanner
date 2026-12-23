@@ -1,0 +1,353 @@
+"""Private, versioned map snapshots and measurements stored separately from flight media."""
+from datetime import date
+import hashlib
+import json
+import os
+import re
+import shutil
+import threading
+import uuid
+
+import measurements
+import rasters
+import survey
+import client_export
+import map_report
+from transfer import save_json
+
+MAX_BYTES = 64 * 1024**3
+FREE_MARGIN = 1024**3
+BLOCK = 1024**2
+
+
+def key():
+    return uuid.uuid4().hex
+
+
+def safe_id(value):
+    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{32}', value):
+        raise ValueError('Invalid item identifier.')
+    return value
+
+
+def file_hash(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def stream_copy(source, target, limit, count=None):
+    remaining = count
+    written = 0
+    while remaining is None or remaining:
+        block = source.read(min(BLOCK, remaining) if remaining is not None else BLOCK)
+        if not block:
+            if remaining:
+                raise ValueError('Transfer was interrupted. Retry the import.')
+            break
+        written += len(block)
+        if written > limit:
+            raise ValueError('Product exceeds the 64 GB limit.')
+        target.write(block)
+        if remaining is not None:
+            remaining -= len(block)
+    target.flush()
+    os.fsync(target.fileno())
+    return written
+
+
+def acquisition_date(raw):
+    if not raw:
+        return ''
+    try:
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d', raw):
+            raise ValueError()
+        return date.fromisoformat(raw).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError('Use a calendar date in YYYY-MM-DD format or leave it blank.') from None
+
+
+def stamp(doc):
+    return survey.digest({k:v for k,v in doc.items() if k!='revision'})
+
+
+def product_label(body):
+    return dict(name=survey.clean(body.get('name'), 'map name', 120, True),
+                date=acquisition_date(body.get('date')))
+
+
+def matching_products(doc, body):
+    return [survey.lookup(doc['products'], body[k]) if body.get(k) else None
+            for k in ('product','surface','baseline')]
+
+
+class Atlas:
+    """One catalog per capture. Only committed files are available to analysis and delivery."""
+    def __init__(self, owner):
+        self.owner = owner
+        self.lock = threading.RLock()
+
+    def folder(self, cid):
+        self.owner.read(cid)
+        return self.owner.capture_path(cid) / 'atlas'
+
+    def read(self, cid, revision=None):
+        path = self.folder(cid) / 'catalog.json'
+        if path.exists():
+            doc = json.loads(path.read_text(encoding='utf8'))
+            if doc['id'] != cid or doc.get('revision') != stamp(doc):
+                raise ValueError('The map catalog has changed on disk. Restore its saved copy before continuing.')
+        else:
+            doc = dict(id=cid, products=[], measurements=[], checks=[])
+            doc['revision'] = stamp(doc)
+        if revision is not None and revision != doc['revision']:
+            raise ValueError('The map workspace changed. Reopen it before saving this edit.')
+        return doc
+
+    def save(self, doc):
+        doc['revision'] = stamp(doc)
+        save_json(self.folder(doc['id'])/'catalog.json', doc)
+        return doc
+
+    def path(self, cid, p, verify=True):
+        file = self.folder(cid)/(safe_id(p['id'])+'.tif')
+        if (not file.is_file() or file.stat().st_size != p['size']
+                or (verify and file_hash(file) != p['sha256'])):
+            raise ValueError('The saved map is missing or has changed. Its measurements are unavailable. Restore the exact file or import a new product.')
+        return file
+
+    def status(self, cid):
+        with self.lock, self.owner.lock:
+            doc = self.read(cid)
+            capture = self.owner.read(cid)
+            book = self.owner.field.read(capture)
+            # Hide supplied coordinates in the checkpoint picker. Report residuals only after locking.
+            controls = None if not book else dict(
+                id=book['id'], frame=book['frame'], warnings=book['warnings'],
+                points=[dict(id=p['id'], description=p['description'], height=p['z'] is not None)
+                        for p in book['points'] if p['role']=='check'])
+            warnings = {}
+            for p in doc['products']:
+                reasons = []
+                try:
+                    file = self.path(cid,p,False)
+                    if file.stat().st_mtime_ns != p['modified']:
+                        self.path(cid,p)
+                except ValueError as error:
+                    reasons.append(str(error))
+                if p['source']['type']=='run':
+                    run = survey.lookup(capture['runs'],p['source']['run'])
+                    if (run.get('restarts') or run.get('upstreamChanged')
+                            or run.get('status')!='Completed'
+                            or run.get('processingTime')!=p['source']['time']):
+                        reasons.append('The upstream task has changed. This snapshot describes the archived bytes only.')
+                if reasons:
+                    warnings[p['id']] = reasons
+            return {**doc, 'register':controls, 'alerts':warnings}
+
+    def start_upload(self, body):
+        cid = body['id']
+        size = body.get('size')
+        if type(size) is not int or not 0 < size <= MAX_BYTES:
+            raise ValueError('Choose a nonempty GeoTIFF of at most 64 GB.')
+        if shutil.disk_usage(self.owner.root).free < size+FREE_MARGIN:
+            raise ValueError('Keep at least 1 GB free after import.')
+        if body.get('kind') not in rasters.KINDS:
+            raise ValueError('Choose the product type.')
+        token = key()
+        directory = self.folder(cid)/'incoming'
+        directory.mkdir(exist_ok=True, parents=True)
+        meta = dict(**product_label(body), kind=body['kind'], frame=body.get('frame',{}), size=size)
+        save_json(directory/(token+'.json'),meta)
+        (directory/(token+'.part')).touch(exist_ok=False)
+        return dict(upload=token)
+
+    def chunk(self,cid,token,offset,stream,length):
+        root = self.folder(cid)/'incoming'/safe_id(token)
+        with self.lock:
+            meta = json.loads(root.with_suffix('.json').read_text(encoding='utf8'))
+            partial = root.with_suffix('.part')
+            if not 0 < length <= 8*BLOCK or offset+length > meta['size'] or partial.stat().st_size != offset:
+                raise ValueError('Invalid map chunk size or offset. Restart this import.')
+            if shutil.disk_usage(self.owner.root).free < length+FREE_MARGIN:
+                raise ValueError('Keep at least 1 GB free during import.')
+            with partial.open('ab') as target:
+                stream_copy(stream,target,length,length)
+            return dict(received=offset+length)
+
+    def finish(self,body,cancel=False):
+        cid = body['id']
+        root = self.folder(cid)/'incoming'/safe_id(body['upload'])
+        meta,partial = root.with_suffix('.json'),root.with_suffix('.part')
+        with self.lock:
+            if cancel:
+                meta.unlink(missing_ok=True)
+                partial.unlink(missing_ok=True)
+                return dict(canceled=True)
+            info = json.loads(meta.read_text(encoding='utf8'))
+            if info['size'] != partial.stat().st_size:
+                raise ValueError('The map upload is incomplete.')
+            work = root.with_suffix('.reading')
+            partial.replace(work)
+            meta.unlink()
+        try:
+            return self.add(cid,work,info,dict(type='file'))
+        finally:
+            work.unlink(missing_ok=True)
+
+    def add(self,cid,file,info,source):
+        product = rasters.inspect(file,info['kind'],info.get('frame',{}))
+        ident = key()
+        product.update(**product_label(info), id=ident, created=survey.timestamp(), source=source,
+                       size=file.stat().st_size, sha256=file_hash(file), modified=file.stat().st_mtime_ns)
+        with self.lock:
+            doc = self.read(cid)
+            target = self.folder(cid)/(ident+'.tif')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            file.replace(target)
+            try:
+                doc['products'].append(product)
+                self.save(doc)
+            except Exception:
+                target.unlink(missing_ok=True)
+                raise
+        return product
+
+    def from_run(self,body):
+        cid,rid,asset = body['id'],body.get('run'),body.get('asset')
+        if asset not in rasters.ASSETS:
+            raise ValueError('Choose a finished orthomosaic, DSM or DTM.')
+        info = dict(**product_label(body),kind=rasters.ASSETS[asset],frame=body.get('frame',{}))
+        if not self.owner.ready:
+            raise ValueError('Start the engine to save an output locally. Existing snapshots work offline.')
+        def run_info():
+            run = survey.lookup(self.owner.refresh(cid)['runs'],rid)
+            if run['status']!='Completed' or asset not in run.get('assets',[]):
+                raise ValueError('This output is unavailable or still processing.')
+            return dict(type='run', run=rid, asset=asset, time=run.get('processingTime'),
+                        restarts=len(run.get('restarts',[])), changed=bool(run.get('upstreamChanged')),
+                        control=run.get('control',{}).get('source','unknown'),
+                        engineImage=run.get('engineImage'))
+        if not self.owner.delivery_lock.acquire(False):
+            raise ValueError('An export or engine download is already active.')
+        try:
+            source = run_info()
+            directory = self.folder(cid)/'incoming'
+            directory.mkdir(parents=True,exist_ok=True)
+            temp = directory/(key()+'.part')
+            try:
+                with self.owner.asset_response(cid,rid,asset) as response, temp.open('xb') as target:
+                    header = response.headers.get('Content-Length')
+                    size = int(header) if header else None
+                    limit = min(MAX_BYTES,shutil.disk_usage(directory).free-FREE_MARGIN)
+                    if size is not None and not 0<size<=limit:
+                        raise ValueError('Insufficient disk space or unsupported product size.')
+                    stream_copy(response,target,limit,size)
+                if source != run_info():
+                    raise ValueError('The engine task changed during download. Try again after it finishes.')
+                return self.add(cid,temp,info,source)
+            finally:
+                temp.unlink(missing_ok=True)
+        finally:
+            self.owner.delivery_lock.release()
+
+    def evidence(self,doc,product,surface,book,capture):
+        if not book:
+            raise ValueError('Import a survey register with withheld checkpoints first.')
+        warnings = []
+        for layer in (product,surface):
+            if layer:
+                warnings.extend(self.owner.field.history(capture,book,layer))
+        if any(obs['product']['sha256']==product['sha256'] for obs in doc['checks']):
+            warnings.append('These map bytes were previously assessed. Repeated observations are exploratory.')
+        if any(obs['register']==book['id'] for obs in doc['checks']):
+            warnings.append('These checkpoints were previously opened. Check for reuse in fitting or tuning.')
+        return warnings
+
+    def record(self, action, body):
+        cid = body['id']
+        if not body.get('revision'):
+            raise ValueError('Refresh the map workspace before making changes.')
+        with self.lock:
+            doc = self.read(cid,body['revision'])
+            if action=='archive':
+                obs = survey.lookup(doc['measurements'],body.get('observation'))
+                if any(r.get('stableId')==obs['id'] and not r.get('archived') for r in doc['measurements']):
+                    raise ValueError('Archive linked change estimates first.')
+                obs['archived'] = survey.timestamp()
+                return self.save(doc)
+            product,surface,baseline = matching_products(doc,body)
+            if not product:
+                raise ValueError('Open a map first.')
+            files = {p['id']:self.path(cid,p) for p in (product,surface,baseline) if p}
+            def file(p):
+                return files[p['id']]
+            if action=='measure':
+                obs = measurements.evaluate(body,product,surface,baseline,file,doc['measurements'])
+                doc['measurements'].append(obs)
+            elif action=='check':
+                with self.owner.lock:
+                    capture = self.owner.read(cid)
+                    book = self.owner.field.read(capture)
+                    warnings = self.evidence(doc,product,surface,book,capture)
+                    obs = measurements.check_observations(body,product,surface,book,file,warnings)
+                    doc['checks'].append(obs)
+            else:
+                raise ValueError('Unknown map edit.')
+            self.save(doc)
+            return dict(observation=obs,revision=doc['revision'])
+
+    def handoff(self,cid,delivery):
+        result = self.folder(cid)/'handoffs'/(safe_id(delivery)+'.zip')
+        if not result.is_file():
+            raise ValueError('Client handoff unavailable in this capture.')
+        return result
+
+    def command(self, action, body):
+        if action in ('contents','report'):
+            with self.lock, self.owner.lock:
+                packet,main=client_export.assemble(self,body,verify=action=='report')
+            if action=='report':
+                return map_report.render(packet,self.path(body['id'],main,False))
+            return {k:packet[k] for k in ('files','review','warnings','training')}
+        if action=='client':
+            return client_export.build(self,body)
+        if action=='example':
+            import training
+            return training.make(self)
+        if action=='read':
+            return self.status(body['id'])
+        if action=='begin':
+            return self.start_upload(body)
+        if action in ('finish','cancel'):
+            return self.finish(body,action=='cancel')
+        if action=='cache':
+            return self.from_run(body)
+        if action=='probe':
+            cid = body['id']
+            with self.lock:
+                doc = self.read(cid)
+                p,surface,_ = matching_products(doc,body)
+                if not p or not surface or len(body.get('pixels',[]))!=1:
+                    raise ValueError('Pick one location and a matching surface.')
+                rasters.check_grid(p,surface)
+                path = self.path(cid,surface,False)
+                if path.stat().st_mtime_ns != surface['modified']:
+                    self.path(cid,surface)
+            with rasters.open_grid(path) as ds:
+                coords = measurements.grid_input(p,body['pixels'])
+                return dict(height=rasters.samples(ds,surface,coords)[0])
+        if action=='preview':
+            cid = body['id']
+            with self.lock:
+                doc = self.read(cid)
+                p = survey.lookup(doc['products'],body.get('product'))
+                path = self.path(cid,p,False)
+                if path.stat().st_mtime_ns != p['modified']:
+                    self.path(cid,p)
+            return rasters.preview(path,p,body)
+        if action=='verify':
+            doc = self.read(body['id'])
+            p = survey.lookup(doc['products'],body.get('product'))
+            self.path(body['id'],p)
+            return dict(sha256=p['sha256'],size=p['size'])
+        return self.record(action,body)
