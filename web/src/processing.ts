@@ -1,3 +1,5 @@
+import {cameraForm,cameraDraft,cameraInput,cameraSummary,bindCamera,type CameraDraft} from './camera_positions';
+import {bindRecipe,engineOptions,recipeForm,type Recipe} from './reconstruction';
 import {mountAnalysis} from './analysis';
 import {icon} from './icons';
 import type {Cache} from './map_types';
@@ -10,9 +12,9 @@ import L from 'leaflet';
 import {captureBackground} from './background_maps';
 type FileRecord={name:string;size:number;sha256:string;kind:string;width?:number;height?:number;gps?:number[];camera?:string;metadataWarning?:string;orientation?:number;captured?:string;exposure?:number;focalLength?:number;telemetry?:Record<string,number>};
 type Audit={pairedRaw:string[];duplicates:number;withoutGPS:number;withoutTime:number;rotated:number;cameras:string[];sizes:[number,number][];rtkFlags:Record<string,number>;reportedRanges?:Record<string,[number,number,number]>;hasGeo:boolean};
-type Run={id:string;photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
+type Run={id:string;positions?:Parameters<typeof cameraSummary>[0];photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
 type Capture=Reviewed&{id:string;register?:Summary;audit?:Audit;name:string;created:string;files:FileRecord[];runs:(Run & {engineReview?:{messages:string[]}})[];mission?:{name:string;points:unknown[]};notes:string;client:string;operator:string;findings:string;limitations:string};
-type Engine={ready:boolean;busy:boolean;message:string;mode:string;threads:number;freeGB:number;presets:Record<string,{name:string;options:Record<string,unknown>}>};
+type Engine={ready:boolean;busy:boolean;message:string;mode:string;threads:number;freeGB:number;presets:Record<string,Recipe>};
 type Option={name:string;type:string;domain?:unknown[];help?:string;value?:unknown};
 type Api=<T>(path:string,body?:unknown)=>Promise<T>;
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
@@ -21,7 +23,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  let lastCapture='',active='plan',polling=false,settingsOpen=false;
  const filters={query:'',client:'',place:0};
  let edited=false;
- const drafts=new Map<string,{preset:string;options:string;choice:string;pair:string}>();
+ const drafts=new Map<string,{preset:string;options:string;choice:string;pair:string;camera:CameraDraft}>();
  function canSwitch(){
    if(busy){message('Wait for the current operation to finish.',true);return false;}
    if(edited&&!window.confirm('Discard the unsaved capture edits? Saved originals and runs will remain.'))return false;
@@ -30,7 +32,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  function remember(){
    if(!selected||!$('custom-options'))return;
    drafts.set(selected.id,{preset,options:$<HTMLTextAreaElement>('custom-options').value,
-     choice:$<HTMLSelectElement>('source-control').value,pair:$<HTMLSelectElement>('paired-raw')?.value||''});
+     camera:cameraDraft(),choice:$<HTMLSelectElement>('source-control').value,pair:$<HTMLSelectElement>('paired-raw')?.value||''});
  }
  function restore(){
    const prior=selected&&drafts.get(selected.id);
@@ -67,7 +69,8 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   cleanup?.();cleanup=undefined;captureMap?.remove();captureMap=null;
   root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.freeGB)}<main class="capture-main">
    ${engineBar(engine,settingsOpen)}<div id="processing-message" class="processing-message" role="status"></div>
-   ${selected?detail():welcome(!!captures.length)}</main><input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">`;
+   ${selected?detail():welcome(!!captures.length)}</main>
+   ${selected&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
   if(log!==null&&$('run-log')){$('run-log').textContent=log;$('run-log').classList.remove('hidden');}
   root.querySelector('.capture-main')!.scrollTop=scroll;
@@ -94,6 +97,12 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
         if(field&&[...field.options].some(o=>o.value===value&&!o.disabled))field.value=value;
       }
     }
+    bindCamera(selected,api);
+    bindRecipe(engine?.presets||{},remember);
+    if($('engine-jump'))$('engine-jump').onclick=()=>{
+      if($('engine-settings').getAttribute('aria-expanded')!=='true')$('engine-settings').click();
+      $('engine-mode').scrollIntoView({block:'center'});$('engine-mode').focus({preventScroll:true});
+    };
     root.querySelector('.processing-form')?.addEventListener('input',remember);
   }
   const newCapture=(linked:boolean)=>{
@@ -137,25 +146,33 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(positions.length)captureMap.fitBounds(L.latLngBounds(positions),{padding:[30,30],maxZoom:18});
   }
   bind('capture-add',async()=>$<HTMLInputElement>('capture-files').click());bind('capture-add-folder',async()=>$<HTMLInputElement>('capture-folder').click());
-  for(const id of ['capture-files','capture-folder'])$(id).onchange=()=>{const files=Array.from($<HTMLInputElement>(id).files||[]);void perform(()=>upload(files));};
-  const drop=$('capture-drop');if(drop){drop.ondragover=e=>{e.preventDefault();e.stopPropagation();drop.classList.add('dragging');};drop.ondragleave=()=>drop.classList.remove('dragging');drop.ondrop=e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('dragging');void perform(()=>upload(Array.from(e.dataTransfer?.files||[])));};}
+  const intake=(files:File[])=>{
+    if(!files.length)return;
+    if(busy){message('A task is in progress. Wait for it to finish, then select these files again.',true);return;}
+    void perform(()=>upload(files));
+  };
+  for(const id of ['capture-files','capture-folder']){
+    const input=$<HTMLInputElement>(id);
+    if(input)input.onchange=()=>{const files=Array.from(input.files||[]);input.value='';intake(files);};
+  }
+  const drop=$('capture-drop');if(drop){drop.ondragover=e=>{e.preventDefault();e.stopPropagation();drop.classList.add('dragging');};drop.ondragleave=()=>drop.classList.remove('dragging');drop.ondrop=e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('dragging');intake(Array.from(e.dataTransfer?.files||[]));};}
   $('processing-preset')?.addEventListener('change',()=>{preset=$<HTMLSelectElement>('processing-preset').value;remember();});
-  bind('processing-options',async()=>{remember();const result=await p<Option[]|{options:Option[]}>('options');advanced=JSON.parse($<HTMLTextAreaElement>('custom-options').value||'{}');options=Array.isArray(result)?result:result.options;render();});
+  bind('processing-options',async()=>{remember();const result=await p<Option[]|{options:Option[]}>('options');advanced=engineOptions();options=Array.isArray(result)?result:result.options;render(true);});
   $('option-search')?.addEventListener('input',()=>{const q=$<HTMLInputElement>('option-search').value.toLowerCase();root.querySelectorAll<HTMLElement>('[data-option-row]').forEach(el=>el.hidden=!el.textContent?.toLowerCase().includes(q));});
-  root.querySelectorAll<HTMLButtonElement>('[data-add-option]').forEach(b=>b.onclick=()=>{const name=b.dataset.addOption!,o=options.find(x=>x.name===name)!;const input=$<HTMLTextAreaElement>('custom-options');try{const value=JSON.parse(input.value||'{}');value[name]=o.value??(o.type==='bool'?true:'');advanced=value;input.value=JSON.stringify(value,null,2);remember();render();}catch{message('Custom options must be a JSON object.',true);}});
-  root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-option-value]').forEach(el=>el.onchange=()=>{const o=options.find(o=>o.name===el.dataset.optionValue)!;advanced[o.name]=o.type==='bool'?(el as HTMLInputElement).checked:['int','float'].includes(o.type)?Number(el.value):el.value;$<HTMLTextAreaElement>('custom-options').value=JSON.stringify(advanced,null,2);remember();});
+  root.querySelectorAll<HTMLButtonElement>('[data-add-option]').forEach(b=>b.onclick=()=>{const name=b.dataset.addOption!,o=options.find(x=>x.name===name)!;const input=$<HTMLTextAreaElement>('custom-options');try{const value=engineOptions();value[name]=o.value??(o.type==='bool'?true:'');advanced=value;input.value=JSON.stringify(value,null,2);remember();render(true);}catch{message('Custom options must be a JSON object.',true);}});
+  root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-option-value]').forEach(el=>el.onchange=()=>{const o=options.find(o=>o.name===el.dataset.optionValue)!;try{advanced=engineOptions();}catch{message('Correct the advanced options before editing their values.',true);return;}advanced[o.name]=o.type==='bool'?(el as HTMLInputElement).checked:['int','float'].includes(o.type)?Number(el.value):el.value;$<HTMLTextAreaElement>('custom-options').value=JSON.stringify(advanced,null,2);$('custom-options').dispatchEvent(new Event('input'));remember();});
   bind('capture-process',async()=>{
     const controlSource=$<HTMLSelectElement>('source-control').value;
     if(!controlSource)throw Error('Choose a ground control source before reconstruction.');
-    const opts=JSON.parse($<HTMLTextAreaElement>('custom-options').value||'{}');
-    if(!opts||Array.isArray(opts)||typeof opts!=='object')throw Error('Options must be an object.');
+    const opts=engineOptions();
+    const positions=cameraInput();
     const issues=selectedWarnings(selected!);
     if(issues.some(f=>['changed','missing'].includes(f.inspection?.state||'')))
       throw Error('A selected photo is missing or changed. Restore and recheck it, or exclude it in Media.');
     if(issues.length&&!window.confirm(`${issues.length} selected photo(s) have file warnings. The engine may reject them or leave gaps. Continue with the selected files?`))return;
     message('Verifying originals and uploading to WebODM…');
     selected=await job<Capture>('submit',{id:selected!.id,reviewRevision:selected!.reviewRevision,
-      preset:$<HTMLSelectElement>('processing-preset').value,options:opts,controlSource,
+      preset:$<HTMLSelectElement>('processing-preset').value,options:opts,controlSource,cameraInput:positions,
       revision:selected!.register?.revision,pairedRaw:$<HTMLSelectElement>('paired-raw')?.value,
       acceptReadWarnings:issues.length>0});
     stage='outputs';await refresh();
@@ -186,22 +203,34 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   return `<section class="photo-audit"><h3>Capture review</h3>
   <p>${esc(a.cameras.slice(0,5).join(', ')||'Camera unknown')} · ${a.sizes.slice(0,5).map(v=>v.join(' × ')).join(', ')||'Image dimensions unknown'}</p>
   ${issues.length?`<ul>${issues.map(v=>`<li>${v}</li>`).join('')}</ul>`:''}
-  <p>Camera RTK flags · ${flags.join(', ')||'None read'}. ${a.hasGeo?'geo.txt supplied. Check its frame and height reference.':''} Camera positions cannot verify map accuracy.</p>
+  <p>Camera RTK flags · ${flags.join(', ')||'None read'}. ${a.hasGeo?'geo.txt supplied. Review camera positions before reconstruction.':''} Camera positions cannot verify map accuracy.</p>
   ${Object.keys(a.reportedRanges||{}).length?`<details><summary>Reported camera uncertainty fields</summary>
   <dl class="metric-rows">${Object.entries(a.reportedRanges!).map(([k,[lo,hi,count]])=>`<div><dt>${esc(k)}</dt><dd>${lo} to ${hi} · ${count} photos</dd></div>`).join('')}</dl>
   <small>Raw XMP values. Confirm the units, solution codes, fix history and processing corrections in your receiver records.</small></details>`:''}</section>`;
  }
  function media(c:Capture){const photo=c.files.filter(f=>f.kind==='photo'),gps=photo.filter(f=>f.gps);return `<div class="capture-drop" id="capture-drop"><b>Drop your flight media here</b><p>Photos, videos, matching SRT files, ground control and field records. Originals are copied and checksummed.</p><button id="capture-add" class="primary">Choose files</button> <button id="capture-add-folder">Choose folder</button><small>Large files stream in chunks. Source files stay unchanged. Match video.mp4 with video.srt. Use Analyze for finished GeoTIFF maps. Import surveyed targets under Ground control.</small></div><div class="capture-metrics"><article><b>${photo.length}</b>photos</article><article><b>${c.files.filter(f=>f.kind==='video').length}</b>videos</article><article><b>${gps.length} / ${photo.length}</b>photos with readable GPS</article><article><b>${bytes(c.files.reduce((n,f)=>n+f.size,0))}</b>original media</article></div>${photo.length&&gps.length<photo.length?'<p class="notice">Some photos have no readable GPS. Georeferencing may require ground control or a geo.txt file. A successful reconstruction alone does not establish position or accuracy.</p>':''}${photo.length?audit(c):''}${gps.length?'<section class="capture-map-section"><h2>Recorded photo positions</h2><div id="capture-map"></div><small>EXIF positions, not a flight track or proof of complete image overlap.</small></section>':''}<div class="media-table"><table><thead><tr><th>Original file</th><th>Type / camera</th><th>Dimensions</th><th>Size</th><th>GPS</th><th>Time / exposure</th><th>Camera XMP tags</th></tr></thead><tbody>${c.files.map(f=>`<tr title="SHA-256: ${f.sha256}"><td>${esc(f.name)}${f.metadataWarning?`<small>${esc(f.metadataWarning)}</small>`:''}</td><td>${esc(f.camera||f.kind)}</td><td>${f.width?f.width+' × '+f.height:'—'}</td><td>${bytes(f.size)}</td><td>${f.gps?'Present':'Not read'}</td><td>${esc(f.captured||'Unknown')}<small>${f.exposure?'1/'+Math.round(1/f.exposure)+' s':''} ${f.focalLength?f.focalLength+' mm':''}</small></td><td>${Object.entries(f.telemetry||{}).map(([k,v])=>esc(k)+' '+esc(v)).join('<br>')||'Unknown'}</td></tr>`).join('')}</tbody></table></div>`;}
- function processForm(){return `<div class="processing-form"><section><h2>Reconstruction settings</h2>${reviewSelection(selected!)}
+ function processForm(){return `<div class="processing-form"><section><h2>Flight inputs</h2>${reviewSelection(selected!)}
    <label>Ground control source<select id="source-control">
    ${selected?.register||selected?.files.some(f=>f.name==='gcp_list.txt')?'<option value="">Select one source</option>':''}
    <option value="none">No ground control file</option>
    ${selected?.register?`<option value="register" ${selected.register.error?'disabled':''}>Guided register · ${selected.register.control} controls</option>`:''}
    ${selected?.files.some(f=>f.name==='gcp_list.txt')?'<option value="uploaded">Original gcp_list.txt · unreviewed</option>':''}
    </select></label>
-   <small>${esc(selected?.register?.error||'Only accepted control marks enter the guided file.')} ${selected?.register?.examples?'Training data. ':''}Uploaded control is passed through as supplied. Verify all roles and references. ${selected?.audit?.hasGeo?'geo.txt will override camera locations.':''}</small><p>Presets are starting points. Camera, overlap, terrain and project size affect the result.</p>${selected?.audit?.pairedRaw.length?'<label>Matched RAW and JPEG files<select id="paired-raw"><option value="jpeg">Use JPEG only for matched pairs</option><option value="both">Submit both versions</option></select></label>':''}<label>Processing preset<select id="processing-preset">${Object.entries(engine?.presets||{}).map(([k,v])=>`<option value="${k}" ${k===preset?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Custom engine options<textarea id="custom-options" rows="7" spellcheck="false" placeholder='{"orthophoto-resolution": 3}'>${esc(JSON.stringify(advanced,null,2))}</textarea></label><small>Values override the preset. Resolution values are centimeters per pixel. Only options advertised by the running engine are accepted.</small><button id="capture-process" class="primary" ${!engine?.ready?'disabled':''}>Reconstruct this capture</button><p>WebODM also provides GCP editing, image masks, multispectral and thermal workflows, task alignment, full processing options, and task restart controls.</p></section><section><h2>Engine options</h2><button id="processing-options" ${!engine?.ready?'disabled':''}>Load all supported options</button><input id="option-search" placeholder="Search options" aria-label="Search engine options"><div class="engine-options">${options.map(o=>`<article data-option-row><button data-add-option="${esc(o.name)}">Add</button><b>${esc(o.name)}</b><small>${esc(o.type)} · default ${esc(o.value)}</small><p>${esc(o.help)}</p>${o.name in advanced?optionInput(o):''}${o.domain?`<small>${esc(JSON.stringify(o.domain))}</small>`:''}</article>`).join('')}</div></section></div>`;}
+   <small>${esc(selected?.register?.error||'Only accepted control marks enter the guided file.')} ${selected?.register?.examples?'Training data. ':''}${selected?.files.some(f=>f.name==='gcp_list.txt')?'Uploaded control is passed through as supplied. Verify all roles and references.':''}</small>
+   ${selected?.audit?.pairedRaw.length?'<label>Matched RAW and JPEG files<select id="paired-raw"><option value="jpeg">Use JPEG only for matched pairs</option><option value="both">Submit both versions</option></select></label>':''}${cameraForm(selected!,drafts.get(selected!.id)?.camera)}
+   </section>
+   <section class="recipe-card"><h2>Reconstruction settings</h2><label>Processing preset<select id="processing-preset">${Object.entries(engine?.presets||{}).map(([k,v])=>`<option value="${k}" ${k===preset?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
+   ${recipeForm()}
+   <details class="advanced-recipe" ${Object.keys(advanced).length||options.length||drafts.get(selected!.id)?.options?.trim()!=='{}'&&drafts.has(selected!.id)?'open':''}>
+    <summary>Advanced engine options</summary>
+    <label>Custom engine options · JSON<textarea id="custom-options" rows="7" spellcheck="false" placeholder='{"orthophoto-resolution": 3}'>${esc(JSON.stringify(advanced,null,2))}</textarea></label><small>Values override the preset. Resolution values are centimeters per pixel. Only options advertised by the running engine are accepted.</small>
+    <button id="processing-options" ${!engine?.ready?'disabled':''}>Load all supported options</button><input id="option-search" placeholder="Search options" aria-label="Search engine options"><div class="engine-options">${options.map(o=>`<article data-option-row><button data-add-option="${esc(o.name)}">Add</button><b>${esc(o.name)}</b><small>${esc(o.type)} · default ${esc(o.value)}</small><p>${esc(o.help)}</p>${o.name in advanced?optionInput(o):''}${o.domain?`<small>${esc(JSON.stringify(o.domain))}</small>`:''}</article>`).join('')}</div>
+   </details>
+   ${engine?.ready?'':'<small>Reconstruction needs the local processing engine. Choose CPU or CUDA and start it when ready.</small><button class="engine-jump" id="engine-jump">Open engine settings</button>'}
+   <button id="capture-process" class="primary" ${!engine?.ready?'disabled':''}>Reconstruct this capture</button>
+   <small>Use full WebODM for masks, multispectral or thermal options and task alignment.</small></section></div>`;}
  function optionInput(o:Option){const value=advanced[o.name];if(Array.isArray(o.domain))return `<select aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}">${o.domain.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select>`;return `<input aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}" type="${o.type==='bool'?'checkbox':['int','float'].includes(o.type)?'number':'text'}" ${o.type==='bool'&&value?'checked':''} value="${esc(value)}" step="any">`;}
- function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div><progress max="100" value="${r.status==='Completed'?100:Math.max(0,Math.min(100,(r.progress||0)*100))}"></progress><p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+r.control.supplied+' targets':''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
+ function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div><progress max="100" value="${r.status==='Completed'?100:Math.max(0,Math.min(100,(r.progress||0)*100))}"></progress><p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+r.control.supplied+' targets':''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
  ${r.engineReview?.messages?.length?`<section class="run-review"><b>Review before measuring</b><ul>${r.engineReview.messages.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section>`:''}
  ${r.omittedPhotos?.length?`<details><summary>${r.omittedPhotos.length} originals omitted from this run</summary>${r.omittedPhotos.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.photoWarnings?.length?`<details><summary>${r.photoWarnings.length} file warnings accepted for this run</summary>${r.photoWarnings.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}

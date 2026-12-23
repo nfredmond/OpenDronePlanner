@@ -21,6 +21,7 @@ import uuid
 import zipfile
 import engine_review
 from transfer import save_json
+import camera_positions
 import imagery
 import photo_review
 from fieldbook import FieldBook
@@ -237,7 +238,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         omit=photo_review.omissions(c,body,paired)
         if body.get('controlSource')=='uploaded':
             photo_review.check_sidecar(self.capture_path(c['id'])/'media'/'gcp_list.txt',omit)
-        media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name']=='geo.txt')]
+        media=[f for f in c['files'] if f['name'] not in omit and Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'}]
         scan_warnings=photo_review.submission_warnings(media,body)
         for f in media:
             if Path(f['name']).suffix.lower() in ('.tif','.tiff'):
@@ -248,6 +249,13 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         overrides=body.get('options',{})
         if not isinstance(overrides,dict):raise ValueError('Engine options must be an object.')
         opts={**PRESETS[preset]['options'],**overrides,'max-concurrency':self.config['threads']}
+        if 'geo' in opts:
+            raise ValueError('Select a camera position source instead of entering an engine file path.')
+        positions,geo=camera_positions.resolve(self,c,body,[f for f in media if f['kind']=='photo'])
+        if geo is not None:
+            if 'gps-accuracy' in opts or opts.get('gps-z-offset'):
+                raise ValueError('Remove gps-accuracy and gps-z-offset before using reviewed camera positions.')
+            media.append(dict(name='geo.txt',kind='generated',size=len(geo),sha256=positions['sha256']))
         available=self.options();available=available.get('options',[]) if isinstance(available,dict) else available
         names={o['name'] for o in available}
         if not set(opts)<=names:raise ValueError('Options not supported by this engine: '+', '.join(sorted(set(opts)-names)))
@@ -256,6 +264,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if any(latest.get(k)!=c.get(k) for k in ('files','reviewRevision','register')):
                 raise ValueError('Capture inputs changed. Refresh and review the selection before processing.')
             prepared,book,generated=self.field.prepare(c,body,media,opts)
+            prepared['positions']=positions
             prepared['omittedPhotos']=list(omit.values())
             if scan_warnings:prepared['photoWarnings']=scan_warnings
         if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
@@ -263,6 +272,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}
         try:
             frozen=self.field.freeze(c,run,book,generated)
+            if geo is not None:
+                (frozen/'geo.txt').write_bytes(geo)
             project=self.api('projects/',{'name':c['name'],'description':'OpenDronePlanner capture '+c['id']})
             run['project']=project['id']
             task=self.api(f"projects/{project['id']}/tasks/",{'name':c['name'],'partial':True,'auto_processing_node':True,'options':[{'name':k,'value':v} for k,v in opts.items()]})

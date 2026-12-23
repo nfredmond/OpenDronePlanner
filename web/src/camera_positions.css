@@ -1,0 +1,16 @@
+.processing-form .camera-source{border:1px solid #c5d7dd;border-radius:7px;background:#f7fafb;padding:12px 14px;margin:14px 0;overflow-wrap:anywhere}
+.camera-source summary{font-size:14px;font-weight:700;color:#163748;cursor:pointer}
+.camera-source summary span{display:block;margin:4px 0 0 16px;font-size:12px;color:#436170;font-weight:500}
+.camera-source #camera-hint,.camera-source #camera-review{font-size:13px;line-height:1.5;margin:9px 0}
+.camera-source [hidden]{display:none!important}
+.camera-source small{display:block;line-height:1.5;font-size:12px}
+.camera-source button{margin:10px 0 4px}
+.camera-source .camera-template{margin-top:12px;border-top:1px solid #d9e3e7}
+.camera-proof{padding:12px;border:1px solid #bcd4d7;border-radius:5px;background:white}
+.camera-proof p{font-size:13px;line-height:1.45;margin:9px 0}
+.camera-proof dl{font-size:12px;margin:12px 0;font-variant-numeric:tabular-nums}
+.camera-proof dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;border-bottom:1px solid #dde7ea;padding:6px 0}
+.camera-proof dd{margin:0;font-weight:650}
+.processing-form .camera-proof .camera-confirm{display:flex;align-items:flex-start;gap:9px;font-weight:600;font-size:13px;line-height:1.5}
+.processing-form .camera-proof input[type=checkbox]{width:17px;height:17px;flex:none;margin:2px 0 0}
+.run-card small{overflow-wrap:anywhere}

@@ -122,7 +122,7 @@ class FieldBook:
             save_json(path/'register.json',book)
         if generated:
             (path/'gcp_list.txt').write_bytes(generated)
-        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','engineImage','options','omittedPhotos','photoWarnings') if k in run})
+        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','positions','engineImage','options','omittedPhotos','photoWarnings') if k in run})
         return path
 
     def history(self,c,book,product):
