@@ -70,6 +70,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
  }
  function show(info:Info){
    if(disposed)return;
+   root.dispatchEvent(new Event('field-clean'));
    book=info.book;summary=info.summary;c.register=summary??undefined;
    if(!book||!summary){importForm();return;}
    const b=book;
@@ -134,6 +135,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    act('back-book',()=>show({book,summary}));
    act('download-schema',()=>download('control-template.csv',template,'text/csv'));
    act('field-demo',async()=>{
+     root.dispatchEvent(new Event('field-edited'));
      const values:Record<string,string>={epsg:'32610',unit:'m',vertical:'local',verticalName:'Synthetic benchmark',zUnit:'m',method:'example',source:'Synthetic training only',epoch:'2026',realization:'Synthetic grid'};
      for(const [k,v] of Object.entries(values))$<HTMLInputElement>('field-'+k).value=v;
      $<HTMLInputElement>('control-file').value='';
@@ -160,14 +162,18 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      act('field-recheck',preview);
      act('field-import',async()=>{
        if(!review)return;
-       show(await field<Info>('import',{...input(),revision:book?.revision,preview:review.id}));
+       const result=await field<Info>('import',{...input(),revision:book?.revision,preview:review.id});
+       if(!disposed)root.dispatchEvent(new Event('field-saved'));
+       show(result);
      });
      box.scrollIntoView({block:'start'});
    }
    act('field-preview',preview);
  }
  function tagger(initial:Book){
-   let b=initial,photos:Candidate[]=[],index=0,draft:XY|null=null,seq=0,locked=false;
+   let b=initial,photos:Candidate[]=[],index=0,draft:XY|null=null,seq=0,locked=false,dirty=false;
+   const change=(v:boolean)=>{dirty=v;root.dispatchEvent(new Event(v?'field-edited':'field-clean'));};
+   const discard=()=>!dirty||window.confirm('Discard this unsaved photo mark?');
    const controls=b.points.filter(p=>p.role==='control');
    panel(`<div class="section-line"><div><h2>Mark the target center</h2><p>Wheel to zoom, drag to pan and click the center. Use the arrow keys for fine adjustments. Exclude hidden or blurry targets.</p></div>
      <button id="tag-done">Back to register</button></div>
@@ -178,7 +184,8 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
        <div class="studio-actions"><button id="tag-prev">Previous</button><button id="tag-next">Next</button>
        <button id="tag-remove">Clear</button><button id="tag-exclude">Exclude view</button>
        <button id="tag-save" class="primary">Save mark & next</button></div></div></div>`);
-   const point=()=>val('tag-id');
+   let activePoint=val('tag-id');
+   const point=()=>activePoint;
    function list(){
      const used=new Map(b.marks.filter(m=>m.point===point()).map(m=>[m.photo,m]));
      $('tag-count').textContent=Array.from(used.values()).filter(m=>!m.excluded).length+' marked · '+Array.from(used.values()).filter(m=>m.excluded).length+' excluded';
@@ -199,7 +206,8 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      $<HTMLButtonElement>('tag-save').disabled=locked||!draft;
    }
    function open(i:number){
-     if(locked||disposed)return;
+     if(locked||disposed||!discard())return;
+     change(false);
      controller?.destroy();controller=undefined;draft=null;index=i;list();
      const photo=photos[index],host=$('photo-view');
      for(const k of ['prev','next','remove','save','exclude'])$<HTMLButtonElement>('tag-'+k).disabled=!photo;
@@ -215,6 +223,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      view.pick=([x,y])=>{
        if(locked)return;
        draft=[Math.max(0,Math.min(f.width!-1,x-.5)),Math.max(0,Math.min(f.height!-1,y-.5))];
+       change(true);
        caption();view.paint();
      };
      if(draft)view.focus([draft[0]+.5,draft[1]+.5],2);
@@ -222,6 +231,8 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    }
    async function select(){
      if(locked)return;
+     if(!discard()){$<HTMLSelectElement>('tag-id').value=activePoint;return;}
+     change(false);activePoint=val('tag-id');
      const n=++seq;
      controller?.destroy();controller=undefined;photos=[];open(0);
      const result=await field<Candidate[]>('photos',{point:point(),revision:b.revision});
@@ -242,10 +253,11 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
        const result=await field<Info>('mark',{point:point(),photo:photos[index].name,action,x:draft?.[0],y:draft?.[1],revision:b.revision});
        if(disposed)return;
        b=book=result.book!;summary=result.summary;c.register=summary!;
+       change(false);root.dispatchEvent(new Event('field-saved'));
      }finally{locked=false;if(!disposed&&$('tag-id')){$<HTMLSelectElement>('tag-id').disabled=false;caption();}}
      if(action==='remove')open(index);else next(1);
    }
-   act('tag-done',()=>{if(!locked){seq++;show({book,summary});}});
+   act('tag-done',()=>{if(!locked&&discard()){seq++;show({book,summary});}});
    act('tag-prev',()=>next(-1));act('tag-next',()=>next(1));
    act('tag-save',()=>save('place'));act('tag-remove',()=>save('remove'));act('tag-exclude',()=>save('exclude'));
    $('tag-query').oninput=list;

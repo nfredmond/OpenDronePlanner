@@ -23,6 +23,7 @@ from formats import import_file, export_kmz, export_split
 from terrain import apply_terrain
 from processing import Processing
 from atlas import Atlas
+import photo_review
 from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
 
 ROOT=Path(__file__).resolve().parent
@@ -31,6 +32,7 @@ DATA=Path(os.environ.get('ODP_DATA_DIR',str(Path.home()/'.local/share/opendronep
 
 class Service(ThreadingHTTPServer):
     daemon_threads=True
+    request_queue_size=64
     def __init__(self,port=0,offline=False):
         self.token=secrets.token_urlsafe(32); self.offline=offline; self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
         self.stop_event=threading.Event(); self.usb_lock=threading.Lock(); self.data_lock=threading.Lock(); self.started=time.time()
@@ -56,10 +58,17 @@ class Service(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server: Service
+    # Reuse a loopback connection across a survey's many image chunks.
+    protocol_version='HTTP/1.1'
+    timeout=60
+    disable_nagle_algorithm=True
     def log_message(self,*args): pass
     def respond(self,value,status=200,mime='application/json'):
         data=json.dumps(value,allow_nan=False).encode() if mime=='application/json' else value
         self.send_response(status); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(data)))
+        if status>=400 or self.server.stop_event.is_set():
+            # An early refusal can leave the request body unread.
+            self.send_header('Connection','close')
         self.send_header('Cross-Origin-Resource-Policy','same-origin'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
         try:
@@ -73,6 +82,10 @@ class Handler(BaseHTTPRequestHandler):
         origin=self.headers.get('Origin')
         return (not origin or origin==self.server.origin) and secrets.compare_digest(self.headers.get('X-ODP-Token',''),self.server.token)
     def do_GET(self):
+        if self.server.stop_event.is_set():
+            return self.respond({'error':'The planner is closing.'},503)
+        if self.headers.get('Transfer-Encoding') or self.headers.get_all('Content-Length',[]) not in ([],['0']):
+            return self.respond({'error':'Unexpected request body.'},400)
         if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}': return self.respond({'error':'Invalid host'},403)
         path=urlsplit(self.path).path
         if self.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none'):
@@ -81,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(('window.ODP_TOKEN='+json.dumps(self.server.token)+';').encode(),mime='text/javascript')
         if path.startswith('/webodm/'):
             if not secrets.compare_digest(path.removeprefix('/webodm/'),self.server.processing.bridge) or not self.server.processing.ready: return self.respond({'error':'Start WebODM first'},403)
-            self.send_response(302);self.send_header('Set-Cookie','sessionid='+self.server.processing.session+'; Path=/; HttpOnly; SameSite=Strict');self.send_header('Location',f'http://127.0.0.1:{self.server.processing.port}/dashboard/');self.end_headers();return
+            self.send_response(302);self.send_header('Content-Length','0');self.send_header('Set-Cookie','sessionid='+self.server.processing.session+'; Path=/; HttpOnly; SameSite=Strict');self.send_header('Location',f'http://127.0.0.1:{self.server.processing.port}/dashboard/');self.end_headers();return
         if path.startswith('/api/'):
             ticket=parse_qs(urlsplit(self.path).query).get('ticket',[''])[0]
             grant=self.server.downloads.get(ticket)
@@ -111,6 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                         with self.server.processing.asset_response(cid,q['run'][0],q['asset'][0]) as upstream:
                             self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Disposition','attachment; filename="'+q['asset'][0]+'"');self.send_header('Cache-Control','no-store')
                             if upstream.headers.get('Content-Length'):self.send_header('Content-Length',upstream.headers['Content-Length'])
+                            else:self.send_header('Connection','close')
                             self.end_headers()
                             while chunk:=upstream.read(1024*1024):self.wfile.write(chunk)
                         return
@@ -132,7 +146,11 @@ class Handler(BaseHTTPRequestHandler):
         if not target.is_relative_to(asset_root) or not target.is_file(): return self.respond({'error':'Not found'},404)
         return self.respond(target.read_bytes(),mime=mimetypes.guess_type(target)[0] or 'application/octet-stream')
     def do_POST(self):
+        if self.server.stop_event.is_set():
+            return self.respond({'error':'The planner is closing.'},503)
         if not self.authorized(): return self.respond({'error':'Session token or origin invalid'},403)
+        if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1:
+            return self.respond({'error':'A single content length is required.'},400)
         try:
             length=int(self.headers.get('Content-Length','0'))
             if urlsplit(self.path).path=='/api/processing/maps/chunk':
@@ -155,6 +173,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self.respond(result,mime='application/octet-stream')
                     if op=='report':
                         return self.respond(result,mime='text/html; charset=utf-8')
+            elif path in ('/api/processing/thumbnail','/api/processing/inspect-photo'):
+                result=photo_review.inspect(self.server.processing,body,path.endswith('thumbnail'))
+                return self.respond(result,mime='image/jpeg')
+            elif path=='/api/processing/photo-review':
+                result=photo_review.change(self.server.processing,body)
             elif path.startswith('/api/processing/field/'):
                 op=path.rsplit('/',1)[-1]
                 result=self.server.processing.field.command(op,body)

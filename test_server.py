@@ -1,5 +1,6 @@
 """Real loopback requests, isolated local data, and controller access disabled."""
 import json
+import http.client
 from pathlib import Path
 import tempfile
 import unittest
@@ -36,6 +37,28 @@ class ApiTests(unittest.TestCase):
         code,body=self.request('/api/draft',headers)
         self.assertEqual(code,200);self.assertIsInstance(json.loads(body),dict);self.assertEqual(json.loads(body)['name'],mission()['name'])
         self.assertEqual(json.loads((Path(self.temp.name)/'draft.json').read_text())['home'],[-121,39])
+
+    def test_browser_batch_reuses_connection_and_stops_at_invalid_body(self):
+        connection=http.client.HTTPConnection('127.0.0.1',self.service.server_port,timeout=10)
+        self.addCleanup(connection.close)
+        headers={'X-ODP-Token':self.service.token,'Origin':self.service.origin}
+        connection.request('POST','/api/processing/create',b'{"name":"Synthetic batch"}',headers)
+        capture=json.loads(connection.getresponse().read())
+        first=connection.sock
+        self.assertIsNotNone(first)
+        total=4*1024*32
+        for start in range(0,total,4096):
+            path=f"/api/processing/upload?id={capture['id']}&name=synthetic.jpg&offset={start}&total={total}"
+            connection.request('POST',path,b's'*4096,headers)
+            result=connection.getresponse()
+            self.assertEqual(result.status,200)
+            self.assertEqual(json.loads(result.read())['received'],start+4096)
+            self.assertIs(connection.sock,first)
+        connection.request('POST',path,b's'*4096,headers)
+        refusal=connection.getresponse()
+        self.assertEqual(refusal.status,400)
+        self.assertTrue(refusal.will_close)
+        refusal.read()
     def test_library_identity_survives_saved_project_id(self):
         from test_planner import mission
         headers={'X-ODP-Token':self.service.token};value=mission();value['id']='a'*32

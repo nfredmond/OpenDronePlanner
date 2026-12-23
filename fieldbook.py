@@ -76,6 +76,9 @@ class FieldBook:
                 return survey.control_bytes(book,c['files'])
             if action!='mark':
                 raise ValueError('Unknown field operation.')
+            if body.get('action','place')=='place' and any(
+                    o['name']==body.get('photo') for o in c.get('excludedPhotos',[])):
+                raise ValueError('This photo is excluded from processing. Include it in Media before marking.')
             book=survey.mark(book,c['files'],body)
         c['register']=survey.book_summary(book,c['files'])
         save_json(self.folder(c)/(book['id']+'.json'), book)
@@ -116,7 +119,7 @@ class FieldBook:
             save_json(path/'register.json',book)
         if generated:
             (path/'gcp_list.txt').write_bytes(generated)
-        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','engineImage','options')})
+        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','engineImage','options','omittedPhotos') if k in run})
         return path
 
     def history(self,c,book,product):

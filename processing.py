@@ -21,6 +21,7 @@ import uuid
 import zipfile
 from transfer import save_json
 import imagery
+import photo_review
 from fieldbook import FieldBook
 import survey
 
@@ -103,6 +104,11 @@ class Processing:
                     dest.write(block);remaining-=len(block)
                 dest.flush();os.fsync(dest.fileno())
             if offset+length<total:return {'received':offset+length}
+            if Path(name).suffix.lower() in ('.tif','.tiff'):
+                try:photo_review.guard_tiff(part)
+                except ValueError:
+                    part.unlink(missing_ok=True)
+                    raise
             with part.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
             target=p/'media'/name;part.replace(target)
             meta=self.metadata(target);entry={'name':name,'size':total,'sha256':digest,'kind':'photo' if target.suffix.lower() in IMAGES else 'video' if target.suffix.lower() in VIDEOS else 'sidecar',**meta}
@@ -219,8 +225,13 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         paired=imagery.audit(c['files'])['pairedRaw']
         if paired and body.get('pairedRaw') not in ('jpeg','both'):
             raise ValueError('Choose JPEG only or include both files for matched RAW and JPEG pairs.')
-        omit=set(paired) if body.get('pairedRaw')=='jpeg' else set()
+        omit=photo_review.omissions(c,body,paired)
+        if body.get('controlSource')=='uploaded':
+            photo_review.check_sidecar(self.capture_path(c['id'])/'media'/'gcp_list.txt',omit)
         media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name']=='geo.txt')]
+        for f in media:
+            if Path(f['name']).suffix.lower() in ('.tif','.tiff'):
+                photo_review.guard_tiff(self.capture_path(c['id'])/'media'/f['name'])
         if sum(f['kind']=='photo' for f in media)<2 and not any(f['kind']=='video' for f in media):raise ValueError('Import at least two photos or one video. Other records stay in the capture archive.')
         preset=body.get('preset','survey')
         if preset not in PRESETS:raise ValueError('Unknown processing preset.')
@@ -231,7 +242,11 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         names={o['name'] for o in available}
         if not set(opts)<=names:raise ValueError('Options not supported by this engine: '+', '.join(sorted(set(opts)-names)))
         with self.lock:
+            latest=self.read(c['id'])
+            if any(latest.get(k)!=c.get(k) for k in ('files','reviewRevision','register')):
+                raise ValueError('Capture inputs changed. Refresh and review the selection before processing.')
             prepared,book,generated=self.field.prepare(c,body,media,opts)
+            prepared['omittedPhotos']=list(omit.values())
         if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
         self.busy.set()
         run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}
