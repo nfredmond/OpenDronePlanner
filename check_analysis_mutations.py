@@ -90,6 +90,8 @@ if __name__ == '__main__':
         *group('target_search.py','test_target_search', [
             ('lose search origin', 'dict(center=[x,y]', 'dict(center=[x-20,y]',
              'test_target_search.SearchTests.test_search_never_reads_reference_and_cannot_edit_a_pick'),
+            ('present textured sectors as clean', 'clear >= 2, float(scores[i])', 'True, float(scores[i])',
+             'test_target_search.SearchTests.test_clean_sector_pairs_are_shown_first'),
         ]),
         *group('checkerboard.py','test_checkerboard', [
             ('half pixel map error', 'return result(gray,x,y,box,.5)', 'return result(gray,x,y,box,0)',

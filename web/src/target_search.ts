@@ -4,7 +4,7 @@ import './target_search.css';
 
 type Source={id:string;photo:string}|{id:string;product:string;revision:string};
 type Candidate={center:XY;jpeg:string};
-type Result={candidates:Candidate[];limited:boolean};
+type Result={candidates:Candidate[];clearerCount:number;limited:boolean};
 export type SearchPreferences={width:number;open?:boolean};
 
 /** Search is a navigation aid. It cannot select a field ID, modify a draft or accept a mark. */
@@ -12,17 +12,17 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
  const unit=cellM?'cm':'px';
  host.innerHTML=`<details class="target-search" ${settings.open?'open':''}>
    <summary>${icon('search',15)}Find checkerboards</summary>
-   <p>Search by image contrast alone. Confirm each ID from field notes. Vegetation and shadows can look like targets.</p>
+   <p>Find square or round patterns with four contrasting sectors. Check the ID against your field notes.</p>
    <div class="find-controls">
     <label>Pattern width · ${unit}<input type="number" value="${settings.width}" inputmode="decimal" min="0" step="any"></label>
     <label>Search in<select><option value="all">Full image</option><option value="window">Visible area</option></select></label>
     <button type="button">Search</button>
-   </div><small role="status"></small><div class="find-results"></div>
+   </div><small role="status"></small><div class="find-groups"></div>
  </details>`;
  const details=host.querySelector('details')!;
  const width=host.querySelector('input')!,scope=host.querySelector('select')!;
  const button=host.querySelector('button')!,status=host.querySelector('small')!;
- const list=host.querySelector<HTMLElement>('.find-results')!;
+ const list=host.querySelector<HTMLElement>('.find-groups')!;
  details.ontoggle=()=>{if(details.isConnected)settings.open=details.open;};
  const pixels=()=>width.valueAsNumber/(cellM?100*cellM:1);
  const update=()=>{
@@ -48,14 +48,26 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
      const result=await api<Result>('processing/find-targets',{...source,targetPx,window});
      if(!details.isConnected||!view.element.isConnected)return;
      const count=result.candidates.length;
+     const clear=result.clearerCount;
      status.textContent=count?
-       `${result.limited?'Showing ':''}${count} possible ${count===1?'target':'targets'}. Choose a view, then mark the center yourself.`:
+       `${result.limited?'Showing the first ':''}${count} possible ${count===1?'target':'targets'}. ${clear?'':'All are indistinct. '}Choose a view, then mark the center yourself.`:
        'No clear matches. Check the width or search visually. A missed target can still be usable.';
+     if(!count)return;
+     const first=document.createElement('div'),more=document.createElement('div');
+     first.className=more.className='find-results';
+     list.append(first);
+     if(clear && clear<count){
+       const extra=document.createElement('details'),label=document.createElement('summary');
+       label.textContent=`Less distinct patterns (${count-clear})`;
+       extra.append(label,more);
+       list.append(extra);
+     }
      for(const [i,c] of result.candidates.entries()){
        const chip=document.createElement('button');
        chip.type='button';
-       chip.title=`Inspect possible target ${i+1}`;
+       chip.title=`Inspect possible target ${i+1} near ${c.center.map(Math.round).join(', ')} px`;
        chip.setAttribute('aria-label',chip.title);
+       chip.setAttribute('aria-pressed','false');
        const img=document.createElement('img');img.alt='';img.src='data:image/jpeg;base64,'+c.jpeg;
        chip.append(img);
        chip.onclick=()=>{
@@ -65,7 +77,7 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
          view.element.scrollIntoView({block:'nearest'});
          view.element.focus({preventScroll:true});
        };
-       list.append(chip);
+       (i<clear||!clear?first:more).append(chip);
      }
    }catch(e){
      if(details.isConnected)status.textContent=e instanceof Error?e.message:String(e);

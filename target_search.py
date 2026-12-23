@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import threading
+from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -129,7 +130,9 @@ def matches(gray, valid):
             ranks = np.flatnonzero(keep)
             if ranks.size:
                 strength = score * np.minimum(1, ring.std(axis=1)/24)
-                for k in ranks[np.argsort(-strength[ranks])[:MAX_HITS*10]]:
+                # Leaves and stone often have a good sinusoidal response at one
+                # scale. Check several scales before shortening the list.
+                for k in ranks[np.argsort(-strength[ranks])[:768]]:
                     hits.append((float(strength[k]), int(x[k]), int(y[k])))
     if not hits:
         return []
@@ -139,27 +142,64 @@ def matches(gray, valid):
     return distinct([(float(w),int(u),int(v)) for w,u,v in zip(weights,x,y) if w>=.62],96)
 
 
+@lru_cache(maxsize=3)
+def sector_ring(radius):
+    yy, xx = np.mgrid[-radius:radius+1, -radius:radius+1]
+    r = np.hypot(yy, xx)
+    mask = (r >= 2.7) & (r <= radius)
+    yy, xx = yy[mask], xx[mask]
+    theta = 2*np.arctan2(yy, xx)
+    waves = np.array([np.cos(theta), np.sin(theta)], dtype='float32')
+    return yy, xx, waves, (waves / (waves**2).sum(axis=1,keepdims=True)).T
+
+
 def native_rank(patch, half, size):
-    # Recheck the source with a different sampling phase and a denser ring.
-    # A coherent four-sector crossing should persist after changing resolution.
+    """Recheck several radii and the consistency of opposing sector interiors."""
     center = round(24*half/size)
-    tile = np.asarray(patch.convert('L').resize((center*2,center*2),Image.Resampling.BILINEAR))
-    y,x = np.mgrid[-4:4,-4:4].reshape(2,-1) + center
-    values = []
-    for radius in (6,8,10):
-        yy,xx = np.mgrid[-10:11,-10:11]
-        mask = (np.hypot(yy,xx)>=2.7)&(np.hypot(yy,xx)<=radius)
-        yy,xx = yy[mask],xx[mask]
-        theta = 2*np.arctan2(yy,xx)
-        data = tile[y[:,None]+yy,x[:,None]+xx].astype('float32')
+    sample = patch.convert('RGB').resize((center*2, center*2), Image.Resampling.BILINEAR)
+    tile = np.asarray(sample.convert('L'))
+    y, x = np.mgrid[-4:4,-4:4].reshape(2,-1) + center
+    values, rings = [], []
+    for radius in (6, 8, 10):
+        yy, xx, waves, factors = sector_ring(radius)
+        data = tile[y[:,None]+yy, x[:,None]+xx].astype('float32')
         data -= data.mean(axis=1,keepdims=True)
-        waves = np.array([np.cos(theta),np.sin(theta)],dtype='float32')
-        model = data @ (waves/(waves**2).sum(axis=1,keepdims=True)).T @ waves
+        coeff = data @ factors
+        model = coeff @ waves
         fit = (model*model).sum(axis=1)/np.maximum(1,(data*data).sum(axis=1))
         delta = np.abs(data-data[:,::-1]).mean(axis=1)
         std = data.std(axis=1)
         values.append(np.where(std>=13,fit-.2*delta/np.maximum(std,1),0))
-    return float(np.median(values,axis=0).max())
+        rings.append((yy, xx, model, coeff))
+    scores = np.median(values,axis=0)
+    i = int(scores.argmax())
+    if scores[i] < .62:
+        return None
+    # Ignore the transitions. Compare the texture *within* light and dark
+    # sectors to the contrast *between* them, without assuming white ink or
+    # ruling out colored targets. One outer ring can extend past a round board.
+    rgb = np.asarray(sample, dtype='float32')
+    consistent = clear = 0
+    for yy, xx, model, coeff in rings:
+        colors = rgb[y[i]+yy, x[i]+xx]
+        threshold = .67*np.linalg.norm(coeff[i])
+        if threshold <= 0:
+            continue
+        light = colors[model[i] > threshold]
+        dark = colors[model[i] < -threshold]
+        contrast = max(1, (light.mean(axis=0)-dark.mean(axis=0)).mean())
+        a, b = light.var(axis=0).mean(), dark.var(axis=0).mean()
+        if np.sqrt((a+b)/2) <= .16*contrast:
+            consistent += 1
+            # A uniform opposing pair gives a cleaner inspection shortlist.
+            # Retain noisier crossings separately for manual review.
+            if np.sqrt(min(a,b)) <= .075*contrast:
+                clear += 1
+    if consistent < 2:
+        return None
+    scale = half/center
+    shift = ((x[i]+.5-center)*scale, (y[i]+.5-center)*scale)
+    return clear >= 2, float(scores[i]), shift
 
 
 def result(plan, gray, valid, preview):
@@ -174,18 +214,21 @@ def result(plan, gray, valid, preview):
         patch = preview(box)
         if patch.mode == 'RGBA' and patch.getchannel('A').getextrema()[0] == 0:
             continue
-        score = native_rank(patch,half,size)
-        if score < .665:
+        candidate = native_rank(patch,half,size)
+        if candidate is None:
             continue
+        clear, score, (dx, dy) = candidate
+        x, y = round(x)+float(dx), round(y)+float(dy)
         buf = io.BytesIO()
         patch.thumbnail((128,128),Image.Resampling.LANCZOS)
         patch.convert('RGB').save(buf,format='JPEG',quality=92)
-        chips.append((score+.25*weight,dict(center=[x,y],jpeg=base64.b64encode(buf.getvalue()).decode('ascii'))))
+        chips.append((clear,score+.25*weight,dict(center=[x,y],jpeg=base64.b64encode(buf.getvalue()).decode('ascii'))))
     limited = len(chips) > MAX_HITS
-    chips = [chip for _,chip in sorted(chips, key=lambda item: -item[0])[:MAX_HITS]]
-    # Spatial order is independent of any field book or coordinate residual.
-    chips.sort(key=lambda v: (v['center'][1],v['center'][0]))
-    return dict(candidates=chips, limited=limited)
+    chips = sorted(chips, key=lambda item: item[:2], reverse=True)[:MAX_HITS]
+    # Spatial order within each group. Never use a field ID or residual.
+    chips.sort(key=lambda v: (not v[0],v[2]['center'][1],v[2]['center'][0]))
+    return dict(candidates=[chip for _,_,chip in chips],
+                clearerCount=sum(clear for clear,_,_ in chips), limited=limited)
 
 
 def photo(owner, body):

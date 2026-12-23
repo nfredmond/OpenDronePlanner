@@ -57,7 +57,9 @@ Check a known mark before and after work. Reoccupy points with a fresh setup and
 
 ### Mark controls in the originals
 
-Select a control and inspect candidate photographs. A nearby camera is only a starting point. Verify the same physical intersection on each original. Search for checkerboards using the estimated pattern width in pixels. Inspect every suggested center before accepting it. Strong roof corners, paving and other markings can look similar. Zoom in and replace a poor suggestion manually. Skip occluded targets.
+Select a control and inspect candidate photographs. A nearby camera is only a starting point. Verify the same physical intersection on each original. Search for checkerboards using the estimated width of the contrasting pattern in pixels, excluding a white margin. The finder looks for four alternating sectors, including colored and round patterns. Open **Less distinct patterns** for additional matches. Roof corners, paving and leaves can look similar. The finder can also miss real targets.
+
+Selecting a thumbnail only moves the view. Confirm the ID from field notes and inspect the surrounding features. Zoom to the crossing and place the mark yourself. Review any suggested refinement before saving. Skip occluded targets.
 
 The guided exporter requires at least five distributed controls with a nondegenerate footprint, measured heights and three distinct image hashes per control. This is an input check. The right number and distribution for the job depend on terrain, accuracy needs and geometry. Export the generated `gcp_list.txt` for review or select the register for a new run. The app snapshots the input list, roles and marks. An uploaded `gcp_list.txt` is a separate path and requires its own review.
 

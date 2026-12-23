@@ -24,6 +24,19 @@ def patterns(width=32):
     return frame.filter(ImageFilter.GaussianBlur(.65)),centers
 
 
+def sector_disc(texture):
+    """Synthetic colored circular sectors viewed obliquely, with vertical shading."""
+    y, x = np.mgrid[-75:75, -75:75]+.5
+    c, s = math.cos(math.radians(32)), math.sin(math.radians(32))
+    u, v = x*c-y*s, (x*s+y*c)/.85
+    paper = np.empty((*x.shape, 3), dtype='float32')
+    paper[u*v > 0] = [229, 162, 213]
+    paper[u*v <= 0] = [83, 64, 97]
+    paper += texture*np.sin(x[:,:,None]*.62)
+    paper[np.hypot(u,v) > 30] = 220
+    return Image.fromarray(paper.clip(0, 255).astype('uint8'))
+
+
 class SearchTests(MapCase):
     def add_image(self,frame):
         stream=io.BytesIO()
@@ -46,6 +59,30 @@ class SearchTests(MapCase):
                 for x,y in centers:
                     closest=min(math.dist((x,y),c['center']) for c in result['candidates'])
                     self.assertLess(closest,max(2,size*.16))
+
+    def test_clean_sector_pairs_are_shown_first(self):
+        frame = Image.new('RGB', (450, 150), (220, 220, 220))
+        for i, texture in enumerate((22, 50, 0)):
+            frame.paste(sector_disc(texture), (150*i, 0))
+        self.add_image(frame)
+        result = self.search(photo='synthetic.png', targetPx=60)
+        self.assertEqual(result['clearerCount'], 1)
+        self.assertEqual(len(result['candidates']), 2)
+        # Clean crossing first, then the more textured one. A severely
+        # mottled pattern should be left to visual search.
+        for candidate, x in zip(result['candidates'], [375, 75]):
+            self.assertLess(math.dist(candidate['center'], (x, 75)), 3)
+
+    def test_bound_the_candidate_list(self):
+        frame = Image.new('L', (1300, 1300), 116)
+        board = patterns()[0].crop((90, 95, 190, 195))
+        for k in range(30):
+            frame.paste(board, (80 + 200*(k%6), 80 + 200*(k//6)))
+        self.add_image(frame)
+        result = self.search(photo='synthetic.png', targetPx=32)
+        self.assertTrue(result['limited'])
+        self.assertEqual(len(result['candidates']), target_search.MAX_HITS)
+        self.assertEqual(result['clearerCount'], target_search.MAX_HITS)
 
     def test_search_never_reads_reference_and_cannot_edit_a_pick(self):
         frame,centers=patterns()
