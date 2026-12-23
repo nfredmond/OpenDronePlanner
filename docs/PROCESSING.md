@@ -29,6 +29,8 @@ When absolute position matters, obtain control through a qualified survey profes
 Open **Process → Without a plan** for existing imagery or **From current plan** for a linked copy. Use **Edit details** to give each flight a distinct name and client. A capture is one set of original files and its runs. Save the private record before changing workspaces.
 
 - Choose files or a folder in **Media**. ODP copies and hashes originals. Filenames must be unique even on a case-insensitive disk. Use a new capture for another flight with repeated names. Keep the original storage card and an independent backup.
+- ODP checks the whole selection before it copies anything. It compares the total size with free space on the drive that holds the capture and keeps 1 GB in reserve. If an import stops, choose the same files again. Files already saved with the same name and size are skipped. That match does not compare contents, so a different file with the same name and size would be skipped too.
+- Use **New captures save to** at the bottom of the capture library to put new captures on another folder or drive. Existing captures stay where they are.
 - Add camera TIFFs here. Add a completed orthomosaic, elevation grid or georeferenced drawing in **Analyze**. Matching SRT sidecars can accompany MP4, MOV, LRV or TS video. Other field records stay private.
 - Run the full photo check. A thumbnail or readable EXIF can survive a damaged image. Review missing positions, unreadable frames, suspected duplicates, RAW/JPEG pairs, camera changes, outliers and low texture. Inspect sharpness at full detail. Exclude a bad frame with a reason. Restore it when resolved. A checksum only identifies the bytes.
 - Use **Photo spacing** to inspect time and distance breaks in each camera group. Choose an explicit height **above ground** and diagonal field of view to model footprints from eligible near-nadir photos. Click an area to see possible views and inspect originals. Camera offsets, yaw, tree cover, terrain and actual optics can all change coverage. The display cannot establish image matches or usable overlap.
@@ -128,6 +130,14 @@ Use **private references** for exploratory offsets without an independence decla
 Locations, image content, point IDs, entered text, reviewer details and selected file metadata can identify a site or organization. Review all files before sending them. ODP never sends a delivery. The **Private record** report, audit packet, engine logs and archives in **Results** can contain original filenames, locations and a linked flight plan. Keep those under access control.
 
 ## Storage and recovery
+
+### Capture folders and drives
+
+Open **New captures save to** in **Process**. Choose a folder, then select **Use this folder**. ODP creates `OpenDronePlanner captures` inside it with a small marker file. Keep the marker with the captures. The app uses it to recognize the library if the drive letter changes, and to avoid writing to a different drive at the same path. To reopen a library, add its folder again.
+
+Captures on a disconnected drive are hidden until it returns. If the chosen folder is missing, ODP will not create new captures anywhere else. **Remove from list** changes only the list. It leaves every file in place. ODP does not move existing captures between folders. Use a library from one computer at a time.
+
+Reconstruction also uses the drive that holds Docker's data. On Windows that is normally the system drive, even when captures are elsewhere. WebODM and the processing node each keep a copy of the selected files there, and working files need more. ODP asks you to confirm when free space is less than two copies plus 5 GB. That is a warning level. It does not predict how much a reconstruction will use.
 
 The app owns Compose project `odp-processing`. Its node accepts one task at a time with a 16 GB memory limit. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
 

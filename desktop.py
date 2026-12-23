@@ -33,12 +33,22 @@ class Window(QMainWindow):
         self.page=Page(self.profile,self.view);self.page.owner=self;self.page.allowed_ports=[service.server_port]; self.view.setPage(self.page)
         self.timer=QTimer(self);self.timer.timeout.connect(self.open_requested);self.timer.start(250)
         self.web_view=None
+        self.picking=False
         self.page.printRequested.connect(self.print_page); self.profile.downloadRequested.connect(self.download); self.view.setUrl(QUrl(service.origin))
     def new_web_view(self):
         view=QWebEngineView();page=Page(self.profile,view);page.owner=self;page.allowed_ports=[self.service.server_port,self.service.processing.port];view.setPage(page)
         self.tabs.addTab(view,'WebODM · Maps, models & measurements');self.tabs.setCurrentWidget(view)
         page.printRequested.connect(self.print_page);return view
+    def pick_folder(self):
+        request=self.service.processing.browse
+        if not request or self.picking:return
+        self.picking=True
+        try:request['path']=QFileDialog.getExistingDirectory(self,'Choose where new captures are saved')
+        finally:
+            self.picking=False
+            request['done'].set()
     def open_requested(self):
+        self.pick_folder()
         url=self.service.processing.open_request
         if url:
             self.service.processing.open_request=None

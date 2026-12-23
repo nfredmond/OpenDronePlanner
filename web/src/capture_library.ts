@@ -2,11 +2,12 @@ import {icon} from './icons';
 import {$,esc,options,val} from './workspace';
 import './capture_library.css';
 
+import {storagePanel,type Place} from './storage';
 import {captureLabels,dateLabel,type CaptureEntry as Entry} from './capture_index';
 type State={query:string;client:string;place:number};
 type Engine={ready:boolean;message:string;mode:string;threads:number;freeGB:number};
 
-export function library(entries:Entry[],current:string,state:State,free?:number,unavailable=0){
+export function library(entries:Entry[],current:string,state:State,places:Place[]=[],unavailable=0){
  const clients=Array.from(new Set(entries.map(c=>c.client).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
  const labels=captureLabels(entries);
  if(!clients.includes(state.client))state.client='';
@@ -31,7 +32,7 @@ export function library(entries:Entry[],current:string,state:State,free?:number,
        <span class="${status}">${esc(phase)}${phase==='Processing'&&run?.progress?' · '+Math.round(run.progress*100)+'%':''}</span></button>`;
    }).join('')||'<p class="capture-empty">New captures will appear here. Your originals stay on this computer.</p>'}
    <p class="capture-empty" id="capture-no-results" hidden>No matches. <button id="clear-filters">Clear filters</button></p>
-   </div><small class="capture-space">${free??'…'} GB free on this computer</small></aside>`;
+   </div>${storagePanel(places)}</aside>`;
 }
 export function bindLibrary(entries:Entry[],state:State){
  const list=document.querySelector<HTMLElement>('.capture-list')!;

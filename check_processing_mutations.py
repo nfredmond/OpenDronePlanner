@@ -8,7 +8,7 @@ CASES=[
  ('byte checksum',"digest=hashlib.file_digest(source,'sha256').hexdigest()","digest='0'*64",False),
  ('offset ordering','part.stat().st_size!=offset','False',False),
  ('duplicate name',"any(f['name'].casefold()==name.casefold() for f in c['files'])",'False',False),
- ('disk headroom','shutil.disk_usage(self.root).free<length+1024**3','False',False),
+ ('disk headroom','free_bytes(p)<length+1024**3','False',False),
  ('HTML escaping','html.escape(str(x or \'\'))',"str(x or '')",False),
  ('complete output bytes','if expected and size!=expected:', 'if False:',False),
  ('delivery asset allowlist',"if not set(selected)<=set(run.get('assets',[])):",'if False:',False),
@@ -28,6 +28,23 @@ CASES=[
 if __name__=='__main__':
     run_probes([(name,'processing.py',old,new,'test_processing',control)
                 for name,old,new,control in CASES])
+    places='test_storage.PlaceTests'
+    imports='test_storage.ImportTests'
+    run_probes([
+        ('storage control','storage.py','Folders that hold captures','Folders for captures',places,True),
+        ('disconnected fallback','storage.py',"            if self.state(place) != 'ready':\n                raise ValueError('New captures","            if self.state(place) != 'ready':\n                return self.default/cid\n                raise ValueError('New captures",places,False),
+        ('storage identity','storage.py',"if self.mark(path) == place['id']:","if path.is_dir():",places,False),
+        ('ambiguous copy','storage.py','if len(found) > 1:','if False:',places,False),
+        ('overlapping folder','storage.py','if folder.is_relative_to(other) or other.is_relative_to(folder):','if False:',places,False),
+        ('occupied folder','storage.py','if folder.exists() and any(folder.iterdir()):','if False:',places,False),
+        ('engine copies','storage.py',"if space is None or space['free'] >= 2*size+5*MARGIN:","if space is None or space['free'] >= size+5*MARGIN:",'test_storage.EngineSpaceTests',False),
+        ('import control','processing.py','Local capture custody','Local imagery custody',imports,True),
+        ('low engine drive','processing.py',"if low and body.get('acceptLowSpace') is not True:","if low and not body.get('acceptLowSpace'):",'test_storage.EngineSpaceTests',False),
+        ('selection total','processing.py','accepted.append(name);required+=size','accepted.append(name);required=max(required,size)',imports,False),
+        ('import reserve','processing.py','max(0,required+MARGIN-free)','max(0,required-free)',imports,False),
+        ('changed original','processing.py','if saved[key]==size:','if True:',imports,False),
+        ('capture drive','processing.py','free=free_bytes(place)','free=free_bytes(self.root)',imports,False),
+    ])
     ticket='test_server.ApiTests.test_processing_download_ticket_is_scoped_and_expires'
     resources='test_server.ApiTests.test_mac_bundle_resource_symlinks'
     server=[

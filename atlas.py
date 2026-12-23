@@ -166,7 +166,7 @@ class Atlas:
         size = body.get('size')
         if type(size) is not int or not 0 < size <= MAX_BYTES:
             raise ValueError('Choose a nonempty GeoTIFF of at most 64 GB.')
-        if shutil.disk_usage(self.owner.root).free < size+FREE_MARGIN:
+        if shutil.disk_usage(self.folder(cid).parent).free < size+FREE_MARGIN:
             raise ValueError('Keep at least 1 GB free after import.')
         if body.get('kind') not in rasters.KINDS:
             raise ValueError('Choose the product type.')
@@ -185,7 +185,7 @@ class Atlas:
             partial = root.with_suffix('.part')
             if not 0 < length <= 8*BLOCK or offset+length > meta['size'] or partial.stat().st_size != offset:
                 raise ValueError('Invalid map chunk size or offset. Restart this import.')
-            if shutil.disk_usage(self.owner.root).free < length+FREE_MARGIN:
+            if shutil.disk_usage(root.parent).free < length+FREE_MARGIN:
                 raise ValueError('Keep at least 1 GB free during import.')
             with partial.open('ab') as target:
                 stream_copy(stream,target,length,length)

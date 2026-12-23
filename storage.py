@@ -1,0 +1,211 @@
+"""Folders that hold captures. Each added folder is marked, so another drive cannot stand in for it."""
+import json
+import os
+import re
+import shutil
+import threading
+import uuid
+from pathlib import Path
+
+from transfer import save_json
+
+MARKER = 'odp-storage.json'
+FOLDER = 'OpenDronePlanner captures'
+MARGIN = 1024**3
+CID = re.compile('[0-9a-f]{32}')
+
+
+def free_bytes(path):
+    return shutil.disk_usage(path).free
+
+
+def size_text(count):
+    if count >= 1024**3/10:
+        return f'{count/1024**3:.1f} GB'
+    return f'{count/1024**2:.0f} MB' if count >= 1024**2 else 'under 1 MB'
+
+
+def engine_folder(system, home, local=None):
+    """The usual drive folder for Docker's data. None means unknown, never enough space."""
+    home = Path(home)
+    if system == 'Windows':
+        base = Path(local or home/'AppData/Local')
+        choices = [base/'Docker/wsl']
+        for settings in (home/'AppData/Roaming/Docker/settings-store.json', home/'AppData/Roaming/Docker/settings.json'):
+            try:
+                doc = json.loads(settings.read_text(encoding='utf8'))
+                moved = doc.get('CustomWslDistroDir') or doc.get('customWslDistroDir')
+                if isinstance(moved, str) and moved:
+                    choices.insert(0, Path(moved))
+                    break
+            except (OSError, ValueError, AttributeError):
+                continue
+    elif system == 'Darwin':
+        choices = [home/'Library/Containers/com.docker.docker/Data']
+    else:
+        choices = [Path('/var/lib/docker')]
+    return next((p for p in choices if p.is_dir()), None)
+
+
+def engine_space(system, home, local=None):
+    try:
+        folder = engine_folder(system, home, local)
+        return None if folder is None else dict(path=str(folder), free=free_bytes(folder))
+    except OSError:
+        return None
+
+
+def engine_warning(space, size):
+    """WebODM and the processing node each hold the inputs. Working files need more, by an unknown amount."""
+    if space is None or space['free'] >= 2*size+5*MARGIN:
+        return ''
+    return (f"Docker's data folder {space['path']} is on a drive with {size_text(space['free'])} free. "
+            f"This run stores two copies of the selected files there ({size_text(2*size)}) before working files. "
+            "Reuse of space inside Docker's own disk is not counted.")
+
+
+class Storage:
+    """The original folder is always known. Extra folders are recorded by path and verified by marker."""
+    def __init__(self, root):
+        self.default = Path(root)/'captures'
+        self.settings = Path(root)/'storage.json'
+        self.lock = threading.RLock()
+
+    def load(self):
+        if not self.settings.exists():
+            return dict(active='default', places=[])
+        doc = json.loads(self.settings.read_text(encoding='utf8'))
+        places = doc['places']
+        if any(not CID.fullmatch(p['id']) or not Path(p['path']).is_absolute() for p in places):
+            raise ValueError('The capture storage settings are damaged. Restore storage.json before continuing.')
+        return doc
+
+    @staticmethod
+    def mark(folder):
+        """The identity written in a storage folder, or None if it has no readable marker."""
+        try:
+            value = json.loads((folder/MARKER).read_text(encoding='utf8'))['id']
+            return value if CID.fullmatch(value) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def state(self, place):
+        path = Path(place['path'])
+        if self.mark(path) == place['id']:
+            return 'ready'
+        return 'different' if path.is_dir() else 'missing'
+
+    def folders(self):
+        """Connected folders only."""
+        with self.lock:
+            found = [self.default]
+            found += [Path(p['path']) for p in self.load()['places'] if self.state(p) == 'ready']
+            return found
+
+    def records(self):
+        for folder in self.folders():
+            yield from folder.glob('*/capture.json')
+
+    def path(self, cid):
+        with self.lock:
+            found = [folder/cid for folder in self.folders() if (folder/cid).is_dir()]
+            if len(found) > 1:
+                raise ValueError('This capture exists in two storage folders. Move one copy out of the library before opening it.')
+            if found:
+                return found[0]
+            absent = [p['path'] for p in self.load()['places'] if self.state(p) != 'ready']
+            if absent:
+                raise ValueError('This capture is not on a connected drive. Reconnect '+' or '.join(absent)+'.')
+            return self.default/cid
+
+    def new_path(self, cid):
+        """Never fall back to the system drive when the chosen folder is disconnected."""
+        with self.lock:
+            doc = self.load()
+            if doc['active'] == 'default':
+                return self.default/cid
+            place = next(p for p in doc['places'] if p['id'] == doc['active'])
+            if self.state(place) != 'ready':
+                raise ValueError('New captures are set to save in '+place['path']+', which is not connected. Reconnect it or choose another folder.')
+            return Path(place['path'])/cid
+
+    def status(self):
+        with self.lock:
+            doc = self.load()
+            rows = []
+            for place in [dict(id='default', path=str(self.default)), *doc['places']]:
+                original = place['id'] == 'default'
+                state = 'ready' if original else self.state(place)
+                free = None
+                if state == 'ready':
+                    try:
+                        free = free_bytes(self.settings.parent if original else place['path'])
+                    except OSError:
+                        state = 'missing'
+                rows.append(dict(id=place['id'], path=place['path'], state=state, free=free,
+                                 active=place['id'] == doc['active']))
+            return rows
+
+    def add(self, text):
+        """Create or reconnect a storage folder, then use it for new captures."""
+        if not isinstance(text, str) or not text.strip() or '\x00' in text:
+            raise ValueError('Choose a folder for new captures.')
+        chosen = Path(text.strip().strip('"'))
+        if not chosen.is_absolute():
+            raise ValueError('Enter the full folder path, including the drive.')
+        if not chosen.is_dir():
+            raise ValueError('That folder is not available. Connect the drive or create the folder first.')
+        chosen = chosen.resolve()
+        folder = chosen if self.mark(chosen) or chosen.name == FOLDER else chosen/FOLDER
+        with self.lock:
+            doc = self.load()
+            mark = self.mark(folder)
+            for other in [self.default.resolve(), *(Path(p['path']) for p in doc['places'] if p['id'] != mark)]:
+                if folder.is_relative_to(other) or other.is_relative_to(folder):
+                    raise ValueError('That folder overlaps '+str(other)+'. Choose a separate folder.')
+            if mark is None:
+                if folder.exists() and any(folder.iterdir()):
+                    raise ValueError('The folder '+str(folder)+' already has files but no capture library marker. Choose another folder.')
+                mark = uuid.uuid4().hex
+                try:
+                    folder.mkdir(exist_ok=True, mode=0o700)
+                    save_json(folder/MARKER, dict(id=mark, note='OpenDronePlanner capture library. Keep this file with the capture folders.'))
+                except OSError as error:
+                    raise ValueError('The app cannot write to that folder: '+(error.strerror or str(error))) from error
+            # A drive letter can change. The marker reconnects the same library at its new path.
+            doc['places'] = [p for p in doc['places'] if p['id'] != mark]+[dict(id=mark, path=str(folder))]
+            doc['active'] = mark
+            save_json(self.settings, doc)
+        return self.status()
+
+    def choose(self, ident):
+        with self.lock:
+            doc = self.load()
+            place = next((p for p in doc['places'] if p['id'] == ident), None)
+            if ident != 'default' and place is None:
+                raise ValueError('Choose a listed storage folder.')
+            if place and self.state(place) != 'ready':
+                raise ValueError('Reconnect that folder before using it for new captures.')
+            doc['active'] = ident
+            save_json(self.settings, doc)
+        return self.status()
+
+    def forget(self, ident):
+        """Drop the folder from the list. Its files stay where they are."""
+        with self.lock:
+            doc = self.load()
+            if all(p['id'] != ident for p in doc['places']):
+                raise ValueError('Choose a listed storage folder.')
+            doc['places'] = [p for p in doc['places'] if p['id'] != ident]
+            if doc['active'] == ident:
+                doc['active'] = 'default'
+            save_json(self.settings, doc)
+        return self.status()
+
+    def command(self, body):
+        op = body.get('op')
+        if op == 'add':
+            return self.add(body.get('path'))
+        if op in ('choose', 'forget'):
+            return getattr(self, op)(body.get('place'))
+        raise ValueError('Unknown storage action.')

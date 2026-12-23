@@ -72,13 +72,15 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | GET `captures` | All private capture records for existing integrations. Prefer the index and one selected record for large libraries. |
 | `create` | `{name, mission?}` creates a capture, optionally with a frozen mission snapshot. |
 | `notes` | `{id, name?, client?, operator?, notes?, findings?, limitations?}` updates the private record. |
+| `import-check` | `{id, files: [{name, size}]}` reviews a whole selection without writing. Returns `accepted`, `present` (same name and size already saved), `unsupported`, `problems` with reasons, `required` and `free` bytes, and `short`, the additional bytes needed including the 1 GB reserve. Upload only when `problems` is empty and `short` is 0. |
+| `storage` | `{op, path?, place?}`. `add` creates or reconnects a capture folder at an absolute `path` and uses it for new captures. `choose` and `forget` take a `place` ID from `status`, or `default` for `choose`. `forget` leaves files in place. `browse` returns a job and opens a folder window in the desktop app only. |
 | `upload?id=…&name=…&offset=…&total=…` | URL-encode names. Send raw bytes in order, up to 8 MiB per chunk and 64 GiB per file. The first offset is 0. Check `received` after every call. The final response includes `file` and SHA-256. Never reuse a filename within a capture. |
 | `scan-photo` | `{id, name, sha256}` checks a single original. Read the stored scan status. Serialize requests. Unsupported formats can remain unverified. |
 | `thumbnail` and `inspect-photo` | `{id, name, window?}` returns JPEG pixels for review. For inspection, use integer `[left, top, right, bottom]` edges in the orientation-corrected image. Use `field/photo` for control. |
 | `photo-review` | `{id, name, sha256, reviewRevision?, action, reason?}`. Use `exclude` with a reason or `include` to restore. Remove active control marks before exclusion. Preserve the returned selection revision. |
 | `spacing` | `{id, files, reviewRevision?, group?, model?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `{agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. |
 | `find-targets` | `{id, photo, targetPx, window?}` or `{id, product, revision, targetPx, window?}`. Estimate a 10 to 500 pixel checkerboard. Returns up to 24 `candidates` with a navigation center and JPEG thumbnail. `clearerCount` gives the number of cleaner patterns at the start of the list. `limited` indicates the final list was truncated. No survey register is required. The search neither assigns identities nor records marks. |
-| GET `status` | Ready state, CPU/CUDA mode, threads, free storage and presets. |
+| GET `status` | Ready state, CPU/CUDA mode, threads, presets, `storage` folders with their state and free bytes, and `engineSpace` for the drive that holds Docker's data. A null `engineSpace` means unknown. |
 | `start` and `stop` | `{mode, threads}` with `cpu` or `cuda`, or `{}` to stop. Both return jobs. Active work prevents shutdown. |
 | `open` | Opens the full WebODM desktop tab or provides a private local browser bridge. |
 | GET `options` | Options advertised by the active engine. |
@@ -93,7 +95,7 @@ Download kinds `report` and `packet` contain private processing records. `asset`
 
 ### Reconstruction inputs
 
-Use `{id, preset, options, reviewRevision?, pairedRaw?, controlSource, revision?, cameraInput}`. Presets are `preview`, `survey`, `model`, `vegetation` and `custom`. The configured thread count sets maximum concurrency. A paired RAW/JPEG capture needs `pairedRaw` set to `jpeg` or `both`. Use the current `reviewRevision` for photo selections. Inspect warnings before setting `acceptReadWarnings`. A changed or missing selected original still blocks submission.
+Use `{id, preset, options, reviewRevision?, pairedRaw?, controlSource, revision?, cameraInput}`. Presets are `preview`, `survey`, `model`, `vegetation` and `custom`. The configured thread count sets maximum concurrency. A paired RAW/JPEG capture needs `pairedRaw` set to `jpeg` or `both`. Use the current `reviewRevision` for photo selections. Inspect warnings before setting `acceptReadWarnings`. If Docker's drive has less than two copies of the inputs plus 5 GB free, `submit` is refused unless `acceptLowSpace` is `true`. A changed or missing selected original still blocks submission.
 
 Choose `controlSource` explicitly as `none`, `uploaded` for the original `gcp_list.txt` or `register` for guided control. Supply the current field register `revision` whenever one exists. Keep camera overrides separate. Use `cameraInput: {source: "embedded"}` for the original camera positions. Do not pass file paths as engine options.
 

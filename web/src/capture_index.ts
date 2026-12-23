@@ -2,7 +2,7 @@
 export type CaptureEntry={
  id:string;name:string;created:string;client:string;operator:string;missionName:string;
  fileCount:number;photoCount:number;cameraDates:string[];mapCount:number|null;mapDates:string[];
- practice:boolean;observationCount:number|null;
+ folder?:string;practice:boolean;observationCount:number|null;
  runs:{id:string;status:string;progress?:number|null;assets?:string[]}[];
 };
 export type CaptureIndex={entries:CaptureEntry[];unavailable:number};

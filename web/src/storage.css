@@ -1,0 +1,17 @@
+.capture-storage{border-top:1px solid var(--line);padding:12px 3px 0;font-size:12px;line-height:1.45;min-width:0}
+.capture-storage summary{cursor:pointer;display:grid;gap:2px;min-height:38px;list-style-position:outside}
+.capture-storage summary b{font-weight:600}
+.capture-storage summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+.capture-storage small{color:var(--muted);font-size:12px}
+.capture-storage small.issue{color:#853914;font-weight:600}
+.capture-storage summary:focus-visible{outline:2px solid #00695e;outline-offset:2px}
+.capture-storage ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}
+.capture-storage li label{display:flex;gap:8px;align-items:flex-start}
+.capture-storage li label span{min-width:0;overflow-wrap:anywhere}
+.capture-storage li input{width:auto;margin:3px 0 0;flex:none}
+.capture-storage li small{display:block}
+.capture-storage li button{margin:4px 0 0 22px;padding:2px 0;border:0;background:none;color:var(--green);text-decoration:underline;font-size:12px;min-height:26px}
+.storage-path{display:grid;gap:4px}
+.storage-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.storage-actions button{min-height:34px}
+.capture-folder{color:var(--muted);font-size:12px;overflow-wrap:anywhere}

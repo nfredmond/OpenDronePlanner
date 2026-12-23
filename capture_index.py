@@ -77,7 +77,7 @@ class CaptureIndex:
         owner = atlas.owner
         with atlas.lock, owner.lock:
             active = set()
-            for path in (owner.root/'captures').glob('*/capture.json'):
+            for path in owner.storage.records():
                 cid = path.parent.name
                 try:
                     if not re.fullmatch('[0-9a-f]{32}', cid):
@@ -87,6 +87,8 @@ class CaptureIndex:
                     unavailable += 1
                     continue
                 active.add(cid)
+                if path.parent.parent != owner.storage.default:
+                    item = {**item, 'folder': str(path.parent.parent)}
                 catalog = path.parent/'atlas'/'catalog.json'
                 try:
                     if catalog.exists():

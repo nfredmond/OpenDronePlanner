@@ -122,7 +122,7 @@ class Handler(BaseHTTPRequestHandler):
                         if kind=='client':
                             file=self.server.atlas.handoff(cid,q['delivery'][0]);name='client-map-review.zip'
                         else:
-                            file=self.server.processing.delivery_path(q['delivery'][0]);name='private-flight-record.zip'
+                            file=self.server.processing.delivery_path(cid,q['delivery'][0]);name='private-flight-record.zip'
                         self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Length',str(file.stat().st_size));self.send_header('Cache-Control','no-store');self.send_header('Content-Disposition','attachment; filename="'+name+'"');self.end_headers()
                         with file.open('rb') as source:
                             while chunk:=source.read(1024*1024):self.wfile.write(chunk)
@@ -213,6 +213,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.downloads[ticket]={'query':q,'expires':time.time()+120}
                 result={'url':'/api/processing/download?'+q+'&ticket='+ticket}
             elif path=='/api/processing/delivery': result=self.server.job(lambda:self.server.processing.build_delivery(body))
+            elif path=='/api/processing/import-check': result=self.server.processing.import_check(body)
+            elif path=='/api/processing/storage':
+                if body.get('op')=='browse':
+                    if not self.server.native:raise ValueError('Enter the folder path. The folder window opens in the desktop app.')
+                    result=self.server.job(lambda:self.server.processing.pick_folder(self.server.stop_event))
+                else:result=self.server.processing.storage.command(body)
             elif path=='/api/processing/create': result=self.server.processing.create(body)
             elif path=='/api/processing/notes': result=self.server.processing.notes(body)
             elif path=='/api/processing/start': result=self.server.job(lambda:self.server.processing.start(body))

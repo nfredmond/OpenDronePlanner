@@ -74,7 +74,7 @@ class CaptureTests(unittest.TestCase):
    headers={'Content-Length':'6'}
   with patch.object(self.p,'refresh',return_value=c),patch.object(self.p,'asset_response',return_value=Response(b'raster')):
    result=self.p.build_delivery({'id':self.id,'run':'run','assets':['orthophoto.tif']})
-  with zipfile.ZipFile(self.p.delivery_path(result['id'])) as z:
+  with zipfile.ZipFile(self.p.delivery_path(self.id,result['id'])) as z:
    self.assertEqual(z.read('outputs/orthophoto.tif'),b'raster');checks=json.loads(z.read('output-checksums.json'));self.assertEqual(checks[0]['sha256'],hashlib.sha256(b'raster').hexdigest())
   with patch.object(self.p,'refresh',return_value=c),patch.object(self.p,'asset_response',return_value=Response(b'bad')):
    with self.assertRaisesRegex(ValueError,'incomplete'):self.p.build_delivery({'id':self.id,'run':'run','assets':['orthophoto.tif']})

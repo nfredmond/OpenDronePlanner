@@ -25,6 +25,7 @@ import camera_positions
 import imagery
 import photo_review
 from fieldbook import FieldBook
+from storage import Storage,MARGIN,engine_space,engine_warning,free_bytes,size_text
 import survey
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
@@ -58,6 +59,7 @@ def filename(value):
 class Processing:
     def __init__(self,data):
         self.root=Path(data)/'processing';self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        self.storage=Storage(self.root);self.browse=None;self.browse_lock=threading.Lock()
         self.field=FieldBook(self)
         self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event()
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
@@ -67,7 +69,7 @@ class Processing:
         self.config_path=self.root/'settings.json'
         if not self.config_path.exists(): save_json(self.config_path,{'secret':secrets.token_urlsafe(48),'user':'odp-local','password':secrets.token_urlsafe(40),'gpu':'cpu','threads':min(8,os.cpu_count() or 2)})
         self.config=json.loads(self.config_path.read_text())
-    def capture_path(self,cid): return self.root/'captures'/ident(cid)
+    def capture_path(self,cid): return self.storage.path(ident(cid))
     def read(self,cid):
         capture=json.loads((self.capture_path(cid)/'capture.json').read_text(encoding='utf8'))
         if not isinstance(capture,dict) or capture.get('id')!=cid:
@@ -81,9 +83,9 @@ class Processing:
             else:latest['runs'][index]=run
             self.write(latest)
     def captures(self):
-        return sorted([json.loads(p.read_text()) for p in (self.root/'captures').glob('*/capture.json')],key=lambda c:c['created'],reverse=True)
+        return sorted([json.loads(p.read_text()) for p in self.storage.records()],key=lambda c:c['created'],reverse=True)
     def create(self,body,*,practice=False):
-        cid=uuid.uuid4().hex;p=self.capture_path(cid);(p/'media').mkdir(parents=True,mode=0o700)
+        cid=uuid.uuid4().hex;p=self.storage.new_path(cid);(p/'media').mkdir(parents=True,mode=0o700)
         c={'id':cid,'name':str(body.get('name') or 'Flight capture')[:160],'created':now(),'mission':body.get('mission'),'files':[],'runs':[],'notes':'','client':'','operator':'','findings':'','limitations':''}
         if practice:c['practice']=True
         self.write(c);return c
@@ -92,11 +94,49 @@ class Processing:
             c=self.read(body['id'])
             for key in ('name','notes','client','operator','findings','limitations'): c[key]=str(body.get(key,c.get(key,'')))[:20000]
             self.write(c);return c
+    def import_check(self,body):
+        """Review a whole selection before the first byte is copied. Nothing is written."""
+        rows=body.get('files')
+        if not isinstance(rows,list) or not 0<len(rows)<=50000:raise ValueError('Choose up to 50,000 files at a time.')
+        c=self.read(body['id'])
+        if c.get('practice'):raise ValueError('Create a new capture for flight media. This is the synthetic practice site.')
+        saved={f['name'].casefold():f['size'] for f in c['files']}
+        seen=set();problems=[];present=[];unsupported=[];accepted=[];required=0
+        for row in rows:
+            name,size=(row.get('name'),row.get('size')) if isinstance(row,dict) else (None,None)
+            if not isinstance(name,str) or type(size) is not int:raise ValueError('Each file needs a name and size.')
+            key=name.casefold();reason=''
+            if Path(name).suffix.lower() not in IMAGES|VIDEOS|SIDECARS:
+                unsupported.append(name[:180]);continue
+            try:filename(name)
+            except ValueError:reason='The name has characters that cannot be stored on every computer.'
+            if not reason and key in seen:reason='Two selected files share this name. Import one flight folder at a time.'
+            elif not reason and size<=0:reason='The file is empty.'
+            elif not reason and size>64*1024**3:reason='The file is larger than 64 GB.'
+            elif not reason and key in saved:
+                if saved[key]==size:present.append(name);seen.add(key);continue
+                reason='A different file with this name is already in the capture.'
+            seen.add(key)
+            if reason:problems.append({'name':name[:180],'reason':reason});continue
+            accepted.append(name);required+=size
+        place=self.capture_path(c['id']);free=free_bytes(place)
+        return {'accepted':accepted,'present':present,'unsupported':unsupported,'problems':problems,'required':required,'free':free,
+            'folder':str(place.parent),'short':max(0,required+MARGIN-free),
+            'message':f'These files need {size_text(required)} plus a 1 GB reserve. {place.parent} has {size_text(free)} free.'}
+    def pick_folder(self,stopped):
+        """The native window answers this request with its own folder dialog."""
+        if not self.browse_lock.acquire(False):raise ValueError('A folder window is already open.')
+        try:
+            request={'done':threading.Event(),'path':''};self.browse=request
+            while not request['done'].wait(.25):
+                if stopped.is_set():raise ValueError('The planner is closing.')
+            return {'path':request['path']}
+        finally:self.browse=None;self.browse_lock.release()
     def upload(self,cid,name,offset,total,stream,length):
         filename(name);p=self.capture_path(cid)
         if Path(name).suffix.lower() not in IMAGES|VIDEOS|SIDECARS: raise ValueError('Unsupported media or sidecar format.')
         if not 0<total<=64*1024**3 or not 0<length<=8*1024**2 or offset<0 or offset+length>total: raise ValueError('Invalid upload chunk size.')
-        if shutil.disk_usage(self.root).free<length+1024**3: raise ValueError('Keep at least 1 GB free. Import stopped before the disk filled.')
+        if free_bytes(p)<length+1024**3: raise ValueError('Keep at least 1 GB free. Import stopped before the disk filled.')
         key=hashlib.sha256(name.encode()).hexdigest();part=p/(key+'.upload')
         with self.lock:
             c=self.read(cid)
@@ -132,7 +172,7 @@ class Processing:
         if r.returncode:raise ValueError((r.stderr or r.stdout)[-2500:])
         return r.stdout
     def compose(self,*args,timeout=120,input=None):return self.command(['compose','-p','odp-processing','-f',str(self.compose_path),*args],timeout,input)
-    def status(self):return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'platform':platform.system(),'threads':self.config['threads'],'busy':self.busy.is_set() or self.delivery_lock.locked()}
+    def status(self):return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'busy':self.busy.is_set() or self.delivery_lock.locked()}
     def compose_config(self,mode,port):
         env={'WO_BROKER':'redis://broker:6379','WO_SECRET_KEY':self.config['secret'],'WO_HOST':'127.0.0.1','WO_PORT':str(port),'WO_DEFAULT_NODES':'1','WEB_CONCURRENCY':'2'}
         web={'platform':'linux/amd64','image':WEB_IMAGE,'restart':'no','volumes':['media:/webodm/app/media'],'environment':env}
@@ -233,6 +273,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 with urllib.request.urlopen(req,timeout=45) as r:return decode(r)
             detail=e.read().decode(errors='replace')[:1500]
             raise ValueError(f'WebODM {e.code}: {detail}')
+    def docker_space(self):return engine_space(platform.system(),Path.home(),os.environ.get('LOCALAPPDATA'))
     def options(self):return self.api('processingnodes/options/')
     def run_path(self,c,run):return f"projects/{run['project']}/tasks/{run['task']}/"
     def submit(self,body):
@@ -251,6 +292,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if Path(f['name']).suffix.lower() in ('.tif','.tiff'):
                 photo_review.guard_tiff(self.capture_path(c['id'])/'media'/f['name'])
         if sum(f['kind']=='photo' for f in media)<2 and not any(f['kind']=='video' for f in media):raise ValueError('Import at least two photos or one video. Other records stay in the capture archive.')
+        low=engine_warning(self.docker_space(),sum(f['size'] for f in media))
+        if low and body.get('acceptLowSpace') is not True:raise ValueError(low+' Free space on that drive, or confirm that you want to continue.')
         preset=body.get('preset','survey')
         if preset not in PRESETS:raise ValueError('Unknown processing preset.')
         overrides=body.get('options',{})
@@ -453,7 +496,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             rid=body['run'];run=next(r for r in c['runs'] if r['id']==rid)
             if run['status']!='Completed':raise ValueError('Wait for processing to complete before creating a delivery.')
             if not set(selected)<=set(run.get('assets',[])):raise ValueError('The selected output is not available.')
-            did=uuid.uuid4().hex;folder=self.root/'deliveries';folder.mkdir(exist_ok=True)
+            did=uuid.uuid4().hex;folder=self.capture_path(c['id'])/'deliveries';folder.mkdir(exist_ok=True)
             temp=folder/(did+'.partial');final=folder/(did+'.zip');receipt=[]
             try:
                 with zipfile.ZipFile(temp,'w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
@@ -477,7 +520,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 raise
             return {'id':did,'size':final.stat().st_size,'assets':receipt}
         finally:self.delivery_lock.release()
-    def delivery_path(self,did):
-        p=self.root/'deliveries'/(ident(did)+'.zip')
+    def delivery_path(self,cid,did):
+        p=self.capture_path(cid)/'deliveries'/(ident(did)+'.zip')
         if not p.is_file():raise ValueError('Delivery not found.')
         return p
