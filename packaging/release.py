@@ -1,25 +1,81 @@
-"""Collect only expected platform products; keep native launch evidence separate."""
+"""Collect only installers and matching native launch records for this version and commit."""
+import hashlib
+import json
+import os
 from pathlib import Path
-import hashlib,json,shutil,zipfile
-root=Path(__file__).resolve().parents[1];out=root/'published';out.mkdir(exist_ok=True)
-expected=['OpenDronePlanner-Windows-x64-Setup.exe','OpenDronePlanner-macOS-arm64.dmg','OpenDronePlanner-macOS-x64.dmg','OpenDronePlanner-Linux-x64.deb']
-assets=root/'release-assets';checks=[]
-for name in expected:
- matches=list(assets.rglob(name));assert len(matches)==1,(name,matches)
- target=out/name;shutil.copy2(matches[0],target)
- with target.open('rb') as f:checks.append(hashlib.file_digest(f,'sha256').hexdigest()+'  '+name)
-reports=list(assets.rglob('launch-*.json'));assert len(reports)==4,reports
-for report in reports:
- d=json.loads(report.read_text())
- assert d['passed'] and d['portClosed'],report
- assert all(d['ui'].get(key) for key in ('plan','process','analyze','measure','reopen','export')),report
- screens={'process','map','profile','handoff'}
- if d['ui'].get('webgl2'):screens.add('terrain')
- assert set(d['screenshots'])==screens,report
- for name in screens:
-  image=report.with_name(report.stem+('' if name=='map' else '-'+name)+'.png')
-  assert image.is_file() and image.stat().st_size>5000,image
-with zipfile.ZipFile(out/'native-launch-evidence.zip','w',zipfile.ZIP_DEFLATED) as z:
- for path in assets.rglob('launch-*'):
-  if path.is_file():z.write(path,path.relative_to(assets))
-(out/'SHA256SUMS.txt').write_text('\n'.join(checks)+'\n')
+import re
+import shutil
+import tempfile
+import zipfile
+
+from build_support import check_version
+
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORMS = {
+    'Windows-x64': ('-Setup.exe', 'Windows', 'win32', 'amd64'),
+    'macOS-arm64': ('.dmg', 'Darwin', 'darwin', 'arm64'),
+    'macOS-x64': ('.dmg', 'Darwin', 'darwin', 'x86_64'),
+    'Linux-x64': ('.deb', 'Linux', 'linux', 'x86_64'),
+}
+
+
+def validate(directory, version, revision):
+    installers, evidence = [], []
+    if not re.fullmatch('[a-fA-F0-9]{40}',revision):
+        raise ValueError('A full source revision is required.')
+    for target,(ext,system,platform,machine) in PLATFORMS.items():
+        prefix = 'OpenDronePlanner-'+target
+        folder = directory/prefix
+        binary = folder/(prefix+ext)
+        report = folder/f'launch-{system}.json'
+        if not binary.is_file() or not binary.stat().st_size or not report.is_file():
+            raise ValueError(f'Missing installer or native launch report for {target}.')
+        record = json.loads(report.read_text('utf8'))
+        if (record.get('version') != version or record.get('revision') != revision
+                or record.get('platform') != platform or record.get('machine') != machine):
+            raise ValueError(f'Source, version or architecture mismatch for {target}.')
+        ui = record['ui']
+        if (record.get('passed') is not True or record.get('portClosed') is not True
+                or record.get('stage') != 'complete' or record.get('error')
+                or not all(ui.get(k) is True for k in ('plan','process','analyze','measure','reopen','export'))):
+            raise ValueError(f'Incomplete desktop checks for {target}.')
+        screens = {'process','map','profile','handoff'}
+        if ui.get('webgl2'):
+            screens.add('terrain')
+        if sorted(record['screenshots']) != sorted(screens):
+            raise ValueError(f'Missing screen evidence for {target}.')
+        installers.append(binary)
+        evidence.append(report)
+        for screen in sorted(screens):
+            image = folder/(report.stem+('' if screen=='map' else '-'+screen)+'.png')
+            if not image.is_file() or image.stat().st_size<=5000:
+                raise ValueError(f'Missing image for {target} {screen}.')
+            with image.open('rb') as stream:
+                if stream.read(8)!=b'\x89PNG\r\n\x1a\n':
+                    raise ValueError(f'Invalid image for {target} {screen}.')
+            evidence.append(image)
+    return installers, evidence
+
+
+def collect(directory, output, version, revision):
+    installers, evidence = validate(directory, version, revision)
+    if output.exists():
+        raise ValueError('Use a new output folder to avoid including stale assets.')
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+        folder = Path(staging)/'review'
+        folder.mkdir()
+        for installer in installers:
+            shutil.copy2(installer, folder/installer.name)
+        with zipfile.ZipFile(folder/'native-launch-evidence.zip','w',zipfile.ZIP_DEFLATED) as z:
+            for path in evidence:
+                z.write(path, path.relative_to(directory))
+        checks = []
+        for path in sorted(folder.iterdir()):
+            with path.open('rb') as stream:
+                checks.append(hashlib.file_digest(stream,'sha256').hexdigest()+'  '+path.name)
+        (folder/'SHA256SUMS.txt').write_text('\n'.join(checks)+'\n', encoding='utf8')
+        folder.rename(output)
+
+
+if __name__=='__main__':
+    collect(ROOT/'release-assets', ROOT/'published', check_version(os.environ['RELEASE_TAG']), os.environ['GITHUB_SHA'])

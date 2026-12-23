@@ -10,6 +10,7 @@ import uuid
 import zipfile
 
 import imagery
+from app_version import VERSION
 import map_report
 import map_vectors
 from difference import Difference
@@ -154,7 +155,7 @@ def assemble(atlas,body,verify=False):
         if verify and body.get('metadataReviewed') is not True:
             raise ValueError('Confirm review of the original GeoTIFF and its embedded metadata before sharing it.')
     files.append('SHA256SUMS.txt')
-    packet=dict(format='OpenDronePlanner map report 1',brief=summary,product=public_product(main),
+    packet=dict(format='OpenDronePlanner map report 1',appVersion=VERSION,brief=summary,product=public_product(main),
                 layers=[public_product(p) for p in layers.values()],measurements=measurements_selected,
                 checks=check,warnings=list(dict.fromkeys(warnings)),training=training,files=files)
     packet['review']=survey.digest(packet)

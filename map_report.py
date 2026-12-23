@@ -298,4 +298,4 @@ def render(packet,path,grids=None):
     <section class="methods"><h2>Method and source files</h2><p>{' '.join(methods)}</p>
     <p>These results describe the submitted samples and assumptions. They do not certify a boundary, a survey standard, a payment quantity or compliance with a contract.</p>
     {''.join(provenance)}</section>
-    <footer><b>{tag}</b><span>EPSG:{f['epsg']} · Sources identified by SHA-256</span></footer></body></html>""".encode('utf8')
+    <footer><b>{tag}</b><span>ODP {e(packet.get('appVersion',''))} · EPSG:{f['epsg']} · Sources identified by SHA-256</span></footer></body></html>""".encode('utf8')

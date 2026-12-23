@@ -32,7 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: python -m pip install -r packaging/requirements.txt
-      - run: python -B -m unittest test_planner test_server test_processing test_acquisition test_survey test_atlas test_client_export test_photo_review test_repeat_maps
+      - run: python -B packaging/test_desktop.py
       - run: python packaging/build.py
       - if: runner.os == 'Linux'
         run: |
@@ -86,4 +86,6 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python packaging/release.py
-          gh release create "$RELEASE_TAG" published/* --draft --title "OpenDronePlanner $RELEASE_TAG" --notes-file docs/RELEASE_NOTES.md
+          flags=(--draft --verify-tag)
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" published/* "${flags[@]}" --title "OpenDronePlanner $RELEASE_TAG" --notes-file docs/RELEASE_NOTES.md

@@ -3,11 +3,13 @@ import hashlib
 import json
 import math
 import os
+import platform
 from pathlib import Path
 import sys
 import zipfile
 
 from qt_compat import QTimer
+from app_version import VERSION
 
 # Wait on the actual UI state. A slow graphics context or first-time raster load
 # must not turn a pair of timed button clicks into false launch evidence.
@@ -32,7 +34,7 @@ SCRIPT=r"""
    const res=await fetch('/api/status',{headers:{'X-ODP-Token':window.ODP_TOKEN}});
    const status=await res.json();
    if(!res.ok||!status.offline||location.pathname!=='/')throw Error('Unexpected service');
-   state.pid=status.pid;state.root=status.root;state.ui.plan=!!select('#map');
+   state.pid=status.pid;state.root=status.root;state.version=status.version;state.ui.plan=!!select('#map');
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
@@ -182,8 +184,9 @@ class LaunchCheck:
         self.done=True
         ui=self.state['ui']
         required=('plan','process','analyze','measure','reopen','export')
-        passed=not error and all(ui.get(v) for v in required)
-        report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,
+        passed=not error and self.state.get('version')==VERSION and all(ui.get(v) for v in required)
+        report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,version=VERSION,
+                    machine=platform.machine().lower(),
                     screenshots=self.screens,stage=self.state['stage'],error=error)
         self.output.write_text(json.dumps(report,indent=2),encoding='utf8')
         self.window.close()

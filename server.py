@@ -24,6 +24,7 @@ from terrain import apply_terrain
 from processing import Processing
 from atlas import Atlas
 from background_maps import BackgroundMaps
+from app_version import VERSION
 import photo_review
 from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
 
@@ -103,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
             download_ok=path=='/api/processing/download' and grant and grant['expires']>time.time() and grant['query']==urlsplit(self.path).query.split('&ticket=')[0]
             if not self.authorized() and not download_ok: return self.respond({'error':'Session token required'},403)
             try:
-                if path=='/api/status': result=dict(name='OpenDronePlanner',version='2.0.0',root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
+                if path=='/api/status': result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/options': result=self.server.processing.options()
@@ -246,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.maps.require_online()
                 query=str(body['query'])[:250]
                 def search():
-                    req=urllib.request.Request('https://nominatim.openstreetmap.org/search?'+urlencode(dict(q=query,format='json',limit=5)),headers={'User-Agent':'OpenDronePlanner/1.0 (local desktop mission planner)'})
+                    req=urllib.request.Request('https://nominatim.openstreetmap.org/search?'+urlencode(dict(q=query,format='json',limit=5)),headers={'User-Agent':f'OpenDronePlanner/{VERSION} (https://github.com/nfredmond/OpenDronePlanner)'})
                     with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
                 result=self.server.job(search)
             elif path=='/api/export':

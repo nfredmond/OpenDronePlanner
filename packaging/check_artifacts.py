@@ -1,0 +1,66 @@
+"""Synthetic assembly tests only. Never emit release material or platform acceptance evidence."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+from build_support import check_version
+from release import collect, PLATFORMS, validate
+
+
+class AssemblyTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='odp-synthetic-assembly-')
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.inputs = self.root/'test-data'
+        self.version = check_version()
+        self.rev = 'a'*40
+        for name,(ext,system,platform,machine) in PLATFORMS.items():
+            folder = self.inputs/('OpenDronePlanner-'+name)
+            folder.mkdir(parents=True)
+            (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
+            record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
+                          passed=True, portClosed=True, stage='complete', synthetic=True,
+                          ui=dict(plan=True,process=True,analyze=True,measure=True,reopen=True,export=True),
+                          screenshots=['process','map','profile','handoff'])
+            report=folder/f'launch-{system}.json'
+            report.write_text(json.dumps(record))
+            for part in ['','-process','-profile','-handoff']:
+                (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
+            (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
+            self.record,self.report = record,report
+
+    def test_checked_assets_only(self):
+        out = self.root/'scratch'
+        collect(self.inputs,out,self.version,self.rev)
+        lines=(out/'SHA256SUMS.txt').read_text().splitlines()
+        self.assertEqual(len(lines),5)
+        for entry in lines:
+            digest,name=entry.split('  ')
+            self.assertEqual(hashlib.sha256((out/name).read_bytes()).hexdigest(),digest)
+        with zipfile.ZipFile(out/'native-launch-evidence.zip') as z:
+            self.assertEqual(len(z.namelist()),20)
+            self.assertFalse(any('private' in name for name in z.namelist()))
+            self.assertIsNone(z.testzip())
+        with self.assertRaisesRegex(ValueError,'stale'):
+            collect(self.inputs,out,self.version,self.rev)
+
+    def test_mismatched_artifacts_are_rejected(self):
+        with self.assertRaisesRegex(ValueError,'tag'):check_version('v0.0.0-wrong')
+        for patch in (dict(version='old'),dict(machine='wrong'),dict(portClosed=False),dict(stage='failed'),
+                      dict(ui=self.record['ui']|dict(webgl2=True)),dict(revision='b'*40),
+                      dict(ui=self.record['ui']|dict(export=False))):
+            self.report.write_text(json.dumps(self.record|patch))
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                validate(self.inputs, self.version, self.rev)
+        self.report.write_text(json.dumps(self.record))
+        self.report.with_suffix('.png').unlink()
+        with self.assertRaisesRegex(ValueError,'Missing image'):
+            validate(self.inputs,self.version,self.rev)
+
+
+if __name__=='__main__':
+    unittest.main()

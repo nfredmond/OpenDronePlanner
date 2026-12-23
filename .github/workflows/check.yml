@@ -18,3 +18,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
       - run: .venv/bin/python -B check_planner_mutations.py && .venv/bin/python -B check_mutations.py && .venv/bin/python -B check_processing_mutations.py
+      - run: .venv/bin/python -B check_analysis_mutations.py

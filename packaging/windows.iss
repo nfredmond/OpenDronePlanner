@@ -1,7 +1,9 @@
+#define ODPVersion GetStringFileInfo("..\dist\OpenDronePlanner\OpenDronePlanner.exe", "ProductVersion")
 [Setup]
 AppId=OpenDronePlanner
 AppName=OpenDronePlanner
-AppVersion=2.0.0
+AppVersion={#ODPVersion}
+SetupIconFile=..\build\desktop-resources\OpenDronePlanner.ico
 DefaultDirName={localappdata}\Programs\OpenDronePlanner
 DefaultGroupName=OpenDronePlanner
 PrivilegesRequired=lowest
@@ -18,4 +20,4 @@ Source: "..\dist\OpenDronePlanner\*"; DestDir: "{app}"; Flags: ignoreversion rec
 Name: "{autoprograms}\OpenDronePlanner"; Filename: "{app}\OpenDronePlanner.exe"
 Name: "{autodesktop}\OpenDronePlanner"; Filename: "{app}\OpenDronePlanner.exe"
 [Run]
-Filename: "{app}\OpenDronePlanner.exe"; Description: "Open OpenDronePlanner"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\OpenDronePlanner.exe"; Description: "Launch OpenDronePlanner"; Flags: nowait postinstall skipifsilent

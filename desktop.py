@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from qt_compat import QLockFile, QUrl, Qt, QTimer, QIcon, QDesktopServices, QApplication, QMainWindow, QFileDialog, QMessageBox, QTabWidget, QWebEngineView, QWebEnginePage, QWebEngineProfile, QPrinter, QPrintDialog
 from server import start, DATA, ROOT
+from app_version import VERSION
 
 
 class Page(QWebEnginePage):
@@ -22,7 +23,7 @@ class Page(QWebEnginePage):
 class Window(QMainWindow):
     def __init__(self,service):
         super().__init__(); self.service=service;service.native=True
-        self.setWindowTitle('OpenDronePlanner'); self.setWindowIcon(QIcon(str(ROOT/'web/public/icon.svg'))); self.resize(1480,960)
+        self.setWindowTitle(f'OpenDronePlanner {VERSION}'); self.setWindowIcon(QIcon(str(ROOT/'web/public/icon.svg'))); self.resize(1480,960)
         self.view=QWebEngineView(); self.profile=QWebEngineProfile('opendroneplanner',self)
         self.profile.setPersistentStoragePath(str(DATA/'browser')); self.profile.setCachePath(str(DATA/'cache'))
         self.tabs=QTabWidget()
@@ -71,6 +72,8 @@ if __name__=='__main__':
         sys.exit('Use --offline and an empty, isolated ODP_DATA_DIR for a synthetic launch test.')
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     app=QApplication(sys.argv); app.setDesktopFileName('opendroneplanner')
+    app.setApplicationName('OpenDronePlanner')
+    app.setApplicationVersion(VERSION)
     DATA.mkdir(parents=True,exist_ok=True)
     lock=QLockFile(str(DATA/'desktop.lock'))
     if not lock.tryLock(100):
