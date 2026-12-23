@@ -1,8 +1,9 @@
 import {icon} from './icons';
+import {mountSpacing} from './capture_spacing';
 import {mountCheck,photoEvidence,problem,warningSummary,type Scannable} from './photo_check';
 import {$,binary,esc,options,PixelView,val,type Api} from './workspace';
 
-type FileRecord=Scannable&{width?:number;height?:number;camera?:string;captured?:string;
+type FileRecord=Scannable&{width?:number;height?:number;camera?:string;captured?:string;product?:string;shutter?:string;altitudeType?:string;
  orientation?:number;exposure?:number;gps?:number[];metadataWarning?:string;telemetry?:Record<string,number>};
 export type Omitted={name:string;sha256:string;reason:string;reviewed?:string};
 export type Reviewed={excludedPhotos?:Omitted[];reviewRevision?:string};
@@ -33,7 +34,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
  const filter:[string,string][]=[['','All photos'],['in','Included'],['out','Excluded'],['gps','No GPS'],['duplicates','Matching bytes'],['meta','Metadata issues']];
  filter.push(['warning','File warnings'],['unknown','Other viewer needed'],['texture','Lowest detail first']);
  host.innerHTML=`<div class="photo-heading"><div><h2>Inspect originals</h2><small id="photo-count"></small></div>
-   <div class="studio-actions"><input type="search" id="photo-query" placeholder="Filename or camera" aria-label="Search photos">
+   <div class="studio-actions"><button id="spacing-jump">${icon('map',15)}Photo spacing</button><input type="search" id="photo-query" placeholder="Filename or camera" aria-label="Search photos">
    <select id="photo-filter" aria-label="Filter photos">${options(filter)}</select></div></div>
    <div id="scan-box"></div><div class="camera-strip" id="photo-strip"></div>
    <div class="page-controls"><small id="photo-pages"></small><button id="photo-prev">Previous</button><button id="photo-next">Next</button></div>`;
@@ -60,7 +61,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
  function render(){
    clear();selection();
    const q=val('photo-query').trim().toLowerCase();
-   rows=photos.filter(f=>(f.name+' '+(f.camera||'')).toLowerCase().includes(q)&&matches(f,val('photo-filter')));
+   rows=photos.filter(f=>(f.name+' '+(f.camera||'')+' '+(f.product||'')).toLowerCase().includes(q)&&matches(f,val('photo-filter')));
    if(val('photo-filter')==='texture')rows.sort((a,b)=>a.inspection!.detail!-b.inspection!.detail!);
    const pages=Math.max(1,Math.ceil(rows.length/PHOTOS_PER_PAGE));
    page=Math.min(pages-1,Math.max(page,0));
@@ -116,7 +117,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      <button id="inspect-next" ${index+1===rows.length?'disabled':''}>Next</button>
      <button id="inspect-close" aria-label="Close photo">${icon('close')}</button></div></div>
      <div class="inspect-body"><div class="pixel-view" id="inspect-view"></div>
-     <aside><h3>${esc(f.camera||'Camera unknown')}</h3><p>${esc(f.captured||'Date unknown')}<br>
+     <aside><h3>${esc([f.product,f.camera].filter(Boolean).join(' · ')||'Camera unknown')}</h3><p>${esc(f.captured||'Date unknown')}<br>
      ${f.width?f.width+' × '+f.height:'Unknown dimensions'} · ${exposure(f.exposure)}</p>
      <p>${f.gps?'EXIF position · '+f.gps[1].toFixed(6)+', '+f.gps[0].toFixed(6):'No readable position'}</p>
      ${tallies.get(f.sha256)!>1?'<p class="map-warning">Another photo has identical bytes. Check the filenames before excluding a copy.</p>':''}
@@ -125,7 +126,8 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      ${photoEvidence(f)}
      <button id="inspect-check" class="wide">${f.inspection?'Recheck this photo':'Check this photo'}</button>
      <details><summary>Camera tags and checksum</summary>
-       ${Object.entries(f.telemetry||{}).map(([k,v])=>`<p>${esc(k)} · ${v}</p>`).join('')}
+       ${f.shutter?`<p>Shutter · ${esc(f.shutter)}</p>`:''}${f.altitudeType?`<p>Height source · ${esc(f.altitudeType)}</p>`:''}
+       ${Object.entries(f.telemetry||{}).map(([k,v])=>`<p>${esc(k)} · ${esc(v)}</p>`).join('')}
        <small>SHA-256</small><code>${esc(f.sha256)}</code></details>
      <h3>${excluded?'Excluded from next run':'Included in photo selection'}</h3>
      ${excluded?`<p>${esc(excluded.reason)}</p>`:'<label>Reason for exclusion<input id="inspect-reason" maxlength="180" placeholder="Motion blur, duplicate, obstruction"></label>'}
@@ -148,7 +150,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      try{
        f.inspection=await api<NonNullable<Scannable['inspection']>>('processing/scan-photo',{id:c.id,name:f.name,sha256:f.sha256});
        if(!live)return;
-       scanner.update();dirty=false;locked=false;inspect(active);
+       scanner.update();spacing.refresh();dirty=false;locked=false;inspect(active);
      }catch(e){notes.textContent=e instanceof Error?e.message:String(e);notes.className='map-warning';}
      finally{locked=false;}
    };
@@ -159,7 +161,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
          action:excluded?'include':'exclude',reason:val('inspect-reason'),reviewRevision:c.reviewRevision});
        if(!live)return;
        c.excludedPhotos=answer.excludedPhotos;c.reviewRevision=answer.reviewRevision;updated(answer);
-       selection();dirty=false;locked=false;inspect(active);
+       selection();spacing.refresh();dirty=false;locked=false;inspect(active);
      }catch(e){notes.textContent=e instanceof Error?e.message:String(e);notes.className='map-warning';}
      finally{locked=false;}
    };
@@ -177,13 +179,22 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
  }
  $('photo-query').oninput=$('photo-filter').onchange=()=>{page=0;render();};
  $('photo-prev').onclick=()=>{page--;render();};$('photo-next').onclick=()=>{page++;render();};
+ const spacing=mountSpacing(c,api,name=>{
+   if(!rows.some(f=>f.name===name)){
+     $<HTMLInputElement>('photo-query').value='';
+     $<HTMLSelectElement>('photo-filter').value='';page=0;render();
+   }
+   const index=rows.findIndex(f=>f.name===name);
+   if(index>=0)inspect(index);
+ });
  const scanner=mountCheck($('scan-box'),c.id,photos,api,issues=>{
    if(issues){
      $<HTMLInputElement>('photo-query').value='';
      $<HTMLSelectElement>('photo-filter').value='warning';page=0;
    }
+   if(!issues)spacing.refresh();
    if(!modal)render();
  });
  render();
- return ()=>{live=false;scanner.close();clear();detail?.destroy();modal?.remove();};
+ return ()=>{live=false;scanner.close();spacing.close();clear();detail?.destroy();modal?.remove();};
 }

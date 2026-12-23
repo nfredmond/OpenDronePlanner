@@ -8,8 +8,6 @@ import {bindLibrary,engineBar,library,welcome} from './capture_library';
 import {mountPhotos,reviewSelection,type Reviewed,type Omitted} from './photo_review';
 import {selectedWarnings} from './photo_check';
 import {mountControl,type Summary} from './control';
-import L from 'leaflet';
-import {captureBackground} from './background_maps';
 type FileRecord={name:string;size:number;sha256:string;kind:string;width?:number;height?:number;gps?:number[];camera?:string;metadataWarning?:string;orientation?:number;captured?:string;exposure?:number;focalLength?:number;telemetry?:Record<string,number>};
 type Audit={pairedRaw:string[];duplicates:number;withoutGPS:number;withoutTime:number;rotated:number;cameras:string[];sizes:[number,number][];rtkFlags:Record<string,number>;reportedRanges?:Record<string,[number,number,number]>;hasGeo:boolean};
 type Run={id:string;positions?:Parameters<typeof cameraSummary>[0];photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
@@ -39,7 +37,6 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    preset=prior?.preset||'survey';advanced={};
    if(prior)try{const x=JSON.parse(prior.options);if(x&&!Array.isArray(x)&&typeof x==='object')advanced=x;}catch{/* Keep invalid text editable. */}
  }
- let captureMap:L.Map|null=null;
  let cleanup:(()=>void)|undefined;
  let captures:Capture[]=[],selected:Capture|null=null,engine:Engine|null=null,options:Option[]=[],busy=false,stage='media',advanced:Record<string,unknown>={},preset='survey',poll:ReturnType<typeof setInterval>|null=null;
  const nav=document.createElement('nav');nav.className='workflow-nav';nav.setAttribute('aria-label','Drone workflow');
@@ -66,7 +63,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   const scroll=preserve?root.querySelector('.capture-main')?.scrollTop||0:0;
   const checks=new Map(preserve?Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).map(el=>[el.dataset.run+':'+el.dataset.deliveryAsset,el.checked]):[]);
   const log=preserve&&$('run-log')&&!$('run-log').classList.contains('hidden')?$('run-log').textContent:null;
-  cleanup?.();cleanup=undefined;captureMap?.remove();captureMap=null;
+  cleanup?.();cleanup=undefined;
   root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.freeGB)}<main class="capture-main">
    ${engineBar(engine,settingsOpen)}<div id="processing-message" class="processing-message" role="status"></div>
    ${selected?detail():welcome(!!captures.length)}</main>
@@ -139,12 +136,6 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
     node.addEventListener('field-clean',()=>{edited=false;});
     node.addEventListener('field-edited',()=>{edited=true;});
   }
-  if($('capture-map')){
-   captureMap=L.map('capture-map',{scrollWheelZoom:false,maxZoom:22});captureBackground(captureMap);
-   const positions:L.LatLngTuple[]=[];
-   selected.files.filter(f=>f.gps).forEach(f=>{const point:L.LatLngTuple=[f.gps![1],f.gps![0]];positions.push(point);L.circleMarker(point,{radius:5,color:'#27704d',fillOpacity:.8}).bindPopup(esc(f.name)).addTo(captureMap!);});
-   if(positions.length)captureMap.fitBounds(L.latLngBounds(positions),{padding:[30,30],maxZoom:18});
-  }
   bind('capture-add',async()=>$<HTMLInputElement>('capture-files').click());bind('capture-add-folder',async()=>$<HTMLInputElement>('capture-folder').click());
   const intake=(files:File[])=>{
     if(!files.length)return;
@@ -208,7 +199,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   <dl class="metric-rows">${Object.entries(a.reportedRanges!).map(([k,[lo,hi,count]])=>`<div><dt>${esc(k)}</dt><dd>${lo} to ${hi} · ${count} photos</dd></div>`).join('')}</dl>
   <small>Raw XMP values. Confirm the units, solution codes, fix history and processing corrections in your receiver records.</small></details>`:''}</section>`;
  }
- function media(c:Capture){const photo=c.files.filter(f=>f.kind==='photo'),gps=photo.filter(f=>f.gps);return `<div class="capture-drop" id="capture-drop"><b>Drop your flight media here</b><p>Photos, videos, matching SRT files, ground control and field records. Originals are copied and checksummed.</p><button id="capture-add" class="primary">Choose files</button> <button id="capture-add-folder">Choose folder</button><small>Large files stream in chunks. Source files stay unchanged. Match video.mp4 with video.srt. Use Analyze for finished GeoTIFF maps. Import surveyed targets under Ground control.</small></div><div class="capture-metrics"><article><b>${photo.length}</b>photos</article><article><b>${c.files.filter(f=>f.kind==='video').length}</b>videos</article><article><b>${gps.length} / ${photo.length}</b>photos with readable GPS</article><article><b>${bytes(c.files.reduce((n,f)=>n+f.size,0))}</b>original media</article></div>${photo.length&&gps.length<photo.length?'<p class="notice">Some photos have no readable GPS. Georeferencing may require ground control or a geo.txt file. A successful reconstruction alone does not establish position or accuracy.</p>':''}${photo.length?audit(c):''}${gps.length?'<section class="capture-map-section"><h2>Recorded photo positions</h2><div id="capture-map"></div><small>EXIF positions, not a flight track or proof of complete image overlap.</small></section>':''}<div class="media-table"><table><thead><tr><th>Original file</th><th>Type / camera</th><th>Dimensions</th><th>Size</th><th>GPS</th><th>Time / exposure</th><th>Camera XMP tags</th></tr></thead><tbody>${c.files.map(f=>`<tr title="SHA-256: ${f.sha256}"><td>${esc(f.name)}${f.metadataWarning?`<small>${esc(f.metadataWarning)}</small>`:''}</td><td>${esc(f.camera||f.kind)}</td><td>${f.width?f.width+' × '+f.height:'—'}</td><td>${bytes(f.size)}</td><td>${f.gps?'Present':'Not read'}</td><td>${esc(f.captured||'Unknown')}<small>${f.exposure?'1/'+Math.round(1/f.exposure)+' s':''} ${f.focalLength?f.focalLength+' mm':''}</small></td><td>${Object.entries(f.telemetry||{}).map(([k,v])=>esc(k)+' '+esc(v)).join('<br>')||'Unknown'}</td></tr>`).join('')}</tbody></table></div>`;}
+ function media(c:Capture){const photo=c.files.filter(f=>f.kind==='photo'),gps=photo.filter(f=>f.gps);return `<div class="capture-drop" id="capture-drop"><b>Drop your flight media here</b><p>Photos, videos, matching SRT files, ground control and field records. Originals are copied and checksummed.</p><button id="capture-add" class="primary">Choose files</button> <button id="capture-add-folder">Choose folder</button><small>Large files stream in chunks. Source files stay unchanged. Match video.mp4 with video.srt. Use Analyze for finished GeoTIFF maps. Import surveyed targets under Ground control.</small></div><div class="capture-metrics"><article><b>${photo.length}</b>photos</article><article><b>${c.files.filter(f=>f.kind==='video').length}</b>videos</article><article><b>${gps.length} / ${photo.length}</b>photos with readable GPS</article><article><b>${bytes(c.files.reduce((n,f)=>n+f.size,0))}</b>original media</article></div>${photo.length&&gps.length<photo.length?'<p class="notice">Some photos have no readable GPS. Georeferencing may require ground control or a geo.txt file. A successful reconstruction alone does not establish position or accuracy.</p>':''}${photo.length?audit(c):''}${photo.length?'<section class="capture-map-section" id="spacing-review" tabindex="-1" aria-label="Photo spacing"></section>':''}<div class="media-table"><table><thead><tr><th>Original file</th><th>Type / camera</th><th>Dimensions</th><th>Size</th><th>GPS</th><th>Time / exposure</th><th>Camera XMP tags</th></tr></thead><tbody>${c.files.map(f=>`<tr title="SHA-256: ${f.sha256}"><td>${esc(f.name)}${f.metadataWarning?`<small>${esc(f.metadataWarning)}</small>`:''}</td><td>${esc(f.camera||f.kind)}</td><td>${f.width?f.width+' × '+f.height:'—'}</td><td>${bytes(f.size)}</td><td>${f.gps?'Present':'Not read'}</td><td>${esc(f.captured||'Unknown')}<small>${f.exposure?'1/'+Math.round(1/f.exposure)+' s':''} ${f.focalLength?f.focalLength+' mm':''}</small></td><td>${Object.keys(f.telemetry||{}).length?'<details><summary>'+Object.keys(f.telemetry!).length+' tags</summary>'+Object.entries(f.telemetry!).map(([k,v])=>esc(k)+' '+esc(v)).join('<br>')+'</details>':'Unknown'}</td></tr>`).join('')}</tbody></table></div>`;}
  function processForm(){return `<div class="processing-form"><section><h2>Flight inputs</h2>${reviewSelection(selected!)}
    <label>Ground control source<select id="source-control">
    ${selected?.register||selected?.files.some(f=>f.name==='gcp_list.txt')?'<option value="">Select one source</option>':''}
@@ -278,7 +269,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(active===name&&['analyze','process'].includes(name))return;
    if(active==='process'){
      if(!canSwitch())return;
-     remember();cleanup?.();cleanup=undefined;captureMap?.remove();captureMap=null;
+     remember();cleanup?.();cleanup=undefined;
    }
    if(active==='analyze'&&!analysis.canLeave())return;
    if(active==='analyze')analysis.hide();

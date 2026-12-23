@@ -44,7 +44,8 @@ def dji_position(data):
     """Preserve reported XMP values in DJI and Autel's observed drone namespaces."""
     tags = {}
     for key in ('RtkFlag', 'RtkStdLon', 'RtkStdLat', 'RtkStdHgt', 'RtkDiffAge',
-                'GimbalPitchDegree', 'FlightYawDegree'):
+                'GimbalPitchDegree', 'GimbalYawDegree', 'GimbalRollDegree', 'FlightYawDegree',
+                'RelativeAltitude', 'AbsoluteAltitude', 'FlightXSpeed', 'FlightYSpeed', 'FlightZSpeed'):
         m = re.search(rb'(?<![A-Za-z0-9_-])drone(?:-dji)?:' + key.encode() + rb'\s*=\s*["\x27]([+\-0-9.]{1,24})["\x27]', data)
         if m:
             try:
@@ -56,6 +57,17 @@ def dji_position(data):
     return tags
 
 
+def camera_labels(data):
+    """Only known camera labels. Keep device, owner and serial identifiers out."""
+    result = {}
+    for tag, field in [('ProductName', 'product'), ('AltitudeType', 'altitudeType'), ('ShutterType', 'shutter')]:
+        match = re.search(rb'(?<![A-Za-z0-9_-])drone(?:-dji)?:' + tag.encode() +
+                          rb"""\s*=\s*["']([a-zA-Z0-9 ._+()/-]{1,48})["']""", data)
+        if match and match[1].strip():
+            result[field] = match[1].strip().decode('ascii')
+    return result
+
+
 def metadata(path):
     result = {}
     try:
@@ -63,10 +75,15 @@ def metadata(path):
             ex = im.getexif()
             fields = ex.get_ifd(34665)
             result.update(width=im.width, height=im.height, orientation=int(ex.get(274, 1)),
+                          make=str(ex.get(271, '')).strip('\x00 ')[:100],
                           camera=str(ex.get(272, '')).strip('\x00 ')[:150],
                           captured=str(fields.get(36867, ex.get(36867, '')))[:50],
                           focalLength=positive(fields.get(37386, ex.get(37386))),
                           exposure=positive(fields.get(33434, ex.get(33434))))
+            for tag, key in ((37521, 'subsecond'), (36881, 'timeOffset')):
+                value = fields.get(tag, ex.get(tag))
+                if isinstance(value, str):
+                    result[key] = value.strip('\x00 ')[:20]
             gps = ex.get_ifd(34853)
             if gps.get(2) or gps.get(4):
                 try:
@@ -79,7 +96,9 @@ def metadata(path):
                     result['metadataWarning'] = 'Missing or invalid GPS fields.'
         if path.suffix.lower() in ('.jpg', '.jpeg', '.tiff', '.tif', '.dng'):
             with path.open('rb') as stream:
-                tags = dji_position(stream.read(256 * 1024))
+                header = stream.read(256 * 1024)
+                result.update(camera_labels(header))
+                tags = dji_position(header)
                 if tags:
                     result['telemetry'] = tags
                 if path.suffix.lower() in ('.jpg', '.jpeg'):

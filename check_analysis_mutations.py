@@ -10,6 +10,7 @@ PHOTO = 'test_photo_review.ReviewTests.'
 REPEAT = 'test_repeat_maps.RepeatTests.'
 CAMERA = 'test_camera_positions.PositionTests.'
 VIEWER = 'test_client_viewer.ViewerTests.'
+SPACING = 'test_capture_spacing.CameraReview.'
 
 
 def group(file, baseline, cases):
@@ -25,6 +26,17 @@ if __name__ == '__main__':
             ('camera trigger limit', "interval = max(interval, CAMERAS[s['cameraModel']]['interval'])",
              'interval = interval', FIELD+'test_camera_geometry_timing_and_nadir_visibility'),
             ('mistake scatter for accuracy', 'accuracy=None', 'accuracy=distances[-1]', FIELD+'test_phone_bias_and_wrap'),
+        ]),
+        *group('capture_spacing.py', 'test_capture_spacing', [
+            ('count paired RAW twice', "elif f['name'] in raw:", 'elif False:',
+             SPACING+'test_exclusions_camera_groups_and_omissions'),
+            ('rotate a footprint with the aircraft', "yaw = f['telemetry']['GimbalYawDegree']",
+             "yaw = f['telemetry'].get('FlightYawDegree', 0)",
+             SPACING+'test_footprint_orientation_map_counts_and_explicit_height'),
+            ('assume relative altitude is AGL', 'scale = 2 * agl *', "scale = 2 * usable[0]['telemetry']['RelativeAltitude'] *",
+             SPACING+'test_footprint_orientation_map_counts_and_explicit_height'),
+            ('invent order for tied exposures', 'if len(shots) != 1:', 'if False:',
+             SPACING+'test_ties_and_clock_boundaries_do_not_invent_order'),
         ]),
         *group('survey.py', 'test_survey', [
             ('missing RTK solution', "if role!='reference' and method in ('rtk','ppk')",
@@ -73,6 +85,8 @@ if __name__ == '__main__':
              MAP+'test_visual_relief_window_units_mask_and_bound'),
         ]),
         *group('measurements.py', 'test_atlas', [
+            ('reuse shape outside extent', 'if not (-1e-7<=u<=product', 'if False and not (-1e-7<=u<=product',
+             'test_shape_reuse.ShapeTests.test_reject_wrong_epoch_outside_extent_or_changed_original'),
             ('reverse cut and fill', 'netM3=(positive-negative)', 'netM3=(negative-positive)',
              MAP+'test_volume_distribution_nodata_and_sensitivity'),
             ('count uncovered cells', 'coveragePct=100*valid/total', 'coveragePct=100',

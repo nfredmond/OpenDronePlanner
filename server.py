@@ -190,6 +190,9 @@ class Handler(BaseHTTPRequestHandler):
                 result=photo_review.change(self.server.processing,body)
             elif path=='/api/processing/scan-photo':
                 result=photo_review.scan(self.server.processing,body)
+            elif path=='/api/processing/spacing':
+                from capture_spacing import review
+                result=review(self.server.processing.read(body['id']),body)
             elif path in ('/api/processing/camera-preview','/api/processing/camera-export'):
                 from camera_positions import preview
                 export=path.endswith('camera-export')
