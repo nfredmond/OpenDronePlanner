@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 
 from build_support import check_version
+from launch_contract import complete, screenshots
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORMS = {
@@ -37,11 +38,9 @@ def validate(directory, version, revision):
         ui = record['ui']
         if (record.get('passed') is not True or record.get('portClosed') is not True
                 or record.get('stage') != 'complete' or record.get('error')
-                or not all(ui.get(k) is True for k in ('plan','process','analyze','measure','reopen','export'))):
+                or not complete(ui)):
             raise ValueError(f'Incomplete desktop checks for {target}.')
-        screens = {'process','map','profile','handoff'}
-        if ui.get('webgl2'):
-            screens.add('terrain')
+        screens = screenshots(ui)
         if sorted(record['screenshots']) != sorted(screens):
             raise ValueError(f'Missing screen evidence for {target}.')
         installers.append(binary)

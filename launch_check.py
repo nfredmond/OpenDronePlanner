@@ -10,6 +10,7 @@ import zipfile
 
 from qt_compat import QTimer
 from app_version import VERSION
+from launch_contract import complete, screenshots, verify_viewer
 
 # Wait on the actual UI state. A slow graphics context or first-time raster load
 # must not turn a pair of timed button clicks into false launch evidence.
@@ -35,6 +36,11 @@ SCRIPT=r"""
    const status=await res.json();
    if(!res.ok||!status.offline||location.pathname!=='/')throw Error('Unexpected service');
    state.pid=status.pid;state.root=status.root;state.version=status.version;state.ui.plan=!!select('#map');
+   state.stage='guide';
+   await click('#help');await available('#guide-topic');
+   state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=9&&
+       select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
+   await click('#guide-close');await until(()=>!select('#guide-topic'));
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
@@ -79,7 +85,13 @@ SCRIPT=r"""
    state.ui.reopen=!!select('.elev-chart svg');
    await shot('profile');
    state.stage='handoff';
-   await click('#map-deliver');await click('#ship-all');await click('#ship-review');
+   await click('#map-deliver');await click('#ship-all');await click('#ship-viewer');
+   await available('#ship-earlier');
+   const earlier=select('#ship-earlier');
+   earlier.value=Array.from(earlier.options).find(opt=>opt.textContent.includes('2026-03-16')).value;
+   for(const type of ['input','change'])earlier.dispatchEvent(new Event(type,{bubbles:true}));
+   await click('#ship-earlier-ack');await click('#ship-review');
+   await available('#ship-interactive');
    await available('#ship-zip');
    await shot('handoff');
    await click('#ship-zip');
@@ -94,8 +106,9 @@ SCRIPT=r"""
 
 def verify_archive(path):
     with zipfile.ZipFile(path) as package:
-        contents={'report.html','measurements.csv','map-record.json','profiles.csv','observations.gpkg','SHA256SUMS.txt'}
-        if set(package.namelist())!=contents or package.testzip():
+        contents={'report.html','measurements.csv','map-record.json','profiles.csv','observations.gpkg',
+                  'interactive-map.html','SHA256SUMS.txt'}
+        if sorted(package.namelist())!=sorted(contents) or package.testzip():
             return False
         hashes={name:h for h,name in (v.split('  ') for v in package.read('SHA256SUMS.txt').decode().splitlines())}
         if set(hashes)!=contents-{'SHA256SUMS.txt'}:
@@ -103,7 +116,8 @@ def verify_archive(path):
         if any(hashlib.sha256(package.read(name)).hexdigest()!=d for name,d in hashes.items()):
             return False
         packet=json.loads(package.read('map-record.json'))
-        if not packet['training'] or len(packet['measurements'])!=5:
+        if (not packet['training'] or len(packet['measurements'])!=5
+                or not verify_viewer(packet,package.read('interactive-map.html'))):
             return False
         result=next(r for r in packet['measurements'] if r['title']=='Synthetic desktop span')['result']
         return (math.isclose(result['lengthM'],40,abs_tol=.001) and result['tapeM']==40
@@ -172,6 +186,7 @@ class LaunchCheck:
                     self.window.page.runJavaScript('window.odpLaunch.snapshot=null')
                 if state.get('stage')=='complete' and self.download.is_file():
                     state['ui']['export']=verify_archive(self.download)
+                    state['ui']['viewer']=state['ui']['export']
                     self.finish('' if state['ui']['export'] else 'Synthetic export contents or measurements differ')
                     return
         except Exception as e:
@@ -183,8 +198,8 @@ class LaunchCheck:
         if self.done:return
         self.done=True
         ui=self.state['ui']
-        required=('plan','process','analyze','measure','reopen','export')
-        passed=not error and self.state.get('version')==VERSION and all(ui.get(v) for v in required)
+        passed=(not error and self.state.get('version')==VERSION and complete(ui)
+                and sorted(self.screens)==sorted(screenshots(ui)))
         report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,version=VERSION,
                     machine=platform.machine().lower(),
                     screenshots=self.screens,stage=self.state['stage'],error=error)

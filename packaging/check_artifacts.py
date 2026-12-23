@@ -24,7 +24,8 @@ class AssemblyTests(unittest.TestCase):
             (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
             record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
                           passed=True, portClosed=True, stage='complete', synthetic=True,
-                          ui=dict(plan=True,process=True,analyze=True,measure=True,reopen=True,export=True),
+                          ui=dict(plan=True,guide=True,process=True,analyze=True,measure=True,reopen=True,
+                                  export=True,viewer=True,webgl2=False),
                           screenshots=['process','map','profile','handoff'])
             report=folder/f'launch-{system}.json'
             report.write_text(json.dumps(record))
@@ -52,6 +53,8 @@ class AssemblyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'tag'):check_version('v0.0.0-wrong')
         for patch in (dict(version='old'),dict(machine='wrong'),dict(portClosed=False),dict(stage='failed'),
                       dict(ui=self.record['ui']|dict(webgl2=True)),dict(revision='b'*40),
+                      dict(ui=self.record['ui']|dict(guide=False)),dict(ui=self.record['ui']|dict(viewer=False)),
+                      dict(ui=self.record['ui']|dict(webgl2=None)),
                       dict(ui=self.record['ui']|dict(export=False))):
             self.report.write_text(json.dumps(self.record|patch))
             with self.subTest(patch=patch), self.assertRaises(ValueError):

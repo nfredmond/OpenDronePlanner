@@ -8,6 +8,7 @@ import socket
 import subprocess
 import tempfile
 from build_support import check_version
+from launch_contract import complete, screenshots as required_screens
 
 ROOT=Path(__file__).resolve().parents[1]
 if platform.system()=='Darwin':
@@ -32,13 +33,11 @@ def check(exe,output):
         with socket.socket() as s:
             s.settimeout(3)
             d['portClosed']=s.connect_ex(('127.0.0.1',d['port']))!=0
-        expected={'process','map','profile','handoff'}
-        if d['ui'].get('webgl2'):
-            expected.add('terrain')
+        expected=required_screens(d['ui'])
         screenshots=[report.with_name(report.stem+('' if k=='map' else '-'+k)+'.png') for k in sorted(expected)]
         d['passed']=bool(d['passed'] and result.returncode==0 and d['portClosed'] and d.get('version')==check_version()
-            and set(d['screenshots'])==expected and all(p.is_file() and p.stat().st_size>5000 for p in screenshots)
-            and all(d['ui'].get(k) for k in ('plan','process','analyze','measure','reopen','export')))
+            and sorted(d['screenshots'])==sorted(expected) and all(p.is_file() and p.stat().st_size>5000 for p in screenshots)
+            and complete(d['ui']) and d.get('stage')=='complete' and not d.get('error'))
         output.mkdir(parents=True,exist_ok=True)
         for source in screenshots:
             if source.exists():
