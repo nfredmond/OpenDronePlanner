@@ -20,18 +20,29 @@ synthetic-B.jpg,-121.0001,39,84.63,.030,.050,PPK fixed
 NOTE = 'Synthetic camera centers. WGS 84 ellipsoidal height in meters.'
 
 
-def jpeg():
+def jpeg(secondary=None):
     exif = Image.Exif()
     exif[271] = 'Autel Robotics'
     exif[272] = 'XT705'
     exif[34853] = {1:'N',2:(39.,0.,0.),3:'W',4:(121.,0.,0.),5:b'\0',6:84.51}
     out = io.BytesIO()
-    Image.new('RGB',(32,24),'black').save(out,'JPEG',exif=exif)
+    photo=Image.new('RGB',(32,24),'black')
+    if secondary is None:
+        photo.save(out,'JPEG',exif=exif)
+    else:
+        photo.save(out,'MPO',exif=exif,save_all=True,append_images=[Image.new('RGB',(16,12))])
     tags = (b'xmlns:drone="http://www.dji.com/drone-dji/1.0/" drone:GpsLatitude="39" '
             b'drone:GpsLongtitude="-121" drone:AbsoluteAltitude="84.51" drone:RtkFlag="50" '
             b'drone:RtkStdLon=".009" drone:RtkStdLat=".014" drone:RtkStdHgt=".025"')
     # Standalone synthetic APP1 segment. No camera identity beyond the tested tag schema.
     content = out.getvalue()
+    if secondary is not None:
+        # Pillow writes a little-endian MP index with the second type unspecified.
+        # Set its type using the MPEntry offset stored in the 0xB002 field.
+        start=content.index(b'MPF\x00')+4
+        tag=content.index(b'\x02\xb0\x07\x00',start)
+        pos=start+int.from_bytes(content[tag+8:tag+12],'little')+16
+        content=content[:pos]+secondary.to_bytes(4,'little')+content[pos+4:]
     return content[:2] + b'\xff\xe1'+(len(tags)+2).to_bytes(2,'big')+tags+content[2:]
 
 
@@ -76,6 +87,21 @@ class PositionTests(unittest.TestCase):
                         (b'".009"',b'".000"'),(b'XT705',b'OTHER'),(b'RtkStdHgt',b'BadHeight')]:
             path.write_bytes(good.replace(old,new))
             with self.subTest(field=old),self.assertRaises(ValueError):
+                positions.geotagged_camera(path)
+
+    def test_autel_primary_with_thumbnail_is_one_position(self):
+        path = self.p.capture_path(self.cid)/'media'/'synthetic-A.jpg'
+        expected=positions.geotagged_camera(path)
+        path.write_bytes(jpeg(0x010001))
+        with Image.open(path) as original:
+            self.assertEqual((original.format,original.n_frames),('MPO',2))
+            self.assertTrue(positions.primary_jpeg(original))
+            original.seek(1)
+            self.assertFalse(positions.primary_jpeg(original))
+        self.assertEqual(positions.geotagged_camera(path),expected)
+        for other in (0,0x020001,0x020002,0x020003):
+            path.write_bytes(jpeg(other))
+            with self.subTest(mp_type=other),self.assertRaisesRegex(ValueError,'XT705'):
                 positions.geotagged_camera(path)
 
     def test_csv_import_and_live_review(self):

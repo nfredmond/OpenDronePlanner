@@ -20,6 +20,18 @@ MODES = ('embedded', 'uploaded', 'csv', 'autel')
 MAX_BYTES = 16 * 1024**2
 
 
+def primary_jpeg(image):
+    """XT705 originals can wrap one camera frame and its preview in an MP index."""
+    if image.format == 'JPEG':
+        return True
+    if image.format != 'MPO' or image.tell() != 0 or image.n_frames != 2:
+        return False
+    entries = getattr(image, 'mpinfo', {}).get(0xB002, [])
+    types = [item['Attribute']['MPType'] for item in entries]
+    return (types == ['Baseline MP Primary Image', 'Large Thumbnail (VGA Equivalent)']
+            and entries[0]['DataOffset'] == 0 and entries[0]['Size'] > entries[1]['Size'] > 0)
+
+
 def geotagged_camera(path, expected=None):
     """Read EXIF again. Only the tested Autel schema may use this experimental adapter."""
     with path.open('rb') as stream:
@@ -32,7 +44,7 @@ def geotagged_camera(path, expected=None):
         with Image.open(stream) as im:
             exif = im.getexif()
             make, model = (str(exif.get(k, '')).strip(' \x00') for k in (271, 272))
-            if (im.format != 'JPEG' or make.casefold() != 'autel robotics' or model != 'XT705' or
+            if (not primary_jpeg(im) or make.casefold() != 'autel robotics' or model != 'XT705' or
                     b'xmlns:drone="http://www.dji.com/drone-dji/1.0/"' not in data):
                 raise ValueError('The experimental camera adapter requires original Autel XT705 JPEGs.')
             gps = exif.get_ifd(34853)
