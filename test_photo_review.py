@@ -15,6 +15,9 @@ from test_atlas import tif
 
 class ReviewTests(unittest.TestCase):
     def setUp(self):
+        engine=patch('processing.engine_space',return_value=None)
+        engine.start()
+        self.addCleanup(engine.stop)
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.owner=Processing(Path(tmp.name))
@@ -77,7 +80,7 @@ class ReviewTests(unittest.TestCase):
         sent=[]
         with patch.object(self.owner,'api',side_effect=result), patch.object(self.owner,'options',
                 return_value=[dict(name='max-concurrency')]), patch.object(self.owner,'send_file',
-                side_effect=lambda url,path:sent.append(path.name)):
+                side_effect=lambda url,path,name:sent.append(name)):
             run=self.owner.submit(params|dict(controlSource='none'))['runs'][0]
         self.assertEqual(sent,['frame2.jpg','frame3.jpg'])
         restored=photo_review.change(self.owner,body|dict(action='include',reviewRevision=decision['reviewRevision']))

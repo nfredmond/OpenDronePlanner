@@ -106,6 +106,179 @@ class PlaceTests(StorageCase):
             self.p.read(c['id'])
 
 
+    def test_late_save_cannot_leave_a_partial_record(self):
+        place = self.p.storage.add(str(self.drive))[1]
+        c = self.p.create(dict(name='Synthetic in flight'))
+        held = self.p.read(c['id'])
+        self.p.storage.forget(place['id'])
+        with self.assertRaisesRegex(ValueError, 'not in a listed storage folder'):
+            self.p.write(held)
+        self.assertFalse((self.base/'data/processing/captures'/c['id']).exists())
+        self.p.busy.set()
+        self.p.storage.add(str(self.drive))
+        with self.assertRaisesRegex(ValueError, 'Wait for the current'):
+            self.p.storage_command(dict(op='forget', place=place['id']))
+        self.assertEqual(self.p.read(c['id'])['name'], 'Synthetic in flight')
+
+    def test_copied_library_cannot_replace_a_connected_one(self):
+        self.p.storage.add(str(self.drive))
+        c = self.p.create(dict(name='Synthetic live'))
+        backup = self.base/'backup'
+        shutil.copytree(self.drive/FOLDER, backup/FOLDER)
+        with self.assertRaisesRegex(ValueError, 'is a copy of'):
+            self.p.storage.add(str(backup))
+        self.assertEqual(self.p.capture_path(c['id']), self.drive/FOLDER/c['id'])
+        # Adding the connected folder again is harmless.
+        self.assertEqual(len(self.p.storage.add(str(self.drive))), 2)
+
+    def test_library_flags_a_duplicate_after_it_was_cached(self):
+        from atlas import Atlas
+        atlas = Atlas(self.p)
+        c = self.p.create(dict(name='Synthetic cached'))
+        self.assertEqual(len(atlas.index.library(atlas)['entries']), 1)
+        self.p.storage.add(str(self.drive))
+        shutil.copytree(self.p.capture_path(c['id']), self.drive/FOLDER/c['id'])
+        result = atlas.index.library(atlas)
+        self.assertEqual((result['entries'], result['unavailable']), ([], 2))
+
+
+class MoveTests(StorageCase):
+    def setUp(self):
+        super().setUp()
+        self.cid = self.p.create(dict(name='Synthetic move'))['id']
+        self.upload(self.cid, 'a.jpg', b'first synthetic original')
+        self.upload(self.cid, 'b.srt', b'second synthetic original')
+        self.source = self.p.capture_path(self.cid)
+        self.place = self.p.storage.add(str(self.drive))[1]['id']
+        self.target = self.drive/FOLDER/self.cid
+        # Both test folders share a disk. Take the path used between drives.
+        real = storage.os.stat
+        class Apart:
+            def __init__(self, value, dev):
+                self.value, self.st_dev = value, dev
+            def __getattr__(self, name):
+                return getattr(self.value, name)
+        fake = type('Os', (), dict(__getattr__=lambda _, name: getattr(real_os, name),
+            stat=lambda _, path: Apart(real(path), Path(path).is_relative_to(self.drive))))()
+        real_os = storage.os
+        patcher = patch.object(storage, 'os', fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def contents(self, folder):
+        return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+
+    def move(self):
+        return self.p.move(dict(id=self.cid, place=self.place))
+
+    def unmoved(self, before):
+        self.assertEqual(self.contents(self.source), before)
+        self.assertEqual(sorted(p.name for p in (self.drive/FOLDER).iterdir()), [MARKER])
+        self.assertEqual(self.p.read(self.cid)['name'], 'Synthetic move')
+
+    def test_every_file_arrives_before_the_source_goes(self):
+        before = self.contents(self.source)
+        self.assertEqual(self.move(), dict(id=self.cid, folder=str(self.drive/FOLDER), copied=True))
+        self.assertEqual(self.contents(self.target), before)
+        self.assertFalse(self.source.exists())
+        self.assertEqual(sorted(p.name for p in self.source.parent.iterdir()), [])
+        self.assertEqual(self.p.read(self.cid)['files'][0]['name'], 'a.jpg')
+        with self.assertRaisesRegex(ValueError, 'already in that folder'):
+            self.move()
+        self.place = 'default'
+        self.move()
+        self.assertEqual(self.contents(self.source), before)
+
+    def test_damaged_copy_keeps_the_source(self):
+        before = self.contents(self.source)
+        def corrupt(source, target):
+            if target.name == 'a.jpg':
+                target.write_bytes(b'x'*target.stat().st_size)
+        with patch.object(storage.shutil, 'copystat', side_effect=corrupt), \
+                self.assertRaisesRegex(ValueError, 'does not match'):
+            self.move()
+        self.unmoved(before)
+
+    def test_edits_made_during_the_copy_are_kept(self):
+        real = storage.verified_copy
+        def edit(source, target):
+            real(source, target)
+            if target.name == 'b.srt':
+                self.p.notes(dict(id=self.cid, name='Synthetic edited', notes='Saved during the move'))
+        with patch.object(storage, 'verified_copy', side_effect=edit):
+            try:
+                self.move()
+            except ValueError as error:
+                self.fail('An edit saved during the copy was not carried over: '+str(error))
+        self.assertEqual(self.p.read(self.cid)['notes'], 'Saved during the move')
+        self.assertEqual(self.p.capture_path(self.cid), self.target)
+
+    def test_blocked_switch_puts_everything_back(self):
+        before = self.contents(self.source)
+        real = storage.shift
+        def blocked(source, target):
+            if source == self.source:
+                raise ValueError('A file in this capture is in use.')
+            real(source, target)
+        with patch.object(storage, 'shift', side_effect=blocked), self.assertRaisesRegex(ValueError, 'in use'):
+            self.move()
+        self.unmoved(before)
+
+    def test_space_and_activity_are_checked_first(self):
+        before = self.contents(self.source)
+        with patch.object(storage.shutil, 'disk_usage', return_value=type('Usage', (), dict(free=1024**3))()), \
+                self.assertRaisesRegex(ValueError, '1 GB reserve'):
+            self.move()
+        with self.p.submit_lock, self.assertRaisesRegex(ValueError, 'current upload'):
+            self.move()
+        with self.p.delivery_lock, self.assertRaisesRegex(ValueError, 'current export'):
+            self.move()
+        self.unmoved(before)
+
+
+class RecordTests(StorageCase):
+    def test_reads_and_saves_take_turns(self):
+        import transfer
+        path = self.base/'synthetic.json'
+        value = dict(rows=list(range(4000)))
+        transfer.save_json(path, value)
+        done = threading.Event()
+        problems = []
+        def reader():
+            while not done.is_set():
+                try:
+                    if transfer.read_json(path) != value:
+                        problems.append('partial')
+                except OSError as error:
+                    problems.append(error)
+        workers = [threading.Thread(target=reader) for _ in range(3)]
+        [w.start() for w in workers]
+        try:
+            for _ in range(25):
+                transfer.save_json(path, value)
+        finally:
+            done.set()
+            [w.join() for w in workers]
+        self.assertEqual(problems, [])
+
+    def test_save_waits_for_another_program(self):
+        import transfer
+        path = self.base/'synthetic.json'
+        real = Path.replace
+        calls = []
+        def busy(source, target):
+            calls.append(source)
+            if len(calls) < 3:
+                raise PermissionError('synthetic lock')
+            return real(source, target)
+        with patch.object(Path, 'replace', busy), patch.object(transfer.time, 'sleep'):
+            transfer.save_json(path, dict(saved=True))
+        self.assertEqual(json.loads(path.read_text()), dict(saved=True))
+        with patch.object(Path, 'replace', side_effect=PermissionError), patch.object(transfer.time, 'sleep'), \
+                self.assertRaises(PermissionError):
+            transfer.save_json(path, dict(saved=False))
+
+
 class ImportTests(StorageCase):
     def setUp(self):
         super().setUp()
@@ -121,6 +294,22 @@ class ImportTests(StorageCase):
         bad = self.check(self.cid, ('done.jpg', 6), ('a.jpg', 1), ('A.jpg', 1), ('empty.jpg', 0), ('CON.jpg', 3))
         self.assertEqual([p['name'] for p in bad['problems']], ['done.jpg', 'A.jpg', 'empty.jpg', 'CON.jpg'])
         self.assertEqual((self.p.capture_path(self.cid)/'capture.json').read_bytes(), record)
+        self.assertEqual(sorted(p.name for p in self.p.capture_path(self.cid).iterdir()), ['capture.json', 'media'])
+
+    def test_missing_original_is_restored_only_by_its_exact_bytes(self):
+        self.upload(self.cid, 'IMG.jpg', b'12345')
+        stored = self.p.capture_path(self.cid)/'media/IMG.jpg'
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            self.upload(self.cid, 'IMG.jpg', b'12345')
+        stored.unlink()
+        result = self.check(self.cid, ('img.jpg', 5))
+        self.assertEqual((result['accepted'], result['repairs'], result['present']), (['img.jpg'], ['img.jpg'], []))
+        with self.assertRaisesRegex(ValueError, 'original checksum'):
+            self.upload(self.cid, 'img.jpg', b'54321')
+        self.assertFalse(stored.exists())
+        self.assertTrue(self.upload(self.cid, 'img.jpg', b'12345')['repaired'])
+        self.assertEqual(stored.read_bytes(), b'12345')
+        self.assertEqual([f['name'] for f in self.p.read(self.cid)['files']], ['IMG.jpg'])
         self.assertEqual(sorted(p.name for p in self.p.capture_path(self.cid).iterdir()), ['capture.json', 'media'])
 
     def test_shortfall_counts_the_whole_selection_and_reserve(self):
@@ -198,6 +387,14 @@ class StorageApiTests(test_server.ApiTests):
         self.assertEqual(post('import-check', dict(id=cid, files=[dict(name='a.jpg', size=3)]))[1]['accepted'], ['a.jpg'])
         library = json.loads(self.request('/api/processing/library', headers)[1])
         self.assertEqual(library['entries'][0]['folder'], str((drive/FOLDER).resolve()))
+        code, ticket = post('storage', dict(op='move', id=cid, place='default'))
+        for _ in range(200):
+            state = json.loads(self.request('/api/job/'+ticket['job'], headers)[1])
+            if state.get('done') or 'error' in state:
+                break
+            threading.Event().wait(.02)
+        self.assertEqual((state['result']['id'], state['result']['copied']), (cid, False))
+        self.assertFalse((drive/FOLDER/cid).exists())
         self.assertEqual(post('storage', dict(op='browse'))[0], 400)
         self.assertEqual(post('storage', dict(op='erase'))[0], 400)
 
@@ -216,6 +413,8 @@ class StorageApiTests(test_server.ApiTests):
         processing.browse['done'].set()
         worker.join(5)
         self.assertEqual(result, {'path': 'E:/Synthetic'})
+        code, places = self.request('/api/processing/status', {'X-ODP-Token': self.service.token})
+        self.assertEqual(json.loads(places)['task'], '')
         self.assertIsNone(processing.browse)
 
 

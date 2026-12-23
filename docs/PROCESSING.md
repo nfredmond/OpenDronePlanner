@@ -135,13 +135,19 @@ Locations, image content, point IDs, entered text, reviewer details and selected
 
 Open **New captures save to** in **Process**. Choose a folder, then select **Use this folder**. ODP creates `OpenDronePlanner captures` inside it with a small marker file. Keep the marker with the captures. The app uses it to recognize the library if the drive letter changes, and to avoid writing to a different drive at the same path. To reopen a library, add its folder again.
 
-Captures on a disconnected drive are hidden until it returns. If the chosen folder is missing, ODP will not create new captures anywhere else. **Remove from list** changes only the list. It leaves every file in place. ODP does not move existing captures between folders. Use a library from one computer at a time.
+Captures on a disconnected drive are hidden until it returns. If the chosen folder is missing, ODP will not create new captures anywhere else. **Remove from list** changes only the list. It leaves every file in place. Use a library from one computer at a time. A backup copy of a connected library cannot be added beside it.
+
+To move a capture, open **Media**, choose a folder under **Move this capture to** and select **Move capture**. Between drives, ODP copies each file, reads it back and compares checksums. It removes the earlier copy last. If a file is in use, the space is short or a comparison fails, the original stays where it was. Keep the drive connected until the app reports the new location.
+
+If an original is lost or damaged, choose the same file again in **Media**. ODP restores it only when the bytes match the checksum recorded at import.
 
 Reconstruction also uses the drive that holds Docker's data. On Windows that is normally the system drive, even when captures are elsewhere. WebODM and the processing node each keep a copy of the selected files there, and working files need more. ODP asks you to confirm when free space is less than two copies plus 5 GB. That is a warning level. It does not predict how much a reconstruction will use.
 
+Each run also leaves photos and outputs inside Docker. Save the maps you need in **Analyze** or download them, then use **Remove engine copy** in **Results**. The originals, settings and saved maps remain in the capture. Docker can reuse the space for later runs. On Windows the drive may not show more free space, because Docker's disk file keeps its size.
+
 The app owns Compose project `odp-processing`. Its node accepts one task at a time with a 16 GB memory limit. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
 
-- Back up the complete ODP data directory and the dedicated Docker volumes in a consistent stopped state. Keep settings and generated credentials private. A delivery ZIP is not a recoverable project backup.
+- Back up the complete ODP data directory, any added capture folders and the dedicated Docker volumes in a consistent stopped state. Keep settings and generated credentials private. A delivery ZIP is not a recoverable project backup.
 - After an interrupted session, start the engine to reconnect. Check tasks created in full WebODM as well. Finish or cancel active jobs before stopping services. Never delete volumes to resolve a startup error.
 - Close the desktop normally. No ODP login service is installed. The separate browser development server requires an explicit stop.
 - `--offline` disables physical controller operations. `ODP_LOCAL_MAPS=1` locks the planner to local maps. Neither setting disables Docker, upstream downloads or all external WebODM services.

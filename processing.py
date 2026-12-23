@@ -20,7 +20,7 @@ import urllib.request
 import uuid
 import zipfile
 import engine_review
-from transfer import save_json
+from transfer import read_json,save_json
 import camera_positions
 import imagery
 import photo_review
@@ -45,6 +45,12 @@ GPU_IMAGE='webodm/nodeodx@sha256:ea25acb44e5534c8367b1e967755db51244f0c89d2db7c1
 STATUS={10:'Queued',20:'Processing',30:'Failed',40:'Completed',50:'Canceled'}
 
 
+class EngineError(ValueError):
+    """A refused WebODM request with its HTTP status."""
+    def __init__(self,code,detail):
+        super().__init__(f'WebODM {code}: {detail}');self.code=code
+
+
 def now(): return datetime.now(timezone.utc).isoformat()
 def ident(value):
     if not isinstance(value,str) or not re.fullmatch('[a-f0-9]{32}',value): raise ValueError('Invalid capture identifier.')
@@ -61,7 +67,7 @@ class Processing:
         self.root=Path(data)/'processing';self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.storage=Storage(self.root);self.browse=None;self.browse_lock=threading.Lock()
         self.field=FieldBook(self)
-        self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event()
+        self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event();self.task=''
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
         self.scan_lock=threading.Lock()
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
@@ -71,7 +77,7 @@ class Processing:
         self.config=json.loads(self.config_path.read_text())
     def capture_path(self,cid): return self.storage.path(ident(cid))
     def read(self,cid):
-        capture=json.loads((self.capture_path(cid)/'capture.json').read_text(encoding='utf8'))
+        capture=read_json(self.capture_path(cid)/'capture.json')
         if not isinstance(capture,dict) or capture.get('id')!=cid:
             raise ValueError('Capture identity mismatch. Restore the original record in its own folder.')
         return capture
@@ -83,12 +89,33 @@ class Processing:
             else:latest['runs'][index]=run
             self.write(latest)
     def captures(self):
-        return sorted([json.loads(p.read_text()) for p in self.storage.records()],key=lambda c:c['created'],reverse=True)
+        return sorted([read_json(p) for p in self.storage.records()],key=lambda c:c['created'],reverse=True)
     def create(self,body,*,practice=False):
         cid=uuid.uuid4().hex;p=self.storage.new_path(cid);(p/'media').mkdir(parents=True,mode=0o700)
         c={'id':cid,'name':str(body.get('name') or 'Flight capture')[:160],'created':now(),'mission':body.get('mission'),'files':[],'runs':[],'notes':'','client':'','operator':'','findings':'','limitations':''}
         if practice:c['practice']=True
         self.write(c);return c
+    def damaged(self,cid,f):
+        """A stored original that no longer has its recorded bytes. Size is checked here, content by photo inspection."""
+        path=self.capture_path(cid)/'media'/f['name']
+        return not path.is_file() or path.stat().st_size!=f['size'] or (f.get('inspection') or {}).get('state') in ('changed','missing')
+    def storage_command(self,body):
+        with self.lock:
+            if body.get('op')=='forget' and (self.busy.is_set() or self.delivery_lock.locked()):
+                raise ValueError('Wait for the current upload, export or move to finish before removing a folder.')
+            return self.storage.command(body)
+    def move(self,body,guard=None):
+        """Move one capture to another connected folder. Submissions and exports wait."""
+        cid=ident(body.get('id'))
+        if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload to finish.')
+        try:
+            if not self.delivery_lock.acquire(False):raise ValueError('Wait for the current export or move to finish.')
+            try:
+                def note(text):self.task=text
+                place,copied=self.storage.move(cid,body.get('place'),guard or self.lock,note)
+                return {'id':cid,'folder':str(place.parent),'copied':copied}
+            finally:self.task='';self.delivery_lock.release()
+        finally:self.submit_lock.release()
     def notes(self,body):
         with self.lock:
             c=self.read(body['id'])
@@ -100,8 +127,8 @@ class Processing:
         if not isinstance(rows,list) or not 0<len(rows)<=50000:raise ValueError('Choose up to 50,000 files at a time.')
         c=self.read(body['id'])
         if c.get('practice'):raise ValueError('Create a new capture for flight media. This is the synthetic practice site.')
-        saved={f['name'].casefold():f['size'] for f in c['files']}
-        seen=set();problems=[];present=[];unsupported=[];accepted=[];required=0
+        saved={f['name'].casefold():f for f in c['files']}
+        seen=set();repairs=[];problems=[];present=[];unsupported=[];accepted=[];required=0
         for row in rows:
             name,size=(row.get('name'),row.get('size')) if isinstance(row,dict) else (None,None)
             if not isinstance(name,str) or type(size) is not int:raise ValueError('Each file needs a name and size.')
@@ -114,13 +141,15 @@ class Processing:
             elif not reason and size<=0:reason='The file is empty.'
             elif not reason and size>64*1024**3:reason='The file is larger than 64 GB.'
             elif not reason and key in saved:
-                if saved[key]==size:present.append(name);seen.add(key);continue
-                reason='A different file with this name is already in the capture.'
+                if saved[key]['size']==size:
+                    if not self.damaged(c['id'],saved[key]):present.append(name);seen.add(key);continue
+                    repairs.append(name)
+                else:reason='A different file with this name is already in the capture.'
             seen.add(key)
             if reason:problems.append({'name':name[:180],'reason':reason});continue
             accepted.append(name);required+=size
         place=self.capture_path(c['id']);free=free_bytes(place)
-        return {'accepted':accepted,'present':present,'unsupported':unsupported,'problems':problems,'required':required,'free':free,
+        return {'accepted':accepted,'repairs':repairs,'present':present,'unsupported':unsupported,'problems':problems,'required':required,'free':free,
             'folder':str(place.parent),'short':max(0,required+MARGIN-free),
             'message':f'These files need {size_text(required)} plus a 1 GB reserve. {place.parent} has {size_text(free)} free.'}
     def pick_folder(self,stopped):
@@ -133,16 +162,17 @@ class Processing:
             return {'path':request['path']}
         finally:self.browse=None;self.browse_lock.release()
     def upload(self,cid,name,offset,total,stream,length):
-        filename(name);p=self.capture_path(cid)
+        filename(name)
         if Path(name).suffix.lower() not in IMAGES|VIDEOS|SIDECARS: raise ValueError('Unsupported media or sidecar format.')
         if not 0<total<=64*1024**3 or not 0<length<=8*1024**2 or offset<0 or offset+length>total: raise ValueError('Invalid upload chunk size.')
-        if free_bytes(p)<length+1024**3: raise ValueError('Keep at least 1 GB free. Import stopped before the disk filled.')
-        key=hashlib.sha256(name.encode()).hexdigest();part=p/(key+'.upload')
         with self.lock:
-            c=self.read(cid)
+            p=self.capture_path(cid);c=self.read(cid)
+            if free_bytes(p)<length+1024**3: raise ValueError('Keep at least 1 GB free. Import stopped before the disk filled.')
+            key=hashlib.sha256(name.encode()).hexdigest();part=p/(key+'.upload')
             if c.get('practice'):
                 raise ValueError('Create a new capture for flight media. This is the synthetic practice site.')
-            if any(f['name'].casefold()==name.casefold() for f in c['files']): raise ValueError('This name already exists in the capture. Use a new capture for another flight.')
+            known=next((f for f in c['files'] if f['name'].casefold()==name.casefold()),None)
+            if known and (known['size']!=total or not self.damaged(cid,known)): raise ValueError('This name already exists in the capture. Use a new capture for another flight.')
             if offset==0:
                 with part.open('wb'): pass
             if not part.exists() or part.stat().st_size!=offset: raise ValueError('Upload offset mismatch. Retry this file from the beginning.')
@@ -160,6 +190,12 @@ class Processing:
                     part.unlink(missing_ok=True)
                     raise
             with part.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
+            if known:
+                if digest!=known['sha256']:
+                    part.unlink(missing_ok=True)
+                    raise ValueError('This file does not match the original checksum. Nothing was replaced. Look for another copy of '+known['name']+'.')
+                part.replace(p/'media'/known['name']);known.pop('inspection',None)
+                self.write(c);return {'received':total,'file':known,'repaired':True}
             target=p/'media'/name;part.replace(target)
             meta=self.metadata(target);entry={'name':name,'size':total,'sha256':digest,'kind':'photo' if target.suffix.lower() in IMAGES else 'video' if target.suffix.lower() in VIDEOS else 'sidecar',**meta}
             c['files'].append(entry);c['audit']=imagery.audit(c['files']);self.write(c);return {'received':total,'file':entry}
@@ -172,7 +208,7 @@ class Processing:
         if r.returncode:raise ValueError((r.stderr or r.stdout)[-2500:])
         return r.stdout
     def compose(self,*args,timeout=120,input=None):return self.command(['compose','-p','odp-processing','-f',str(self.compose_path),*args],timeout,input)
-    def status(self):return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'busy':self.busy.is_set() or self.delivery_lock.locked()}
+    def status(self):return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'busy':self.busy.is_set() or self.delivery_lock.locked(),'task':self.task}
     def compose_config(self,mode,port):
         env={'WO_BROKER':'redis://broker:6379','WO_SECRET_KEY':self.config['secret'],'WO_HOST':'127.0.0.1','WO_PORT':str(port),'WO_DEFAULT_NODES':'1','WEB_CONCURRENCY':'2'}
         web={'platform':'linux/amd64','image':WEB_IMAGE,'restart':'no','volumes':['media:/webodm/app/media'],'environment':env}
@@ -272,7 +308,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 req.remove_header('Authorization');req.add_header('Authorization','JWT '+self.token)
                 with urllib.request.urlopen(req,timeout=45) as r:return decode(r)
             detail=e.read().decode(errors='replace')[:1500]
-            raise ValueError(f'WebODM {e.code}: {detail}')
+            raise EngineError(e.code,detail)
     def docker_space(self):return engine_space(platform.system(),Path.home(),os.environ.get('LOCALAPPDATA'))
     def options(self):return self.api('processingnodes/options/')
     def run_path(self,c,run):return f"projects/{run['project']}/tasks/{run['task']}/"
@@ -285,7 +321,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             raise ValueError('Choose JPEG only or include both files for matched RAW and JPEG pairs.')
         omit=photo_review.omissions(c,body,paired)
         if body.get('controlSource')=='uploaded':
-            photo_review.check_sidecar(self.capture_path(c['id'])/'media'/'gcp_list.txt',omit)
+            sidecar=next((f['name'] for f in c['files'] if f['name'].casefold()=='gcp_list.txt'),'gcp_list.txt')
+            photo_review.check_sidecar(self.capture_path(c['id'])/'media'/sidecar,omit)
         media=[f for f in c['files'] if f['name'] not in omit and Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'}]
         scan_warnings=photo_review.submission_warnings(media,body)
         for f in media:
@@ -320,29 +357,35 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
         self.busy.set()
         run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}
+        frozen=None
         try:
-            frozen=self.field.freeze(c,run,book,generated)
+            folder=self.field.freeze(c,run,book,generated)
             if geo is not None:
-                (frozen/'geo.txt').write_bytes(geo)
+                (folder/'geo.txt').write_bytes(geo)
+            frozen=folder
             project=self.api('projects/',{'name':c['name'],'description':'OpenDronePlanner capture '+c['id']})
             run['project']=project['id']
             task=self.api(f"projects/{project['id']}/tasks/",{'name':c['name'],'partial':True,'auto_processing_node':True,'options':[{'name':k,'value':v} for k,v in opts.items()]})
             run['task']=task['id'];self.save_run(c['id'],run)
             for f in media:
-                p=(frozen if f['kind']=='generated' else self.capture_path(c['id'])/'media')/f['name']
+                p=(frozen if f['kind']=='generated' else self.capture_path(c['id'])/'media')/f.get('stored',f['name'])
                 with p.open('rb') as source:
                     if hashlib.file_digest(source,'sha256').hexdigest()!=f['sha256']:raise ValueError('An imported file changed on disk: '+f['name'])
-                self.send_file(self.run_path(c,run)+'upload/',p)
+                self.send_file(self.run_path(c,run)+'upload/',p,f['name'])
                 run['uploaded']+=1;self.save_run(c['id'],run)
             response=self.api(self.run_path(c,run)+'commit/',{})
             run['status']=STATUS.get(response.get('status'),'Queued');self.save_run(c['id'],run);return self.read(c['id'])
         except Exception as e:
+            if frozen is None:
+                # Nothing reached the engine. Do not record a run without its exact inputs.
+                shutil.rmtree(self.capture_path(c['id'])/'run-inputs'/run['id'],ignore_errors=True)
+                raise
             run['status']='Upload failed';run['error']=str(e)
             self.save_run(c['id'],run);raise
         finally:self.busy.clear();self.submit_lock.release()
-    def send_file(self,path,file):
+    def send_file(self,path,file,name):
         boundary='odp'+uuid.uuid4().hex
-        head=(f'--{boundary}\r\nContent-Disposition: form-data; name="images"; filename="{file.name}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
+        head=(f'--{boundary}\r\nContent-Disposition: form-data; name="images"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
         tail=f'\r\n--{boundary}--\r\n'.encode();conn=http.client.HTTPConnection('127.0.0.1',self.port,timeout=180)
         try:
             conn.putrequest('POST','/api/'+path);conn.putheader('Authorization','JWT '+self.token);conn.putheader('Content-Type','multipart/form-data; boundary='+boundary);conn.putheader('Content-Length',str(len(head)+file.stat().st_size+len(tail)));conn.endheaders();conn.send(head)
@@ -375,8 +418,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             c=self.read(cid)
             if not self.ready:return c
             for run in c['runs']:
-                if 'task' not in run or run['status'] in ('Uploading','Upload failed'):continue
-                t=self.api(self.run_path(c,run))
+                if 'task' not in run or run.get('engineRemoved') or run['status'] in ('Uploading','Upload failed'):continue
+                try:t=self.api(self.run_path(c,run))
+                except EngineError as error:
+                    if error.code!=404:raise
+                    # Deleted in the full WebODM window. Other runs in this capture stay usable.
+                    self.forget_task(run);continue
                 if run['status']=='Completed' and (t.get('status')!=40 or t.get('processing_time')!=run.get('processingTime')):
                     run['upstreamChanged']=True
                     run.pop('shotRecord',None)
@@ -386,18 +433,33 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             self.write(c)
             changed=False
             for run in c['runs']:
+                if run.get('engineRemoved'):continue
                 previous=run.get('shotRecord'),run.get('engineReview')
                 self.count_shots(cid,run)
                 engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG))
                 changed |= previous!=(run.get('shotRecord'),run.get('engineReview'))
             if changed:self.write(c)
             return c
+    @staticmethod
+    def forget_task(run):
+        """The recorded inputs, settings and metrics stay. The engine no longer has outputs to offer."""
+        run['engineRemoved']=now();run['assets']=[]
+        if run['status'] in ('Queued','Processing'):run['status']='Removed'
     def control(self,body):
         c=self.read(body['id']);run=next(r for r in c['runs'] if r['id']==body['run'])
         action=body['action']
-        if action not in ('cancel','restart'):raise ValueError('Unsupported task action.')
-        if self.busy.is_set():raise ValueError('Wait for the current upload to finish.')
-        self.api(self.run_path(c,run)+action+'/',{})
+        if action not in ('cancel','restart','remove'):raise ValueError('Unsupported task action.')
+        if self.busy.is_set() or self.delivery_lock.locked():raise ValueError('Wait for the current upload or export to finish.')
+        if 'task' not in run or run.get('engineRemoved'):raise ValueError('The engine has no copy of this run.')
+        if action=='remove' and run['status'] not in ('Completed','Failed','Canceled','Upload failed'):
+            raise ValueError('Cancel this run or wait for it to finish before removing its engine copy.')
+        try:self.api(self.run_path(c,run)+action+'/',{})
+        except EngineError as error:
+            if action!='remove' or error.code!=404:raise
+        if action=='remove':
+            with self.lock:
+                current=self.read(c['id']);self.forget_task(survey.lookup(current['runs'],run['id']))
+                self.write(current);return current
         if action=='restart':
             with self.lock:
                 current=self.read(c['id'])

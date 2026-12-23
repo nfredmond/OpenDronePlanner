@@ -1,4 +1,5 @@
 """Private, versioned map snapshots and measurements stored separately from flight media."""
+from contextlib import contextmanager
 from datetime import date
 import hashlib
 import json
@@ -18,7 +19,7 @@ import survey
 import client_export
 import map_report
 import quantities
-from transfer import save_json
+from transfer import save_json, read_json
 
 MAX_BYTES = 64 * 1024**3
 FREE_MARGIN = 1024**3
@@ -93,6 +94,12 @@ class Atlas:
         self.lock = threading.RLock()
         self.index = CaptureIndex()
 
+    @contextmanager
+    def custody(self):
+        """Hold every map and capture record still while a capture changes folders."""
+        with self.lock, self.owner.lock:
+            yield
+
     def folder(self, cid):
         root=self.owner.capture_path(cid)
         if not (root/'capture.json').is_file():
@@ -102,7 +109,7 @@ class Atlas:
     def read(self, cid, revision=None):
         path = self.folder(cid) / 'catalog.json'
         if path.exists():
-            doc = json.loads(path.read_text(encoding='utf8'))
+            doc = read_json(path)
             if doc['id'] != cid or doc.get('revision') != stamp(doc):
                 raise ValueError('The map catalog has changed on disk. Restore its saved copy before continuing.')
         else:

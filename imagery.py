@@ -130,4 +130,4 @@ def audit(files):
     return dict(pairedRaw=pairs, duplicates=sum(n - 1 for n in counts.values()),
                 withoutGPS=sum(not f.get('gps') for f in photos), withoutTime=sum(not f.get('captured') for f in photos),
                 rotated=sum(f.get('orientation', 1) != 1 for f in photos), cameras=cameras, sizes=sizes,
-                rtkFlags=dict(flags), reportedRanges=ranges, hasGeo=any(f['name'] == 'geo.txt' for f in files))
+                rtkFlags=dict(flags), reportedRanges=ranges, hasGeo=any(f['name'].casefold() == 'geo.txt' for f in files))

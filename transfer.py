@@ -16,6 +16,8 @@ import re
 import subprocess
 import tempfile
 import sys
+import threading
+import time
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
@@ -34,6 +36,16 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+# Windows refuses to replace a file while another thread is reading it.
+RECORDS = threading.Lock()
+
+
+def read_json(path: Path):
+    with RECORDS:
+        text = path.read_text(encoding='utf8')
+    return json.loads(text)
+
+
 def save_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix('.tmp')
@@ -41,7 +53,16 @@ def save_json(path: Path, value: object) -> None:
         json.dump(value, output, indent=2)
         output.flush()
         os.fsync(output.fileno())
-    temporary.replace(path)
+    for pause in (.01, .03, .1, .3, 1, None):
+        try:
+            with RECORDS:
+                temporary.replace(path)
+            return
+        except PermissionError:
+            # Backup and security programs can hold a file open briefly.
+            if pause is None:
+                raise
+            time.sleep(pause)
 
 
 @dataclass(frozen=True)

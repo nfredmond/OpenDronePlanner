@@ -2,7 +2,7 @@ import {esc} from './workspace';
 import './storage.css';
 
 export type Place={id:string;path:string;state:'ready'|'missing'|'different';free:number|null;active:boolean};
-export type ImportCheck={accepted:string[];present:string[];unsupported:string[];problems:{name:string;reason:string}[];
+export type ImportCheck={accepted:string[];repairs:string[];present:string[];unsupported:string[];problems:{name:string;reason:string}[];
  required:number;free:number;folder:string;short:number;message:string};
 export type EngineSpace={path:string;free:number}|null;
 /** Same rule as the service: two stored copies plus 5 GB. Unknown stays unknown. */
@@ -59,6 +59,43 @@ export function bindStorage(api:Api,job:Job,perform:(fn:()=>Promise<void>)=>void
  });
  panel.querySelectorAll<HTMLInputElement>('[name=storage-place]').forEach(r=>r.onchange=()=>send({op:'choose',place:r.value},'New captures will save to the selected folder.'));
  panel.querySelectorAll<HTMLButtonElement>('[data-forget]').forEach(b=>b.onclick=()=>send({op:'forget',place:b.dataset.forget},'Folder removed from the list. Its files were not changed.'));
+}
+export function moveForm(places:Place[],current:string){
+ const others=places.filter(p=>p.state==='ready'&&p.path!==current);
+ return others.length?`<div class="capture-move"><label>Move this capture to<select id="move-place">${others.map(p=>`<option value="${p.id}">${esc(p.path)}${p.free===null?'':' · '+gb(p.free)+' free'}</option>`).join('')}</select></label>
+  <button id="move-capture">Move capture</button></div>`:'';
+}
+export function bindMove(id:string,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+ const button=document.querySelector<HTMLButtonElement>('#move-capture'),place=document.querySelector<HTMLSelectElement>('#move-place');
+ if(!button||!place)return;
+ button.onclick=()=>{
+   if(!window.confirm('Move this capture to '+place.selectedOptions[0].text+'? Between drives, every file is copied and compared before the earlier copy is removed.'))return;
+   perform(async()=>{
+     button.disabled=true;
+     try{
+       const moved=await job<{folder:string;copied:boolean}>('storage',{op:'move',id,place:place.value});
+       await done('Capture moved to '+moved.folder+'.'+(moved.copied?' Every file matched before the earlier copy was removed.':''));
+     }finally{button.disabled=false;}
+   });
+ };
+}
+/** Read dropped folders too. The browser lists a folder as one file with no content. */
+export async function droppedFiles(data:DataTransfer){
+ const entries=Array.from(data.items).map(i=>i.webkitGetAsEntry?.()).filter((e):e is FileSystemEntry=>!!e);
+ if(!entries.some(e=>e.isDirectory))return Array.from(data.files);
+ const files:File[]=[];
+ const walk=async(entry:FileSystemEntry):Promise<void>=>{
+   if(entry.isFile){files.push(await new Promise<File>((ok,fail)=>(entry as FileSystemFileEntry).file(ok,fail)));return;}
+   const reader=(entry as FileSystemDirectoryEntry).createReader();
+   for(;;){
+     // Each call returns a limited batch. An empty one marks the end.
+     const batch=await new Promise<FileSystemEntry[]>((ok,fail)=>reader.readEntries(ok,fail));
+     if(!batch.length)return;
+     for(const child of batch)await walk(child);
+   }
+ };
+ for(const entry of entries)await walk(entry);
+ return files;
 }
 /** Stop before the first byte if anything in the selection needs a decision. */
 export function reviewImport(check:ImportCheck){

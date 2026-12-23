@@ -133,7 +133,7 @@ Exclusion checks use straight route segments. Curved turns, takeoff/return behav
 - These files are outside the source repository. An ODP project can contain the original imported KMZ, so treat exported projects as flight data.
 - Choose **Local maps** or set `ODP_LOCAL_MAPS=1` before launch to disable online basemaps, place search and USGS lookups. The `--offline` option only disables controller access.
 - Online basemaps contact OpenStreetMap, Esri or USGS. Place search sends the entered query to Nominatim. The USGS terrain button sends route coordinates to the 3DEP service. Local GeoTIFF processing stays on the computer.
-- Capture media, field records, map copies and manifests live in `~/.local/share/opendroneplanner/processing/`. Processing databases and generated products also live in local Docker volumes named `odp-processing_*`. Back up both locations.
+- Capture media, field records, map copies and manifests live in `~/.local/share/opendroneplanner/processing/`, or in the folder shown under **New captures save to** if you choose another drive. Processing databases and generated products also live in local Docker volumes named `odp-processing_*`. Back up every location you use.
 - On Windows/macOS the default data folder is also `.local/share/opendroneplanner` within your home folder. `ODP_DATA_DIR` can override it.
 - The dedicated WebODM account is generated locally. Its credentials stay in local settings. Engine images download from public registries. WebODM viewers and optional upstream services may contact their map/service providers.
 - ODP adds no telemetry or external AI API. Reports, interactive maps, project files and archives can reveal locations. Review each delivery before sharing.

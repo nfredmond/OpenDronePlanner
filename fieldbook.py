@@ -1,9 +1,8 @@
 """Capture-scoped control register. Source CSVs and run snapshots stay private."""
 import hashlib
-import json
 from pathlib import Path
 
-from transfer import save_json
+from transfer import read_json, save_json
 import survey
 import checkerboard
 
@@ -19,7 +18,7 @@ class FieldBook:
         meta = c.get('register')
         if not meta:
             return None
-        book = json.loads((self.folder(c) / (meta['id'] + '.json')).read_text(encoding='utf8'))
+        book = read_json(self.folder(c) / (meta['id'] + '.json'))
         basis = {k:v for k,v in book.items() if k not in ('revision','id','marks')}
         if (survey.digest(basis) != meta['id'] or book['id'] != meta['id']
                 or survey.digest([book['id'], book['marks']]) != meta['revision']
@@ -71,7 +70,7 @@ class FieldBook:
             # Returning to the same exact register restores its saved photo observations.
             prior=path/(candidate['id']+'.json')
             if prior.exists():
-                saved=json.loads(prior.read_text(encoding='utf8'))
+                saved=read_json(prior)
                 candidate['marks']=saved['marks']
                 candidate['revision']=survey.digest([candidate['id'],candidate['marks']])
                 if candidate['revision']!=saved['revision']:
@@ -90,13 +89,23 @@ class FieldBook:
                 raise ValueError('This photo is excluded from processing. Include it in Media before marking.')
             book=survey.mark(book,c['files'],body)
         c['register']=survey.book_summary(book,c['files'])
-        save_json(self.folder(c)/(book['id']+'.json'), book)
-        self.owner.write(c)
+        record=self.folder(c)/(book['id']+'.json')
+        previous=record.read_bytes() if record.exists() else None
+        save_json(record, book)
+        try:
+            self.owner.write(c)
+        except Exception:
+            # The capture names the exact revision. Keep the pair together.
+            if previous is None:
+                record.unlink(missing_ok=True)
+            else:
+                record.write_bytes(previous)
+            raise
         return dict(book=book,summary=c['register'])
 
     def prepare(self,c,body,media,options):
         book=self.read(c)
-        uploaded=next((f for f in c['files'] if f['name']=='gcp_list.txt'),None)
+        uploaded=next((f for f in c['files'] if f['name'].casefold()=='gcp_list.txt'),None)
         choice=body.get('controlSource',None if book or uploaded else 'none')
         if choice not in ('uploaded','register','none'):
             raise ValueError('Choose a control source. Select none, the uploaded gcp_list.txt or the register.')
@@ -109,7 +118,8 @@ class FieldBook:
         if options.get('gcp'):
             raise ValueError('Choose a control source instead of passing a file path.')
         if choice=='uploaded':
-            media.append(uploaded)
+            # The engine recognizes this exact name. The original keeps its own.
+            media.append({**uploaded,'name':'gcp_list.txt','stored':uploaded['name']})
         generated=survey.control_bytes(book,media) if choice=='register' else None
         if generated:
             media.append(dict(name='gcp_list.txt',kind='generated',size=len(generated),
@@ -144,13 +154,15 @@ class FieldBook:
         if source['type']=='file':
             reasons.append('External processing history is unverified.')
         for run in c['runs']:
+            if run.get('status')=='Upload failed' and 'task' not in run:
+                continue  # No engine task ever received these inputs.
             control=run.get('control',{})
             if control.get('source') in (None,'uploaded'):
                 reasons.append('A run has unverified or external control history.')
                 continue
             if control['source']=='register':
                 path=self.owner.capture_path(c['id'])/'run-inputs'/run['id']/'register.json'
-                saved=json.loads(path.read_text(encoding='utf8'))
+                saved=read_json(path)
                 basis={k:v for k,v in saved.items() if k not in ('id','marks','revision')}
                 if (control['register']!=survey.digest(basis) or
                         control['revision']!=survey.digest([control['register'],saved['marks']])):

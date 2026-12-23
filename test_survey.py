@@ -81,6 +81,9 @@ class SurveyTests(unittest.TestCase):
 
 class RegisterTests(unittest.TestCase):
     def setUp(self):
+        engine=patch('processing.engine_space',return_value=None)
+        engine.start()
+        self.addCleanup(engine.stop)
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.p=Processing(temp.name)
@@ -143,14 +146,37 @@ class RegisterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'three distinct'):
             survey.control_bytes(self.current,files)
 
+    def test_uppercase_control_file_is_offered_and_sent_under_the_engine_name(self):
+        self.upload('GCP_LIST.TXT',b'External synthetic file')
+        self.p.ready=True
+        sent={}
+        with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]), \
+                patch.object(self.p,'api',side_effect=lambda path,body=None,**kw:{'id':'synthetic','status':10}), \
+                patch.object(self.p,'send_file',side_effect=lambda path,file,name:sent.update({name:file.read_bytes()})):
+            run=self.p.submit(dict(id=self.cid,preset='custom',controlSource='uploaded',revision=self.current['revision']))['runs'][-1]
+        self.assertEqual(sent['gcp_list.txt'],b'External synthetic file')
+        self.assertEqual(run['control']['hash'],hashlib.sha256(b'External synthetic file').hexdigest())
+
+    def test_failed_capture_save_restores_the_matching_register(self):
+        before=self.current['revision']
+        with patch.object(self.p,'write',side_effect=OSError('Synthetic full disk')),self.assertRaises(OSError):
+            self.mark('A',0,x=3,y=3)
+        self.assertEqual(self.p.field.read(self.p.read(self.cid))['revision'],before)
+
+    def test_run_without_an_engine_task_does_not_block_checks(self):
+        c=self.p.read(self.cid)
+        c['runs']=[dict(id='f'*32,status='Upload failed',control=dict(source='register',register='x',revision='y'))]
+        self.p.write(c)
+        self.assertEqual(len(self.p.field.history(c,self.current,dict(source=dict(type='file')))),1)
+
     def test_exact_submission_and_restart(self):
         self.all_marks()
         self.upload('gcp_list.txt',b'External file only')
         p=self.p
         p.ready=True
         inputs={}
-        def send(path,file):
-            inputs[file.name]=file.read_bytes()
+        def send(path,file,name):
+            inputs[name]=file.read_bytes()
         def api(path,body=None,*,limit=None):
             if path.endswith('output/?line=0'):
                 self.assertIsNotNone(limit)

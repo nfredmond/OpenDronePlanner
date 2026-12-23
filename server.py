@@ -218,7 +218,9 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get('op')=='browse':
                     if not self.server.native:raise ValueError('Enter the folder path. The folder window opens in the desktop app.')
                     result=self.server.job(lambda:self.server.processing.pick_folder(self.server.stop_event))
-                else:result=self.server.processing.storage.command(body)
+                elif body.get('op')=='move':
+                    result=self.server.job(lambda:self.server.processing.move(body,self.server.atlas.custody()))
+                else:result=self.server.processing.storage_command(body)
             elif path=='/api/processing/create': result=self.server.processing.create(body)
             elif path=='/api/processing/notes': result=self.server.processing.notes(body)
             elif path=='/api/processing/start': result=self.server.job(lambda:self.server.processing.start(body))

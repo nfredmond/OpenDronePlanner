@@ -48,6 +48,9 @@ def jpeg(secondary=None):
 
 class PositionTests(unittest.TestCase):
     def setUp(self):
+        engine=patch('processing.engine_space',return_value=None)
+        engine.start()
+        self.addCleanup(engine.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.p = Processing(tmp.name)
@@ -167,7 +170,7 @@ class PositionTests(unittest.TestCase):
         media = {}
         with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]), \
              patch.object(self.p,'api',return_value={'id':'synthetic','status':40}), \
-             patch.object(self.p,'send_file',side_effect=lambda _,p:media.update({p.name:p.read_bytes()})):
+             patch.object(self.p,'send_file',side_effect=lambda _,p,name:media.update({name:p.read_bytes()})):
             for bad in [{'geo':'unreviewed'},{'gps-accuracy':1},{'gps-z-offset':3}]:
                 with self.subTest(option=bad),self.assertRaisesRegex(ValueError,'camera'):
                     self.p.submit(form|dict(options=bad))

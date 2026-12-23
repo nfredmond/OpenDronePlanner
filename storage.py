@@ -1,4 +1,5 @@
 """Folders that hold captures. Each added folder is marked, so another drive cannot stand in for it."""
+import hashlib
 import json
 import os
 import re
@@ -7,11 +8,12 @@ import threading
 import uuid
 from pathlib import Path
 
-from transfer import save_json
+from transfer import read_json, save_json
 
 MARKER = 'odp-storage.json'
 FOLDER = 'OpenDronePlanner captures'
 MARGIN = 1024**3
+LATE = 64*1024**2
 CID = re.compile('[0-9a-f]{32}')
 
 
@@ -64,6 +66,48 @@ def engine_warning(space, size):
             "Reuse of space inside Docker's own disk is not counted.")
 
 
+def listing(folder):
+    """Size and time of every regular file, by relative path."""
+    rows = {}
+    for path in sorted(folder.rglob('*')):
+        if path.is_symlink():
+            raise ValueError('This capture contains a link: '+path.name+'. Move it by hand.')
+        if path.is_file():
+            stat = path.stat()
+            rows[path.relative_to(folder).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return rows
+
+
+def verified_copy(source, target):
+    """Read the written bytes back and compare them with the source."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    with source.open('rb') as reader, target.open('wb') as writer:
+        while block := reader.read(4*1024**2):
+            digest.update(block)
+            writer.write(block)
+        writer.flush()
+        os.fsync(writer.fileno())
+    shutil.copystat(source, target)
+    with target.open('rb') as reader:
+        if hashlib.file_digest(reader, 'sha256').digest() != digest.digest():
+            raise ValueError(f'The copy of {source.name} does not match. Nothing was moved. Check the destination drive.')
+
+
+def shift(source, target):
+    try:
+        source.rename(target)
+    except OSError as error:
+        raise ValueError('A file in this capture is in use. Nothing was moved. Close other views of it and try again.') from error
+
+
+def tidy(folder):
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+
+
 class Storage:
     """The original folder is always known. Extra folders are recorded by path and verified by marker."""
     def __init__(self, root):
@@ -74,7 +118,7 @@ class Storage:
     def load(self):
         if not self.settings.exists():
             return dict(active='default', places=[])
-        doc = json.loads(self.settings.read_text(encoding='utf8'))
+        doc = read_json(self.settings)
         places = doc['places']
         if any(not CID.fullmatch(p['id']) or not Path(p['path']).is_absolute() for p in places):
             raise ValueError('The capture storage settings are damaged. Restore storage.json before continuing.')
@@ -116,7 +160,8 @@ class Storage:
             absent = [p['path'] for p in self.load()['places'] if self.state(p) != 'ready']
             if absent:
                 raise ValueError('This capture is not on a connected drive. Reconnect '+' or '.join(absent)+'.')
-            return self.default/cid
+            # Never invent a location. A late save would leave a partial record on the system drive.
+            raise ValueError('This capture is not in a listed storage folder. Add its folder again to open it.')
 
     def new_path(self, cid):
         """Never fall back to the system drive when the chosen folder is disconnected."""
@@ -160,6 +205,9 @@ class Storage:
         with self.lock:
             doc = self.load()
             mark = self.mark(folder)
+            twin = next((p for p in doc['places'] if p['id'] == mark), None)
+            if twin and self.state(twin) == 'ready' and not os.path.samefile(twin['path'], folder):
+                raise ValueError('That folder is a copy of '+twin['path']+', which is connected. Remove that one from the list before using the copy.')
             for other in [self.default.resolve(), *(Path(p['path']) for p in doc['places'] if p['id'] != mark)]:
                 if folder.is_relative_to(other) or other.is_relative_to(folder):
                     raise ValueError('That folder overlaps '+str(other)+'. Choose a separate folder.')
@@ -201,6 +249,73 @@ class Storage:
                 doc['active'] = 'default'
             save_json(self.settings, doc)
         return self.status()
+
+    def move(self, cid, ident, guard, note=lambda text: None):
+        """Copy, compare every byte, then switch. The source is removed last."""
+        with self.lock:
+            rows = [(p['id'], Path(p['path']), p['state']) for p in self.status()]
+            root = next((path for key, path, state in rows if key == ident and state == 'ready'), None)
+            if root is None:
+                raise ValueError('Choose a connected storage folder.')
+            source = self.path(cid)
+        target = root/cid
+        if source.parent == root:
+            raise ValueError('This capture is already in that folder.')
+        if target.exists():
+            raise ValueError('That folder already holds a capture with this identifier.')
+        root.mkdir(parents=True, exist_ok=True)
+        old = source.parent/'.odp-moved'/cid
+        if os.stat(source).st_dev == os.stat(root).st_dev:
+            with guard, self.lock:
+                shift(source, target)
+            return target, False
+        first = listing(source)
+        size = sum(row[0] for row in first.values())
+        if free_bytes(root) < size+MARGIN:
+            raise ValueError(f'This capture needs {size_text(size)} plus a 1 GB reserve. {root} has {size_text(free_bytes(root))} free.')
+        work = root/'.odp-moving'/cid
+        if work.exists():
+            shutil.rmtree(work)
+        try:
+            work.mkdir(parents=True, mode=0o700)
+            done = 0
+            for name, row in first.items():
+                note(f'Copying and checking {size_text(done)} of {size_text(size)}')
+                verified_copy(source/name, work/name)
+                done += row[0]
+            with guard, self.lock:
+                # Bring over anything saved while the large files were copied.
+                last = listing(source)
+                changed = [name for name, row in last.items() if first.get(name) != row]
+                if sum(last[name][0] for name in changed) > LATE:
+                    raise ValueError('This capture changed during the move. Nothing was moved. Try again when imports and exports finish.')
+                for name in first.keys()-last.keys():
+                    (work/name).unlink()
+                for name in changed:
+                    verified_copy(source/name, work/name)
+                for folder in source.rglob('*'):
+                    if folder.is_dir():
+                        (work/folder.relative_to(source)).mkdir(parents=True, exist_ok=True)
+                if {name: row[0] for name, row in listing(work).items()} != {name: row[0] for name, row in last.items()}:
+                    raise ValueError('The copy does not match. Nothing was moved.')
+                old.parent.mkdir(exist_ok=True)
+                if old.exists():
+                    shutil.rmtree(old)
+                shift(work, target)
+                try:
+                    shift(source, old)
+                except ValueError:
+                    shift(target, work)
+                    raise
+        except OSError as error:
+            raise ValueError('The move stopped and the original was kept: '+(error.strerror or str(error))) from error
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+            tidy(work.parent)
+        note('Removing the earlier copy')
+        shutil.rmtree(old, ignore_errors=True)
+        tidy(old.parent)
+        return target, True
 
     def command(self, body):
         op = body.get('op')

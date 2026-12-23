@@ -41,7 +41,7 @@ class Window(QMainWindow):
         page.printRequested.connect(self.print_page);return view
     def pick_folder(self):
         request=self.service.processing.browse
-        if not request or self.picking:return
+        if not request or self.picking or request['done'].is_set():return
         self.picking=True
         try:request['path']=QFileDialog.getExistingDirectory(self,'Choose where new captures are saved')
         finally:

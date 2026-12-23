@@ -23,7 +23,7 @@ Document expensive findings and remaining work here in docs. Commit natural chec
 
 ## Processing and distribution
 
-The app now has Plan / Export & controller / Process & present workflows. Read docs/PROCESSING.md and docs/DISTRIBUTION.md. `processing.py` owns capture custody and a dedicated `odp-processing` Compose stack. `web/src/processing.ts` owns its UI. `desktop.py` embeds full WebODM and owns the loopback service lifetime.
+The app now has Plan / Export & controller / Process & present workflows. Read docs/PROCESSING.md and docs/DISTRIBUTION.md. `storage.py` resolves where each capture lives, including added drives. Always use `capture_path`, never a fixed captures folder. `processing.py` owns capture custody and a dedicated `odp-processing` Compose stack. `web/src/processing.ts` owns its UI. `desktop.py` embeds full WebODM and owns the loopback service lifetime.
 
 Preserve existing independent WebODM installations and their Docker volumes. ODP's containers use restart=no. CPU is the default, CUDA is optional and must pass a real Docker device probe. Pinned engine images currently run linux/amd64, including emulation on Apple Silicon. Do not claim every stage uses GPU or equate startup with successful reconstruction.
 

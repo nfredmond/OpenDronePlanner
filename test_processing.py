@@ -2,10 +2,12 @@
 import hashlib,io,json,tempfile,unittest,zipfile
 from pathlib import Path
 from unittest.mock import patch
-from processing import Processing,filename,ident
+from processing import Processing,filename,ident,EngineError
 
 class CaptureTests(unittest.TestCase):
  def setUp(self):
+  # Results must not depend on free space on the computer that runs the tests.
+  engine=patch('processing.engine_space',return_value=None);engine.start();self.addCleanup(engine.stop)
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.p=Processing(Path(self.tmp.name));self.c=self.p.create({'name':'Public test capture','mission':{'name':'Synthetic flight','points':[]}});self.id=self.c['id']
  def upload(self,name='photo.jpg',data=b'original image bytes'):
   return self.p.upload(self.id,name,0,len(data),io.BytesIO(data),len(data))
@@ -63,6 +65,35 @@ class CaptureTests(unittest.TestCase):
   with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api',side_effect=api),patch.object(self.p,'send_file') as send:
    with self.assertRaisesRegex(ValueError,'changed on disk'):self.p.submit({'id':self.id,'preset':'custom'})
   self.assertEqual(send.call_count,1);self.assertEqual(self.p.read(self.id)['runs'][0]['status'],'Upload failed');self.assertFalse(self.p.busy.is_set())
+ def engine_run(self):
+  c=self.p.read(self.id);c['runs']=[dict(id=k*32,project=1,task=k,status='Completed',assets=['orthophoto.tif'],processingTime=5,mode='cpu',created='now',options={}) for k in 'ab'];self.p.write(c);self.p.ready=True
+ def test_task_deleted_in_webodm_keeps_other_runs_usable(self):
+  self.engine_run()
+  def api(path,body=None,**kw):
+   if path.endswith('/a/'):raise EngineError(404,'Not found.')
+   return {'status':40,'processing_time':5,'available_assets':['orthophoto.tif','dsm.tif']}
+  with patch.object(self.p,'api',side_effect=api):
+   try:first,second=self.p.refresh(self.id)['runs']
+   except EngineError as error:self.fail('One deleted task blocked the capture: '+str(error))
+  self.assertEqual((first['status'],first['assets'],bool(first['engineRemoved'])),('Completed',[],True))
+  self.assertEqual(second['assets'],['orthophoto.tif','dsm.tif']);self.assertNotIn('engineRemoved',second)
+  with patch.object(self.p,'api',side_effect=EngineError(500,'Busy.')),self.assertRaisesRegex(ValueError,'500'):self.p.refresh(self.id)
+ def test_remove_engine_copy_keeps_the_record(self):
+  self.engine_run();calls=[]
+  with patch.object(self.p,'api',side_effect=lambda path,body=None,**kw:calls.append(path)):
+   run=self.p.control(dict(id=self.id,run='a'*32,action='remove'))['runs'][0]
+   self.assertEqual(calls,['projects/1/tasks/a/remove/']);self.assertEqual((run['status'],run['assets'],run['processingTime']),('Completed',[],5))
+   with self.assertRaisesRegex(ValueError,'no copy'):self.p.control(dict(id=self.id,run='a'*32,action='restart'))
+   c=self.p.read(self.id);c['runs'][1]['status']='Processing';self.p.write(c)
+   with self.assertRaisesRegex(ValueError,'Cancel this run'):self.p.control(dict(id=self.id,run='b'*32,action='remove'))
+  self.assertEqual(len(calls),1)
+ def test_submission_that_never_reached_the_engine_leaves_no_run(self):
+  self.upload('1.jpg');self.upload('2.jpg');self.p.ready=True
+  def full(c,run,book,generated):
+   (self.p.capture_path(self.id)/'run-inputs'/run['id']).mkdir(parents=True);raise OSError('Synthetic full disk')
+  with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api',side_effect=AssertionError('Reached the engine')),patch.object(self.p.field,'freeze',side_effect=full):
+   with self.assertRaisesRegex(OSError,'full disk'):self.p.submit({'id':self.id,'preset':'custom'})
+  self.assertEqual(self.p.read(self.id)['runs'],[]);self.assertEqual(list((self.p.capture_path(self.id)/'run-inputs').iterdir()),[]);self.assertFalse(self.p.busy.is_set());self.assertFalse(self.p.submit_lock.locked())
  def test_unsupported_options_block_submission(self):
   self.upload('1.jpg');self.upload('2.jpg');self.p.ready=True
   with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api',side_effect=AssertionError('Unreviewed options reached the engine')) as api:

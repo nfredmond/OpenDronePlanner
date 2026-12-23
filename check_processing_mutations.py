@@ -7,7 +7,7 @@ CASES=[
  ('path traversal',"raise ValueError('Invalid file name.')\n    if value.endswith","return value\n    if value.endswith",False),
  ('byte checksum',"digest=hashlib.file_digest(source,'sha256').hexdigest()","digest='0'*64",False),
  ('offset ordering','part.stat().st_size!=offset','False',False),
- ('duplicate name',"any(f['name'].casefold()==name.casefold() for f in c['files'])",'False',False),
+ ('duplicate name',"if known and (known['size']!=total or not self.damaged(cid,known)): raise",'if False: raise',False),
  ('disk headroom','free_bytes(p)<length+1024**3','False',False),
  ('HTML escaping','html.escape(str(x or \'\'))',"str(x or '')",False),
  ('complete output bytes','if expected and size!=expected:', 'if False:',False),
@@ -30,6 +30,7 @@ if __name__=='__main__':
                 for name,old,new,control in CASES])
     places='test_storage.PlaceTests'
     imports='test_storage.ImportTests'
+    moves='test_storage.MoveTests'
     run_probes([
         ('storage control','storage.py','Folders that hold captures','Folders for captures',places,True),
         ('disconnected fallback','storage.py',"            if self.state(place) != 'ready':\n                raise ValueError('New captures","            if self.state(place) != 'ready':\n                return self.default/cid\n                raise ValueError('New captures",places,False),
@@ -38,11 +39,23 @@ if __name__=='__main__':
         ('overlapping folder','storage.py','if folder.is_relative_to(other) or other.is_relative_to(folder):','if False:',places,False),
         ('occupied folder','storage.py','if folder.exists() and any(folder.iterdir()):','if False:',places,False),
         ('engine copies','storage.py',"if space is None or space['free'] >= 2*size+5*MARGIN:","if space is None or space['free'] >= size+5*MARGIN:",'test_storage.EngineSpaceTests',False),
+        ('late save','storage.py',"            raise ValueError('This capture is not in a listed storage folder. Add its folder again to open it.')","            return self.default/cid",places,False),
+        ('connected twin','storage.py',"if twin and self.state(twin) == 'ready' and","if False and",places,False),
+        ('index control','capture_index.py','Small navigation records','Short navigation records',places,True),
+        ('cached duplicate','capture_index.py',"if copies[cid] > 1:","if False:",places,False),
+        ('move control','storage.py','Size and time of every regular file','Size and date of every regular file',moves,True),
+        ('unverified move','storage.py',"if hashlib.file_digest(reader, 'sha256').digest() != digest.digest():","if False:",moves,False),
+        ('stale move','storage.py',"changed = [name for name, row in last.items() if first.get(name) != row]","changed = []",moves,False),
+        ('half move','storage.py',"                except ValueError:\n                    shift(target, work)\n                    raise","                except ValueError:\n                    raise",moves,False),
         ('import control','processing.py','Local capture custody','Local imagery custody',imports,True),
+        ('repair checksum','processing.py',"if digest!=known['sha256']:","if False:",imports,False),
+        ('missing original','processing.py',"return not path.is_file() or path.stat().st_size!=f['size'] or","return",imports,False),
+        ('removed task','processing.py',"if error.code!=404:raise\n                    # Deleted","raise\n                    # Deleted",'test_processing',False),
+        ('unfrozen run','processing.py',"            if frozen is None:\n","            if False:\n",'test_processing',False),
         ('low engine drive','processing.py',"if low and body.get('acceptLowSpace') is not True:","if low and not body.get('acceptLowSpace'):",'test_storage.EngineSpaceTests',False),
         ('selection total','processing.py','accepted.append(name);required+=size','accepted.append(name);required=max(required,size)',imports,False),
         ('import reserve','processing.py','max(0,required+MARGIN-free)','max(0,required-free)',imports,False),
-        ('changed original','processing.py','if saved[key]==size:','if True:',imports,False),
+        ('changed original','processing.py',"if saved[key]['size']==size:",'if True:',imports,False),
         ('capture drive','processing.py','free=free_bytes(place)','free=free_bytes(self.root)',imports,False),
     ])
     ticket='test_server.ApiTests.test_processing_download_ticket_is_scoped_and_expires'

@@ -1,4 +1,5 @@
 """Small navigation records. Never use this display cache for processing or accuracy evidence."""
+from collections import Counter
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -77,9 +78,13 @@ class CaptureIndex:
         owner = atlas.owner
         with atlas.lock, owner.lock:
             active = set()
-            for path in owner.storage.records():
+            records = list(owner.storage.records())
+            copies = Counter(path.parent.name for path in records)
+            for path in records:
                 cid = path.parent.name
                 try:
+                    if copies[cid] > 1:
+                        raise ValueError('This capture exists in two storage folders.')
                     if not re.fullmatch('[0-9a-f]{32}', cid):
                         raise ValueError('Unexpected capture folder.')
                     item = self.entry(self.captures, cid, path, lambda: summary(owner.read(cid)))
