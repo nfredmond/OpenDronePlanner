@@ -73,7 +73,7 @@ a{color:#005d55;text-underline-offset:2px}
 <h3>Start with a short trial strip</h3>
 <p>For a level, textured site, try 12 MP, a downward camera (−90°), 80% front and 75% side overlap. The example above assumes 4032 × 3024 and an 82.1° diagonal field of view. Actual image dimensions, relief and lens correction affect the result.</p>
 <h3>Protect the overlap</h3>
-<p>DJI lists minimum timed intervals of 2 seconds at 12 MP and 5 seconds at 48 MP. At 60 m and 80% front overlap the estimated spacing is 12.5 m. At 5 m/s a shot every 2 seconds travels 10 m. Every 5 seconds travels 25 m and leaves too little overlap.</p>
+<p>DJI lists minimum timed intervals of 2 seconds at 12 MP and 5 seconds at 48 MP. At 60 m and 80% front overlap the estimated spacing is 12.5 m. At 5 m/s a shot every 2 seconds travels 10 m. Every 5 seconds travels 25 m. For a 5-second interval, try at most 2.5 m/s in this example.</p>
 <p>At 5 m/s and 1/1000 s the aircraft moves 5 mm during exposure, about a quarter of a 12 MP pixel here. Check sharpness, exposure and actual timestamps. Regenerate the route after changing spacing.</p>
 <aside><strong>Check the camera itself.</strong> The calculator estimates detail and blur. It cannot configure the camera, account for rolling shutter or confirm that every frame was taken. Waypoint actions and manual timed capture use different timing.</aside>
 </section>
@@ -94,7 +94,7 @@ a{color:#005d55;text-underline-offset:2px}
 <p>In <strong>Plan → Check phone GPS scatter</strong>, save the phone logger and transfer the HTML to your phone. Keep it stationary over a marked point with open sky, allow location access, keep the screen awake and save the CSV. If the phone blocks location in local files, use a logger that exports latitude and longitude.</p>
 <p>Return under different satellite geometry. Compare both visits and an independently known WGS 84 position when available. A tight cluster can still miss the mark by meters. Use phone points for scouting.</p>
 <h3>Test local scale on a budget</h3>
-<p>Measure several level spans in different parts of the site. In <strong>Analyze → Line</strong>, pick the two centers and enter each measured horizontal span in meters. Check ground versus grid scale and slope. These comparisons cannot establish absolute location or height.</p>
+<p>Measure several level spans in different parts of the site. In <strong>Analyze → Line</strong>, pick both centers and enter each level span in meters or international feet. Check ground versus grid scale and slope. These comparisons cannot establish absolute location or height.</p>
 <aside><strong>Using a phone with a rover?</strong> Record which receiver produced the coordinates, the correction service, solution type and height reference. Averaging a verified fixed rover solution is a different observation.</aside>
 </section>
 <section class="guide-sheet" id="control" data-title="Survey targets">
@@ -116,8 +116,27 @@ a{color:#005d55;text-underline-offset:2px}
 <p>Import the controller's grid CSV, review the column mapping and assign roles. For the guided file, mark each of at least five non-collinear controls with measured heights in three or more distinct original photos. Inspect every crosshair. Skip obscured centers. Keep withheld checks out of all fitting.</p>
 <aside>These are software minimums. Plan an appropriate sample for the size, relief, required accuracy and governing standard. Leave heights unknown when their reference cannot be established.</aside>
 </section>
+<section class="guide-sheet" id="receiver" data-title="Receiver files">
+<span class="folio">05 &nbsp; / &nbsp; Field records</span>
+<h2>Read a receiver file before you use it</h2>
+<p>Preserve the controller job, correction records and raw observations. Export one reduced grid coordinate per target for this visit. Keep a separate file for a second occupation. Document how you resolved any disagreement.</p>
+<svg viewBox="0 0 576 122" role="img" aria-label="Two ways to write the same synthetic point. Northing and easting change order.">
+<g fill="#dceee9"><rect x="116" y="39" width="114" height="33" rx="3"/><rect x="237" y="79" width="114" height="33" rx="3"/></g>
+<g fill="#dae8f7"><rect x="237" y="39" width="114" height="33" rx="3"/><rect x="116" y="79" width="114" height="33" rx="3"/></g>
+<text x="14" y="25">Layout</text><text x="80" y="25">ID</text><text x="124" y="25">Column 2</text><text x="245" y="25">Column 3</text><text x="372" y="25">Elevation</text><text x="472" y="25">Code</text>
+<text x="14" y="61">E–N</text><text x="80" y="61">01</text><text x="124" y="61">E 600001</text><text x="245" y="61">N 4300001</text><text x="372" y="61">12.45</text><text x="472" y="61">CENTER</text>
+<text x="14" y="101">N–E</text><text x="80" y="101">01</text><text x="124" y="101">N 4300001</text><text x="245" y="101">E 600001</text><text x="372" y="101">12.45</text><text x="472" y="101">CENTER</text>
+</svg>
+<h3>Confirm the order and units</h3>
+<p>In <strong>Process → Ground control</strong>, choose the source layout. Compare the first three rows with the instrument record. In this synthetic example both rows describe the same point. Match other column orders manually. Use a decimal point and UTF-8 encoding.</p>
+<p>Confirm the grid EPSG code, units, realization, epoch and vertical reference. Keep grid and scaled ground coordinates separate. Supply elevations already reduced to the mark. Pole height is recorded for review. The app never subtracts it.</p>
+<p>Leave missing elevations blank or enter the exact placeholder used in the file. A real zero is valid. Inspect the target diagram and roles before saving. Reserve <strong>Reference</strong> for uncertain positions.</p>
+<h3>Compare a return visit</h3>
+<p>Select <strong>Check a return visit</strong>. Match the exact IDs and confirm the second file’s reference system. Differences are return minus first, in meters. Investigate unmatched IDs, repeated exports, float solutions and any large differences. Preserve the private record with the two source files.</p>
+<aside>A small difference indicates repeatability under these conditions. Both visits can share an incorrect base coordinate, antenna setting or datum. Check a known point independently.</aside>
+</section>
 <section class="guide-sheet" id="export" data-title="Flight review">
-<span class="folio">05 &nbsp; / &nbsp; Export</span>
+<span class="folio">06 &nbsp; / &nbsp; Export</span>
 <h2>Check each flight before launch</h2>
 <p>Before working for a client, confirm operating authority, airspace access, insurance, site permission, privacy and any surveying or licensing requirements. Resolve these for the actual location and scope.</p>
 <h3>Read the whole route</h3>
@@ -133,8 +152,32 @@ a{color:#005d55;text-underline-offset:2px}
 <p>Use the map background button and choose <strong>Local maps</strong>. Plan over a saved map or enter latitude, longitude. Online providers receive tile locations, search services receive address queries and USGS terrain requests include route positions.</p>
 <aside><strong>Before leaving the site</strong>, check focus and target coverage in the actual photographs. Record any missing areas, back up the originals twice and recover all field materials.</aside>
 </section>
+<section class="guide-sheet" id="spacing" data-title="Photo spacing">
+<span class="folio">07 &nbsp; / &nbsp; Photo review</span>
+<h2>Find gaps while you can still revisit</h2>
+<p>In <strong>Process → Media</strong>, copy the originals, then run <strong>Check all photos</strong>. Open file warnings first. Inspect the lowest-detail frames at 1:1. Low texture can mean grass, water or pavement as well as blur.</p>
+<svg viewBox="0 0 576 150" role="img" aria-label="Illustrated sequence of six camera positions and one unusually long gap. Check the photographs on either side.">
+<rect x="18" y="40" width="540" height="70" fill="#deefe9" rx="4"/>
+<g stroke="#14837a" fill="#37af9c" fill-opacity=".14">
+<rect x="23" y="45" width="108" height="60"/><rect x="83" y="45" width="108" height="60"/>
+<rect x="143" y="45" width="108" height="60"/><rect x="323" y="45" width="108" height="60"/>
+<rect x="383" y="45" width="108" height="60"/><rect x="443" y="45" width="108" height="60"/></g>
+<g stroke="#fff" stroke-width="2" fill="#00695e">
+<circle cx="77" cy="75" r="7"/><circle cx="137" cy="75" r="7"/><circle cx="437" cy="75" r="7"/><circle cx="497" cy="75" r="7"/>
+<circle cx="197" cy="75" r="8" fill="#b95612"/><circle cx="377" cy="75" r="8" fill="#b95612"/></g>
+<path d="M197 37V28H377V37" fill="none" stroke="#ad5410" stroke-width="2"/>
+<text x="287" y="20" text-anchor="middle">Inspect these frames</text>
+<text x="287" y="135" text-anchor="middle">Illustrative positions and estimated footprints</text>
+</svg>
+<h3>Look at both sides of an alert</h3>
+<p>Open <strong>Photo spacing</strong> and select the camera group. The app flags intervals or distances at least 1.8 times the median with four or more comparable pairs. A turn or a pause can trigger an alert. Check timestamps, filenames and visible features on both sides. Identical timestamps leave the order uncertain.</p>
+<h3>Try a coverage estimate</h3>
+<p>For eligible nadir images, enter the approximate height above the local ground and confirm the diagonal field of view. Select a spot on the colored layer and inspect the proposed photos. A camera’s relative height can refer to takeoff. It may differ from height above the ground at the photo.</p>
+<p>The model uses flat ground. It omits unverified orientations and tilted images. It cannot see trees, slopes, shadows or missing detail. An exclusion changes the next run. Review the revised selection before processing.</p>
+<aside><strong>Before leaving</strong> &nbsp; Check every critical feature and target in several sharp images from different positions. Back up the card. Plan a safe revisit if evidence is missing.</aside>
+</section>
 <section class="guide-sheet" id="process" data-title="Reconstruction">
-<span class="folio">06 &nbsp; / &nbsp; Process</span>
+<span class="folio">08 &nbsp; / &nbsp; Process</span>
 <h2>Check the photographs before processing</h2>
 <p>Make a capture for each flight or project date. Import the original files in <strong>Media</strong>, confirm the camera and photo counts, and inspect the position map. An EXIF position shows where a camera reported being. It cannot prove coverage or overlap.</p>
 <h3>Resolve problems in the originals</h3>
@@ -150,7 +193,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside>Ground sampling distance (GSD) estimates detail in the images. Output cell size describes the raster. Measure actual error separately on independent checks.</aside>
 </section>
 <section class="guide-sheet" id="analysis" data-title="Measure & compare">
-<span class="folio">07 &nbsp; / &nbsp; Analyze</span>
+<span class="folio">09 &nbsp; / &nbsp; Analyze</span>
 <h2>Measure on the right surface</h2>
 <p>Use a projected, north-up GeoTIFF with square pixels and an embedded EPSG code. Review the date, units and coordinate frame. An orthomosaic shows what was visible. A surface model (DSM) includes objects. A terrain model (DTM) estimates bare earth.</p>
 <svg viewBox="0 0 576 141" role="img" aria-label="Cross section with a mound above an earlier surface and an excavation below it. Positive means the later surface is higher.">
@@ -162,18 +205,19 @@ a{color:#005d55;text-underline-offset:2px}
 </svg>
 <h3>One visit</h3>
 <p>Use <strong>Line</strong> for a profile, <strong>Area</strong> to summarize a region and <strong>Volume</strong> for a stockpile. Trace the toe on sound ground. Inspect how a plane fitted to the boundary represents the hidden base, or enter an independently justified level base. Check the sampled area and any voids.</p>
+<p>Choose <strong>Use a saved outline</strong> to measure the same area on another compatible date. Inspect its alignment. Move, add or remove vertices as needed. The new observation records whether the shape changed.</p>
 <h3>Two visits</h3>
 <p>Use <strong>Compare</strong> to check alignment visually. For quantities, choose matching surface types and horizontal and vertical references in <strong>Change</strong>. Trace stable ground outside the work area. Investigate scatter or bias before applying a justified detection threshold.</p>
 <p>A positive difference means the later surface is higher. Net volume subtracts the magnitude of losses from gains. The exported difference grid retains values below the reporting threshold. Vegetation and vehicles can mimic earthwork.</p>
 <aside>Test sensitivity to an assumed height bias. Over 1,000 m², an offset of 0.03 m changes an unthresholded volume by 30 m³. This scenario does not measure the actual error.</aside>
 </section>
 <section class="guide-sheet" id="delivery" data-title="Checks & delivery">
-<span class="folio">08 &nbsp; / &nbsp; Review</span>
+<span class="folio">10 &nbsp; / &nbsp; Review</span>
 <h2>Tell the client what you measured</h2>
 <p>In <strong>Analyze → Checks</strong>, open the original product and its register. Use <strong>Find checkerboards</strong> to inspect possible targets by image contrast. Verify each ID and mark its visible center yourself. Moving the crosshair toward a predicted coordinate biases the result.</p>
 <h3>Explain the evidence</h3>
 <ul>
-<li>Confirm that neither the checks nor equivalent observations influenced fitting. Identify the control history, coordinate references, reviewer and limitations. If you cannot establish independence, say so.</li>
+<li>Confirm the checks had no role in fitting or tuning. For points with uncertain history, use <strong>Reference</strong> in Ground control. Their private differences stay out of the client report.</li>
 <li>Record why each invisible or damaged target was omitted. Use a matching surface and a known vertical reference for elevation checks. Zero vertical observations means height accuracy is unknown.</li>
 <li>Read signed offsets as map minus reference. A cluster of arrows pointing in the same direction merits a frame and alignment check. Root mean square error (RMSE) summarizes the observed differences. Include sample counts, worst errors and omissions.</li>
 <li>Set individual point limits from the agreed brief. Review every exceedance. A small sample or a passing project limit cannot establish general compliance with a standard.</li>
@@ -183,13 +227,28 @@ a{color:#005d55;text-underline-offset:2px}
 <p>Keep field notes, the private flight record, original photos and processor archives in protected storage. A SHA-256 match confirms file identity. It says nothing about map accuracy.</p>
 <aside><strong>Example wording</strong> &nbsp; “Use this imagery for visual progress review. We did not independently verify elevations. Do not use this map for staking or payment quantities.” Use the actual scope and evidence for your job.</aside>
 </section>
+<section class="guide-sheet" id="handoff" data-title="Client handoff">
+<span class="folio">11 &nbsp; / &nbsp; Delivery</span>
+<h2>Package one reviewed map at a time</h2>
+<p>Choose the dated product in <strong>Analyze</strong> and open <strong>Deliver</strong>. Confirm the site, client, author and intended use. Write what changed, why it matters and what the evidence cannot support. Flag seams, holes, vegetation and uncertain heights.</p>
+<h3>Choose what the recipient needs</h3>
+<ul>
+<li><strong>Project owner</strong> &nbsp; Include the report and interactive map. Review the earlier image if you add a swipe comparison. The viewer works in a browser after extraction.</li>
+<li><strong>GIS analyst</strong> &nbsp; Include the relevant measurements and coordinate references. Check the geometry in the GeoPackage. Add the original GeoTIFF only after reviewing its embedded metadata and full extent.</li>
+<li><strong>Earthwork reviewer</strong> &nbsp; Identify the surface dates, base, stable area, threshold, sampled area and sensitivity. Include difference grids when useful. Record the source of any density or unit price.</li>
+</ul>
+<h3>Check units and privacy</h3>
+<p>Select US equivalents when the client wants feet, acres, cubic yards or short tons. The analysis keeps metric calculations and preserves native grid coordinates. US quantity inputs use the international foot. Check the grid separately for US survey feet.</p>
+<p>Open the contents list and read the report preview. Review again after any change. Extract the saved ZIP and open the map and tables before sending. Check included dates and imagery for unrelated client data.</p>
+<aside><strong>Keep private</strong> &nbsp; Retain camera originals, controller files, field records, working comparisons and the processing archive separately. A client map can still reveal sensitive locations and people.</aside>
+</section>
 <section class="guide-sheet" id="reference" data-title="Keys & references">
-<span class="folio">09 &nbsp; / &nbsp; Reference</span>
+<span class="folio">12 &nbsp; / &nbsp; Reference</span>
 <h2>Work from the keyboard</h2>
 <h3>Flight planning</h3>
 <p>Outside text fields, use <kbd>Ctrl</kbd> + <kbd>Z</kbd> to undo, add <kbd>Shift</kbd> to redo and press <kbd>Ctrl</kbd> + <kbd>S</kbd> to save. <kbd>Ctrl</kbd> + <kbd>A</kbd> selects waypoints. <kbd>Esc</kbd> leaves drawing mode.</p>
 <h3>Map and photo crosshairs</h3>
-<p>Focus the image canvas. Use the arrow keys for one source pixel or hold <kbd>Shift</kbd> for ten. Use <kbd>+</kbd> and <kbd>−</kbd> to zoom and <kbd>Enter</kbd> to pick. While tracing a measurement, <kbd>Backspace</kbd> removes the last vertex and <kbd>Esc</kbd> clears the draft.</p>
+<p>Focus the image canvas. Use the arrow keys for one source pixel or hold <kbd>Shift</kbd> for ten. Use <kbd>+</kbd> and <kbd>−</kbd> to zoom and <kbd>Enter</kbd> to pick. While drawing, <kbd>Backspace</kbd> undoes an edit and <kbd>Esc</kbd> clears the shape. In vertex editing, <kbd>Esc</kbd> cancels a pending move or insertion.</p>
 <h3>3D terrain</h3>
 <p>Drag or use the arrow keys to orbit. Hold <kbd>Shift</kbd> to pan. <kbd>Home</kbd> resets the view and <kbd>Esc</kbd> returns to the map. Vertical exaggeration changes the view only.</p>
 <h3>Field references checked 22 and 23 December 2026</h3>
@@ -197,6 +256,7 @@ a{color:#005d55;text-underline-offset:2px}
 <li>DJI specifications for the <a href="https://www.dji.com/mini-4-pro/specs">Mini 4 Pro</a> and <a href="https://enterprise.dji.com/matrice-4-series/specs">Matrice 4E</a>.</li>
 <li><a href="https://www.gps.gov/gps-accuracy">GPS.gov on positioning accuracy</a> and <a href="https://geodesy.noaa.gov/OPUS/about.jsp">NGS on carrier-phase observations</a>.</li>
 <li>OpenDroneMap guidance on <a href="https://docs.opendronemap.org/flying/">flight planning</a>, <a href="https://docs.opendronemap.org/gcp/">control</a> and <a href="https://docs.opendronemap.org/map-accuracy/">map accuracy</a>.</li>
+<li>Trimble Access 2026.20 <a href="https://help.fieldsystems.trimble.com/trimble-access-pdfs/2026.20/en/TA_General_Survey.pdf">General Survey User Guide</a> on grid layouts, elevations and occupations.</li>
 <li>U.S. <a href="https://www.faa.gov/uas/commercial_operators">FAA commercial operations</a> and California's <a href="https://www.bpelsg.ca.gov/laws/pls_act.pdf">Professional Land Surveyors' Act</a>, especially §§ 8726 and 8775 through 8775.2.</li>
 </ul>
 <aside>Check current local rules for each assignment. California regulates some photogrammetric work and professional titles. Confirm scope and licensing with a qualified professional before offering a service.</aside>

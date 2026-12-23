@@ -38,7 +38,7 @@ SCRIPT=r"""
    state.pid=status.pid;state.root=status.root;state.version=status.version;state.ui.plan=!!select('#map');
    state.stage='guide';
    await click('#help');await available('#guide-topic');
-   state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=9&&
+   state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=12&&
        select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
    await click('#guide-close');await until(()=>!select('#guide-topic'));
    state.stage='process';

@@ -6,9 +6,14 @@ import './field_guide.css';
 function currentTopic(){
  const mode=document.getElementById('app')?.dataset.workflow;
  if(mode==='fly')return 'export';
- if(mode==='process')return document.querySelector('[data-stage=control][aria-pressed=true]')?'control':'process';
+ if(mode==='process'){
+   if(document.getElementById('field-layout'))return 'receiver';
+   if(document.getElementById('spacing-review'))return 'spacing';
+   return document.querySelector('[data-stage=control][aria-pressed=true]')?'control':'process';
+ }
  if(mode==='analyze'){
-   if(document.getElementById('ship-review')||document.getElementById('check-reviewer'))return 'delivery';
+   if(document.getElementById('ship-review'))return 'handoff';
+   if(document.getElementById('check-reviewer'))return 'delivery';
    return document.getElementById('map-product')?'analysis':'start';
  }
  return 'capture';
@@ -53,6 +58,7 @@ export function openFieldGuide(){
    panel.scrollTop=0;
    select.value=sheets[at].id;
    topics.forEach((b,i)=>i===at?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+   if(dialog.open)topics[at].scrollIntoView({block:'nearest'});
    previous.disabled=!at;next.disabled=at===sheets.length-1;
    el('footer span').textContent=`${at+1} of ${sheets.length}`;
  }
