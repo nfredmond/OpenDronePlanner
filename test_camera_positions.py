@@ -77,7 +77,7 @@ class PositionTests(unittest.TestCase):
         report = positions.preview(self.p,form)
         self.assertEqual(report['horizontal'],[.028,.028,2])
         self.assertEqual(report['vertical'],[.05,.05,2])
-        self.assertEqual(report['offset']['worstM'],0.)
+        self.assertLess(report['offset']['worstM'],1e-6)  # A micrometre: chips round the projection differently.
         output = positions.preview(self.p,form,export=True)
         self.assertEqual(hashlib.sha256(output).hexdigest(),report['sha256'])
         self.assertIn(b'nan nan nan 0.02800000 0.05000000',output)

@@ -1,6 +1,6 @@
 # OpenDronePlanner 2.1 beta handoff
 
-Version 2.1.0-beta.1 is released from the `v2.1.0-beta.1` tag as a [prerelease](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1). The stable release remains [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0).
+Version 2.1.0-beta.2 is released from the `v2.1.0-beta.2` tag as a [prerelease](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2). The stable release remains [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0). The `v2.1.0-beta.1` tag has no release because a test failed on Apple Silicon.
 
 ## Current evidence
 
@@ -22,6 +22,7 @@ The [verification record](VERIFICATION.md) holds the test counts, public reconst
 
 ## Findings to keep
 
+- Apple Silicon rounds the last digits of a projection differently. Compare computed distances in tests with a small tolerance instead of an exact zero.
 - Windows refuses to replace a file while another thread has it open. Record reads and saves share a lock for this reason. Use `read_json` and `save_json` for capture records.
 - Truncated JPEGs can keep readable GPS tags and matching import checksums. Only a full decode finds them.
 - Pixel size says nothing about position. One public RTK sample had 1.5 cm pixels and a 0.79 m horizontal RMSE.

@@ -4,7 +4,7 @@ The 2.1 beta checks come first. The 2.0 record follows.
 
 ## Photogrammetry beta, 23 December 2026
 
-These checks cover version 2.1.0-beta.1 before release. The [release page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.1) carries the launch record and screenshots from the tagged build on each platform in `native-launch-evidence.zip`.
+These checks cover version 2.1.0-beta.2 before release. The [release page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2) carries the launch record and screenshots from the tagged build on each platform in `native-launch-evidence.zip`.
 
 ### Mini 4 Pro positions with and without control
 
