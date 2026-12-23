@@ -67,6 +67,17 @@ class RepeatTests(MapCase):
             self.assertNotIn(private,text)
         self.assertIn('Local comparison copy',text)
 
+    def test_comparison_copy_keeps_camera_caveat(self):
+        catalog=self.atlas.read(self.source)
+        catalog['products'][0]['source']['camera']='autel'
+        self.atlas.save(catalog)
+        products=self.op('copy',**self.form())['products']
+        photo=next(p for p in products if p['kind']=='ortho')
+        self.assertEqual(photo['source']['camera'],'autel')
+        review=self.op('contents',revision=self.op('read')['revision'],product=photo['id'],
+                       brief=dict(title='Synthetic review',limitations='Synthetic comparison'))
+        self.assertTrue(any('fix status' in w for w in review['warnings']))
+
     def test_client_change_duplicate_and_explicit_review(self):
         old=self.form()
         self.processing.notes(dict(id=self.source,client='Synthetic company B'))

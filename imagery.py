@@ -5,6 +5,24 @@ from collections import Counter
 from pathlib import Path
 from PIL import Image
 
+CAMERA_SOURCES = {
+    'embedded': 'Embedded image metadata',
+    'uploaded': 'Supplied geo.txt',
+    'mixed': 'Supplied geo.txt and embedded metadata',
+    'csv': 'Camera CSV declared RTK or PPK fixed',
+    'autel': 'Experimental Autel XT705 camera weights',
+    'unknown': 'Unknown',
+}
+
+
+def position_source(run):
+    """Expose only the declared input category. Camera notes, locations and names stay private."""
+    record = run.get('positions') or {}
+    source = record.get('source')
+    if source == 'uploaded' and record.get('missing'):
+        return 'mixed'
+    return source if source in ('embedded', 'uploaded', 'csv', 'autel') else 'unknown'
+
 
 def positive(value):
     if value is None:

@@ -305,3 +305,38 @@ class AtlasTests(MapCase):
         self.assertTrue(self.op('read')['alerts'][product['id']])
         self.assertFalse(self.processing.delivery_lock.locked())
         self.assertEqual(len(self.op('read')['products']),1)
+
+    def test_camera_provenance_is_allowlisted_and_warns_on_experimental_or_partial_input(self):
+        data=tif()
+        self.processing.ready=True
+        capture=self.processing.read(self.cid)
+        for i,(fields,label,warning) in enumerate([
+                ({},'Unknown',None),
+                (dict(source='embedded'),'Embedded image metadata',None),
+                (dict(source='autel'),'Experimental Autel XT705','fix status'),
+                (dict(source='csv'),'Camera CSV',None),
+                (dict(source='uploaded',missing=2),'Supplied geo.txt and embedded','only part'),
+                (dict(source='PRIVATE VALUE'),'Unknown',None)]):
+            positions=dict(fields,heightNote='PRIVATE NOTE <script>',file='PRIVATE.csv',
+                           worstPhoto='PRIVATE.jpg',warnings=['PRIVATE WARNING'])
+            run=dict(id=str(i)*32,status='Completed',assets=['orthophoto.tif'],processingTime=1000,
+                     mode='cpu',positions=positions,options={})
+            capture['runs'].append(run)
+            self.processing.write(capture)
+            out=io.BytesIO(data)
+            out.headers={'Content-Length':str(len(data))}
+            with patch.object(self.processing,'refresh',return_value=capture), \
+                    patch.object(self.processing,'asset_response',return_value=out):
+                p=self.op('cache',run=run['id'],asset='orthophoto.tif',name='Synthetic map')
+            body=dict(product=p['id'],revision=self.op('read')['revision'],
+                      brief=dict(title='Synthetic report',limitations='Software test only'))
+            report=self.op('report',**body).decode('utf8')
+            self.assertIn('Camera input · '+label,report)
+            self.assertNotIn('PRIVATE',report+json.dumps(p))
+            if warning:
+                self.assertIn(warning,report)
+            else:
+                self.assertNotIn(p['id'],self.op('read')['alerts'])
+        private=self.processing.report(self.cid).decode('utf8')
+        self.assertIn('PRIVATE NOTE &lt;script&gt;',private)
+        self.assertNotIn('<script>',private)

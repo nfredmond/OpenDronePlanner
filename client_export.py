@@ -9,6 +9,7 @@ import tempfile
 import uuid
 import zipfile
 
+import imagery
 import map_report
 import map_vectors
 from difference import Difference
@@ -41,7 +42,9 @@ def public_product(p):
                       'left','top','dx','dy','stretch','bands','dtype','scale','offset','bounds'))
     result['origin']={'file':'External GeoTIFF','run':'Cached WebODM output',
                       'example':'Synthetic training example'}[source['type']]
-    result['control']=source.get('control','unknown')
+    control=source.get('control')
+    result['control']=control if control in ('none','register','uploaded') else 'unknown'
+    result['cameraInput']=imagery.CAMERA_SOURCES.get(source.get('camera'),'Unknown')
     if source.get('copyOf') and source['type']!='example':
         result['origin']='Local comparison copy'
     return result

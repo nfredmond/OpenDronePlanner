@@ -249,7 +249,8 @@ def render(packet,path,grids=None):
         height=' · '.join(v for v in [ref['vertical'],ref['verticalName'],ref['geoid'],ref['zUnit']] if v)
         provenance.append(f"""<article><b>{e(product['name'])}</b> · {e(PRODUCTS[product['kind']])} · {e(product['date'] or 'Flight date unknown')}
         <p class="quiet">EPSG:{ref['epsg']} · {e(ref['unit'])} · {e(ref['realization'] or 'Realization unknown')} · Epoch {e(ref['epoch'] or 'unknown')}<br>
-        Heights · {e(height)}. Source · {e(product['origin'])}. Control supplied · {e(product['control'])}.</p>
+        Heights · {e(height)}. Source · {e(product['origin'])}. Control supplied · {e(product['control'])}.
+        Camera input · {e(product.get('cameraInput','Unknown'))}.</p>
         <code>SHA-256 · {e(product['sha256'])}</code></article>""")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">

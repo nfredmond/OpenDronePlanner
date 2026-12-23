@@ -8,6 +8,7 @@ import shutil
 import threading
 import uuid
 
+import imagery
 import measurements
 from difference import Difference
 import rasters
@@ -131,6 +132,11 @@ class Atlas:
             warnings = {}
             for p in doc['products']:
                 reasons = []
+                camera = p['source'].get('camera')
+                if camera == 'autel':
+                    reasons.append('Experimental camera weights were submitted. Reported uncertainties cannot verify fix status or map accuracy.')
+                elif camera == 'mixed':
+                    reasons.append('A camera override matched only part of the image set. Other photos kept their embedded metadata.')
                 try:
                     file = self.path(cid,p,False)
                     if file.stat().st_mtime_ns != p['modified']:
@@ -229,6 +235,7 @@ class Atlas:
             return dict(type='run', run=rid, asset=asset, time=run.get('processingTime'),
                         restarts=len(run.get('restarts',[])), changed=bool(run.get('upstreamChanged')),
                         control=run.get('control',{}).get('source','unknown'),
+                        camera=imagery.position_source(run),
                         engineImage=run.get('engineImage'))
         if not self.owner.delivery_lock.acquire(False):
             raise ValueError('An export or engine download is already active.')

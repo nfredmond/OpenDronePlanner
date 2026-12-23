@@ -114,6 +114,7 @@ def copy_maps(atlas,body):
                         raise ValueError('The grid or reference changed. Review this map in its original capture.')
                 origin=dict(type='example' if p['source']['type']=='example' else 'file',
                             copyOf=dict(capture=source_id,product=p['id'],origin=p['source']['type']),
+                            camera=p['source'].get('camera','unknown'),
                             control=p['source'].get('control','unknown'))
                 output.append(dict(**inspected,id=ident,created=survey.timestamp(),name=name,date=p['date'],
                                    source=origin,size=p['size'],sha256=p['sha256'],modified=temp.stat().st_mtime_ns))
