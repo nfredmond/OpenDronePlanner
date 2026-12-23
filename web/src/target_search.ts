@@ -5,10 +5,11 @@ import './target_search.css';
 type Source={id:string;photo:string}|{id:string;product:string;revision:string};
 type Candidate={center:XY;jpeg:string};
 type Result={candidates:Candidate[];clearerCount:number;limited:boolean};
-export type SearchPreferences={width:number;open?:boolean};
+export type SearchPreferences={width:number;open?:boolean;cellM?:number;inspectOnly?:boolean};
 
 /** Search is a navigation aid. It cannot select a field ID, modify a draft or accept a mark. */
-export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelView,settings:SearchPreferences,cellM?:number){
+export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelView,settings:SearchPreferences){
+ const {cellM,inspectOnly}=settings;
  const unit=cellM?'cm':'px';
  host.innerHTML=`<details class="target-search" ${settings.open?'open':''}>
    <summary>${icon('search',15)}Find checkerboards</summary>
@@ -38,19 +39,22 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
    button.disabled=false;
  };
  width.oninput=scope.onchange=update;update();
+ const measure=inspectOnly&&'photo' in source?widthRuler(details,view,width,button,scope,update):undefined;
  button.onclick=async()=>{
    const targetPx=pixels();
    list.replaceChildren();
    status.textContent='Checking the image locally…';
    button.disabled=scope.disabled=width.disabled=true;
+   if(measure)measure.disabled=true;
    try{
      const window=scope.value==='window'?view.window():undefined;
      const result=await api<Result>('processing/find-targets',{...source,targetPx,window});
      if(!details.isConnected||!view.element.isConnected)return;
      const count=result.candidates.length;
      const clear=result.clearerCount;
+     const hint=inspectOnly?'Choose a view to zoom in. No marks are saved.':'Choose a view, then mark the center yourself.';
      status.textContent=count?
-       `${result.limited?'Showing the first ':''}${count} possible ${count===1?'target':'targets'}. ${clear?'':'All are indistinct. '}Choose a view, then mark the center yourself.`:
+       `${result.limited?'Showing the first ':''}${count} possible ${count===1?'target':'targets'}. ${clear?'':'All are indistinct. '}${hint}`:
        'No clear matches. Check the width or search visually. A missed target can still be usable.';
      if(!count)return;
      const first=document.createElement('div'),more=document.createElement('div');
@@ -81,6 +85,85 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
      }
    }catch(e){
      if(details.isConnected)status.textContent=e instanceof Error?e.message:String(e);
-   }finally{button.disabled=scope.disabled=width.disabled=false;}
+   }finally{
+     button.disabled=scope.disabled=width.disabled=false;
+     if(measure)measure.disabled=false;
+   }
  };
+}
+
+/** Only attached to the original-photo inspector. A ruler cannot edit control or checks. */
+function widthRuler(details:HTMLDetailsElement,view:PixelView,width:HTMLInputElement,
+                    search:HTMLButtonElement,scope:HTMLSelectElement,update:()=>void){
+ const measure=document.createElement('button');
+ measure.type='button';measure.className='find-ruler';
+ const normal=icon('line',15)+'Measure width on photo';
+ measure.innerHTML=normal;
+ search.parentElement!.after(measure);
+ const message=document.createElement('div');
+ message.className='ruler-hint';
+ const prompt=document.createElement('span'),cancel=document.createElement('button');
+ prompt.setAttribute('role','status');
+ cancel.type='button';cancel.textContent='Cancel';
+ message.append(prompt,cancel);
+ const length=(a:XY,b:XY)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ let start:XY|undefined,hover:XY|undefined;
+ function stop(){
+   if(!message.isConnected)return;
+   message.remove();start=hover=undefined;
+   view.pick=view.draw=view.move=undefined;
+   measure.innerHTML=normal;
+   scope.disabled=width.disabled=false;
+   update();view.paint();
+ }
+ function begin(){
+   if(message.isConnected){stop();return;}
+   update();search.disabled=width.disabled=scope.disabled=true;
+   measure.textContent='Cancel measurement';
+   prompt.textContent='Select one outer edge of the pattern. Exclude the white margin.';
+   view.element.parentElement!.append(message);
+   view.element.scrollIntoView({block:'nearest'});view.element.focus({preventScroll:true});
+   view.move=p=>{hover=p||undefined;if(start)view.paint();};
+   view.draw=ctx=>{
+     if(!start)return;
+     const [x,y]=view.screen(start),[u,v]=view.screen(hover||start);
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);
+     ctx.strokeStyle='#102432';ctx.lineWidth=5;ctx.stroke();
+     ctx.strokeStyle='#ffdb62';ctx.lineWidth=2;ctx.stroke();
+     ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);
+     ctx.fillStyle='#ffdb62';ctx.fill();ctx.strokeStyle='#102432';ctx.stroke();
+     if(!hover)return;
+     const label=length(start,hover).toFixed(1)+' px';
+     ctx.font='600 13px system-ui';
+     const w=ctx.measureText(label).width+18,left=Math.min(u+14,view.size[0]-w-5),top=Math.max(6,v-36);
+     ctx.fillStyle='#102432';ctx.fillRect(left,top,w,24);
+     ctx.fillStyle='#fff';ctx.fillText(label,left+9,top+16);
+   };
+   view.pick=p=>{
+     if(!view.nativeAt(p)){
+       view.focus(p,Math.max(2,Math.max(...view.size)/1750));
+       prompt.textContent='Zoomed in. Wait for detail, then select the edge again.';
+       return;
+     }
+     if(!start){
+       start=p;hover=undefined;
+       prompt.textContent='Select the opposite edge, straight across the pattern.';
+       return;
+     }
+     const px=length(start,p);
+     if(px<10||px>500){
+       prompt.textContent=`${px.toFixed(1)} px is outside 10–500 px. Select the first edge again.`;
+       start=undefined;return;
+     }
+     width.value=px.toFixed(1);stop();
+     details.querySelector('small')!.textContent=`Measured ${width.value} px. Search this photo or inspect another.`;
+     search.focus();
+   };
+ }
+ const escape=(e:KeyboardEvent)=>{if(message.isConnected&&e.key==='Escape'){e.preventDefault();stop();}};
+ view.element.parentElement!.addEventListener('keydown',escape);
+ details.addEventListener('keydown',escape);
+ details.addEventListener('toggle',()=>{if(!details.open)stop();});
+ measure.onclick=begin;cancel.onclick=stop;
+ return measure;
 }

@@ -551,13 +551,14 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const mode=$<HTMLSelectElement>('check-mode');
    if(mode)mode.onchange=()=>{const next=mode.value;mode.value=focused;choose('checks',next);};
    act('check-register',()=>openControl(cid));
-   if(need||!reg)return;
-   picks=targets.map(t=>({id:t.id}));
    if(ortho&&view){
      const finder=document.createElement('div');
-     $('check-draft').before(finder);
-     targetSearch(finder,api,{id:cid,product:p.id,revision:doc!.revision},view,{width:p.source.type==='example'?300:50},p.resolution);
+     if(need)panel.append(finder);else $('check-draft').before(finder);
+     targetSearch(finder,api,{id:cid,product:p.id,revision:doc!.revision},view,
+       {width:p.source.type==='example'?300:50,cellM:p.resolution,inspectOnly:!!need});
    }
+   if(need||!reg)return;
+   picks=targets.map(t=>({id:t.id}));
    if(ortho)showPick();
    bindLimits(()=>{dirty=true;});
    for(const id of ['check-reviewer','check-declare','check-surface'])if($(id))$(id).oninput=()=>{dirty=true;};

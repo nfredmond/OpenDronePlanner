@@ -33,6 +33,8 @@ Open **Process → Without a plan** for existing imagery or **From current plan*
 - Run the full photo check. A thumbnail or readable EXIF can survive a damaged image. Review missing positions, unreadable frames, suspected duplicates, RAW/JPEG pairs, camera changes, outliers and low texture. Inspect sharpness at full detail. Exclude a bad frame with a reason. Restore it when resolved. A checksum only identifies the bytes.
 - Use **Photo spacing** to inspect time and distance breaks in each camera group. Choose an explicit height **above ground** and diagonal field of view to model footprints from eligible near-nadir photos. Click an area to see possible views and inspect originals. Camera offsets, yaw, tree cover, terrain and actual optics can all change coverage. The display cannot establish image matches or usable overlap.
 
+You can inspect a target before you have survey coordinates. Open an unrotated photo in **Media → Inspect originals → Find checkerboards**. Zoom to the pattern. Choose **Measure width on photo** and select opposite edges, excluding the margin. Use the displayed pixel width to search that photo or other photos with similar scale. The ruler measures image pixels only. Search results are temporary. On an orthomosaic, **Analyze → Checks** also offers a visual search without a survey register. Enter the pattern width in centimeters there.
+
 ## Bring in survey records
 
 Use **Ground control** in the correct capture. Preserve the receiver export, antenna and correction record, control descriptions, site calibration, adjustment report and field notes separately.

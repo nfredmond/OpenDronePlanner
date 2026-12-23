@@ -1,5 +1,6 @@
 import {icon} from './icons';
 import {mountSpacing} from './capture_spacing';
+import {targetSearch} from './target_search';
 import {mountCheck,photoEvidence,problem,warningSummary,type Scannable} from './photo_check';
 import {$,binary,esc,options,PixelView,val,type Api} from './workspace';
 
@@ -30,6 +31,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
  const omitted=(name:string)=>c.excludedPhotos?.find(f=>f.name===name);
  let page=0,active=0,rows:FileRecord[]=[],live=true,locked=false,dirty=false;
  let batch:AbortController|undefined,detail:PixelView|undefined,modal:HTMLDialogElement|undefined;
+ const finder={width:32,inspectOnly:true};
  let urls:string[]=[];
  const filter:[string,string][]=[['','All photos'],['in','Included'],['out','Excluded'],['gps','No GPS'],['duplicates','Matching bytes'],['meta','Metadata issues']];
  filter.push(['warning','File warnings'],['unknown','Other viewer needed'],['texture','Lowest detail first']);
@@ -120,6 +122,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      <aside><h3>${esc([f.product,f.camera].filter(Boolean).join(' · ')||'Camera unknown')}</h3><p>${esc(f.captured||'Date unknown')}<br>
      ${f.width?f.width+' × '+f.height:'Unknown dimensions'} · ${exposure(f.exposure)}</p>
      <p>${f.gps?'EXIF position · '+f.gps[1].toFixed(6)+', '+f.gps[0].toFixed(6):'No readable position'}</p>
+     <div id="inspect-targets"></div>
      ${tallies.get(f.sha256)!>1?'<p class="map-warning">Another photo has identical bytes. Check the filenames before excluding a copy.</p>':''}
      ${f.orientation!==1?'<p>Display uses the camera orientation. Ground control marking requires an unrotated original.</p>':''}
      ${f.metadataWarning?`<p class="map-warning">${esc(f.metadataWarning)}</p>`:''}
@@ -175,6 +178,9 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      detail=new PixelView($('inspect-view'),rotate?height:width,rotate?width:height,
        (window,signal)=>binary('inspect-photo',{id:c.id,name:f.name,window},signal),f.name);
      detail.onerror=e=>{notes.textContent=String(e);notes.className='map-warning';};
+     if(f.orientation===1&&width*height<=100_000_000){
+       targetSearch($('inspect-targets'),api,{id:c.id,photo:f.name},detail,finder);
+     }
    }else $('inspect-view').textContent='Preview unavailable. Use a compatible viewer for the original.';
  }
  $('photo-query').oninput=$('photo-filter').onchange=()=>{page=0;render();};

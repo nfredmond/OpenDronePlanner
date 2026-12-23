@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 import target_search
+import survey
 from test_atlas import MapCase, tif
 
 
@@ -38,11 +39,11 @@ def sector_disc(texture):
 
 
 class SearchTests(MapCase):
-    def add_image(self,frame):
+    def add_image(self,frame,name='synthetic.png'):
         stream=io.BytesIO()
         frame.save(stream,format='PNG')
         data=stream.getvalue()
-        self.processing.upload(self.cid,'synthetic.png',0,len(data),io.BytesIO(data),len(data))
+        self.processing.upload(self.cid,name,0,len(data),io.BytesIO(data),len(data))
 
     def search(self,**body):
         return target_search.search(self.processing,self.atlas,dict(id=self.cid,**body))
@@ -83,6 +84,16 @@ class SearchTests(MapCase):
         self.assertTrue(result['limited'])
         self.assertEqual(len(result['candidates']), target_search.MAX_HITS)
         self.assertEqual(result['clearerCount'], target_search.MAX_HITS)
+
+    def test_inspect_without_relaxing_odm_name_or_orientation_checks(self):
+        name = 'synthetic photo.png'
+        self.add_image(patterns()[0],name)
+        photo = self.processing.read(self.cid)['files'][0]
+        self.assertEqual(self.search(photo=name,targetPx=32)['clearerCount'],6)
+        with self.assertRaisesRegex(ValueError,'whitespace'):
+            survey.usable_photo(photo)
+        with self.assertRaisesRegex(ValueError,'orientation'):
+            survey.usable_photo({**photo, 'orientation':6}, for_odm=False)
 
     def test_search_never_reads_reference_and_cannot_edit_a_pick(self):
         frame,centers=patterns()

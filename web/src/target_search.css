@@ -20,3 +20,7 @@
  .target-search .find-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .target-search .find-controls button{grid-column:1/-1}
 }
+.studio .target-search .find-ruler{justify-content:center;background:transparent;color:#00665e;font-size:12px;padding:6px 9px;width:100%;margin-top:6px}
+.studio .target-search .find-ruler:hover{background:#e0efee}
+.ruler-hint{position:absolute;display:flex;align-items:center;gap:9px;bottom:43px;left:12px;max-width:min(calc(100% - 24px),385px);padding:7px 9px;border-radius:6px;background:#0a2738f0;color:#fff;font-size:12px;line-height:1.4;pointer-events:none}
+.ruler-hint button{padding:4px 8px;font-size:12px;pointer-events:auto}

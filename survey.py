@@ -300,13 +300,13 @@ def require_revision(book, revision):
         raise ValueError('The register changed. Reload control to avoid overwriting another edit.')
 
 
-def usable_photo(f):
+def usable_photo(f, *, for_odm=True):
     if (f['kind']!='photo' or not f.get('width') or not f.get('height')
             or Path(f['name']).suffix.lower() not in ('.jpg','.jpeg','.png','.tif','.tiff')):
         raise ValueError('Use an original with readable image dimensions.')
     if f.get('orientation')!=1:
         raise ValueError('Rotated or unverified EXIF orientation. Check the original before tagging.')
-    if re.search(r'\s|%20',f['name']):
+    if for_odm and re.search(r'\s|%20',f['name']):
         raise ValueError('Photo names with whitespace or %20 are ambiguous in ODM. Use a separate capture with simple filenames.')
 
 

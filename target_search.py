@@ -235,7 +235,7 @@ def photo(owner, body):
     with owner.lock:
         c = owner.read(body['id'])
         f = survey.lookup(c['files'], body['photo'], 'name')
-        survey.usable_photo(f)
+        survey.usable_photo(f, for_odm=False)
         path = owner.capture_path(c['id'])/'media'/f['name']
     plan = layout(body, f['width'], f['height'])
     with path.open('rb') as stream:

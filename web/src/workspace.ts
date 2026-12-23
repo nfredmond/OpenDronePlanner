@@ -181,12 +181,15 @@ export class PixelView {
  private fitScale(){return Math.min(this.size[0]/this.width,this.size[1]/this.height)*.962;}
  fit(){this.focus([this.width/2,this.height/2],this.fitScale());}
  cursorAt(pos:XY){
-   this.hover=[...pos];
    const [x,y]=this.screen(pos);
    if(x<16||y<16||x>this.size[0]-16||y>this.size[1]-16)this.focus(pos,this.scale);
+   this.hover=[...pos];
    this.canvas.focus({preventScroll:true});this.paint();
  }
  focus(p:XY,scale=Math.max(1,this.scale)){
+   // Jumping to a new view invalidates a previous keyboard pick. Enter
+   // must never place an off-screen point from the last inspection.
+   this.hover=undefined;
    this.scale=scale;
    this.offset=[this.size[0]/2-p[0]*scale,this.size[1]/2-p[1]*scale];
    this.changed();
