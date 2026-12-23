@@ -336,12 +336,14 @@ def check_observations(body,product,surface,book,path,history):
             elif heights:
                 row['noHeight']='Reference height missing'
             output.append(row)
+    from residuals import assess
+    limits=assess(body.get('limits'),output,image is not None,heights is not None)
     scores=stats(output)
     if not (scores['nHorizontal'] or scores['nVertical']):
         raise ValueError('No valid observations. Resolve coverage or references before recording a check.')
     return dict(id=uuid.uuid4().hex,created=timestamp(),product=identity(product),
                 surface=identity(surface) if surface else None,register=book['id'],reference=book['frame'],
-                reviewer=clean(body.get('reviewer'),'reviewer',80,True),rows=output,stats=scores,
+                reviewer=clean(body.get('reviewer'),'reviewer',80,True),rows=output,stats=scores,limits=limits,
                 warnings=list(dict.fromkeys([*history,*book['warnings']])),
                 scope='Sample differences only. Positive values are map minus reference. '
                       'Elevations use the cell containing surveyed XY. Reference uncertainty is not subtracted. '

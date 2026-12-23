@@ -1,0 +1,15 @@
+.review-fields{margin:15px 0;padding:10px 12px;border-radius:7px;border:1px solid #cbdadd;background:#f8fbfb}
+.review-fields summary{cursor:pointer;font-size:13px;font-weight:650}
+.review-fields label[hidden]{display:none}
+.review-fields p{font-size:13px}
+.review-checks:empty{display:none}
+.review-checks .point-limit{padding:9px 12px;border-left:3px solid #52788e;background:#f2f6f7;font-size:13px}
+.point-limit span{display:block;font-variant-numeric:tabular-nums;margin-top:3px}
+.residual-plot{position:relative;width:min(100%,272px);margin:16px auto 10px}
+.residual-plot img{width:100%;aspect-ratio:1;display:block;cursor:crosshair}
+#review-halo{position:absolute;width:22px;height:22px;border:2px solid #112f40;pointer-events:none;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff}
+#residual-diagram small{display:block;line-height:1.45;font-size:12px}
+#residual-diagram label{margin:11px 0 5px}
+#review-reading{font-variant-numeric:tabular-nums}
+.map-result .review-locate{font-size:12px;white-space:normal;overflow-wrap:anywhere;max-width:105px;padding:6px;min-height:30px;color:#174f8a}
+.map-result .highlight-row>*{background:#e1f1f9}

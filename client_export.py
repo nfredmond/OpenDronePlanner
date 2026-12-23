@@ -105,8 +105,12 @@ def assemble(atlas,body,verify=False):
             if p:
                 warnings.extend(atlas.owner.field.history(capture,book,p))
         warnings.extend(record['warnings'])
-        check=allowed(record,('created','reference','reviewer','stats','scope'))
+        check=allowed(record,('created','reference','reviewer','stats','scope','limits'))
         check['rows']=[allowed(r,PUBLIC_CHECKS) for r in record['rows']]
+        for row,source in zip(check['rows'],record['rows']):
+            for component,values in check.get('limits',{}).items():
+                row[component+'LimitM']=values['maxM']
+                row[component+'Review']=source[component+'Review']
         if record['surface']:
             check['surfaceHash']=record['surface']['sha256']
     brief=body.get('brief',{})
@@ -200,7 +204,8 @@ def records(packet,source,staging,grids):
     if check:=packet['checks']:
         frame=check['reference']
         yield 'checkpoints.csv',csv_bytes(
-            ['epsg','gridUnit','referenceZUnit',*PUBLIC_CHECKS],
+            ['epsg','gridUnit','referenceZUnit',*PUBLIC_CHECKS,
+             *(axis+field for axis in check.get('limits',{}) for field in ('LimitM','Review'))],
             (dict(**row,epsg=frame['epsg'],gridUnit=frame['unit'],referenceZUnit=frame['zUnit']) for row in check['rows']))
 
 

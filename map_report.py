@@ -5,6 +5,7 @@ import io
 import math
 
 import rasters
+import residuals
 
 KINDS={'point':'Field note','line':'Distance & profile','area':'Area','volume':'Volume',
        'stable':'Unchanged ground','change':'Surface change'}
@@ -30,6 +31,10 @@ figcaption{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;ma
 .delta{display:flex;gap:20px;align-items:center;background:#f1f5f6;padding:12px}
 .delta img{width:auto;height:auto;max-width:45%;max-height:180px}
 .delta figcaption{display:block;max-width:55%;font-size:12px}
+.residuals{display:flex;align-items:center;gap:22px;flex-wrap:wrap;break-inside:avoid}
+.residuals svg{width:min(215px,100%);height:auto}
+.residuals figcaption{display:block;flex:1 1 230px}
+.residuals figcaption p{margin:6px 0}
 .delta i{display:block;margin:5px 0;width:min(100%,240px);height:10px;background:linear-gradient(90deg,#be3f10,#f9dccf 44%,#abb2b9 44%,#abb2b9 56%,#cde2f7 56%,#125cb3)}
 table{border-collapse:collapse;width:100%;font:12px/1.4 system-ui;text-align:left;font-variant-numeric:tabular-nums}
 td,th{border-bottom:1px solid #cad8de;padding:6px 8px}th{background:#edf4f5}
@@ -37,7 +42,10 @@ code{font-size:11px;word-break:break-all}body{overflow-wrap:anywhere}p.text{whit
 @page{margin:15mm 16mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 @media print{body,html{background:white;margin:0;padding:0;font-size:10pt}.map{max-height:110mm}h1{font-size:24pt}
 h2{font-size:16pt}h3{font-size:13pt}small,.quiet,figcaption,table{font-size:9pt}.metrics>div{padding:0 8px}
-strong{font-size:14pt}code{font-size:8pt}article{padding:10px 0}.metrics{margin:9px 0}header{padding:9px 0}}
+strong{font-size:14pt}code{font-size:8pt}article{padding:10px 0}.metrics{margin:9px 0}header{padding:9px 0}
+.methods{font-size:9pt;line-height:1.32}.methods p{margin:4px 0}.methods article{padding:6px 0}
+.methods article .quiet{font-size:8.5pt;margin:2px 0}.methods h2{margin:16px 0 7px;padding-top:9px}
+footer{margin-top:13px;padding-top:8px}.residuals{margin:8px 0}.residuals svg{width:46mm}}
 @media screen and (max-width:700px){body{padding:20px;margin:0}table{display:block;overflow:auto}h1{font-size:28px}}
 """
 
@@ -207,11 +215,14 @@ def checkpoint_section(check):
              f"Withholding declared for {s['total']} points. Horizontal n = {s['nHorizontal']}. Vertical n = {s['nVertical']}.</p>")
     rows=[]
     for i,r in enumerate(check['rows'],1):
+        notes=[r[k] for k in ('omitted','noHeight') if k in r]
+        notes.extend(f"{axis.title()} over limit" for axis in ('horizontal','vertical') if r.get(axis+'Review')=='over')
         rows.append([f"C{i} · {r['id']}",*[n(r.get(k),3) if r.get(k) is not None else '·'
-                     for k in ('dx','dy','horizontalError','dz')],'. '.join(r[k] for k in ('omitted','noHeight') if k in r)])
+                     for k in ('dx','dy','horizontalError','dz')],'. '.join(notes)])
     return (header+summary+f'<p class="notice">{e(check["scope"])}</p>'+metrics(cells)+
             f"<p>Mean signed error · E {n(s['biasX'],3)} · N {n(s['biasY'],3)} · Z {n(s['biasZ'],3)} m.</p>"+
-            table(['Point','ΔE m','ΔN m','Horizontal m','ΔZ m','Omission'],rows)+
+            residuals.report(check)+
+            table(['Point','ΔE m','ΔN m','Horizontal m','ΔZ m','Review / omission'],rows)+
             '<p class="quiet">Horizontal RMSE uses the mean squared radial error. Vertical RMSE uses signed height differences squared. See the checkpoint table for reference coordinates and reported uncertainties. A centered dot marks an unavailable component.</p>')
 
 
@@ -251,8 +262,8 @@ def render(packet,path,grids=None):
     <p class="text">{e(brief['limitations'])}</p>{warnings}
     {'<h2>Map observations</h2>'+cards if cards else ''}
     {checkpoint_section(check)}
-    <h2>Method and source files</h2><p>Horizontal distances and plan areas use the projected grid. Results may differ from ground measurements. Pixel spacing describes map detail. It cannot establish accuracy.</p>
+    <section class="methods"><h2>Method and source files</h2><p>Horizontal distances and plan areas use the projected grid. Results may differ from ground measurements. Pixel spacing describes map detail. It cannot establish accuracy.</p>
     <p>Height readings use the original cell at the requested position. Area totals use valid cell centers within each outline. Missing cells are excluded. Volumes use the signed difference above or below the specified base. A DSM may include structures and vegetation. A DTM depends on ground classification.</p>
     <p>These results describe the submitted samples and assumptions. They do not certify a boundary, a survey standard, a payment quantity or compliance with a contract.</p>
-    {''.join(provenance)}
+    {''.join(provenance)}</section>
     <footer><b>{tag}</b><span>EPSG:{f['epsg']} · Sources identified by SHA-256</span></footer></body></html>""".encode('utf8')

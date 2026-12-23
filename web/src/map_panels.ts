@@ -2,6 +2,7 @@ import {esc,numberText as n,options,type XY} from './workspace';
 import {describe,humanSize,item,kindNames,projectUnit,tools,warning,
  type Check,type MeasureKind,type Observation,type Product} from './map_types';
 import {icon} from './icons';
+import {checkCell,diagnostic} from './residuals';
 
 export function productInfo(p:Product){
  const f=p.frame;
@@ -151,8 +152,9 @@ export function checkDetail(check:Check){
  ${warning(check.warnings.join(' '))}
  <dl class="metric-rows">${([['rmseH','Sample RMSE · horizontal'],['maxH','Worst horizontal'],['rmseZ','Sample RMSE · vertical'],
  ['maxZ','Largest vertical offset'],['biasX','Mean east'],['biasY','Mean north'],['biasZ','Mean height']]).map(([k,l])=>item(l,s[k]==null?'Unknown':n(s[k],3)+' m')).join('')}</dl>
+ ${diagnostic(check)}
  <div class="data-scroll"><table class="data-grid"><thead><tr><th>Point</th><th>ΔE</th><th>ΔN</th><th>ΔZ</th></tr></thead>
- <tbody>${check.rows.map(r=>`<tr><th>${esc(r.id)}</th>${[r.dx,r.dy,r.dz].map(x=>`<td>${x==null?'·':n(x,3)}</td>`).join('')}</tr>
+ <tbody>${check.rows.map((r,i)=>`${checkCell(r,i)}
  ${r.omitted||r.noHeight?`<tr><td colspan="4"><small>${esc([r.omitted,r.noHeight].filter(Boolean).join(' · '))}</small></td></tr>`:''}`).join('')}</tbody></table></div>
  <small>Differences in meters. A centered dot indicates no reading. ${esc(check.scope)}</small></div>`;
 }

@@ -9,6 +9,7 @@ import {repeatDialog} from './repeat_maps';
 import {delivery} from './map_delivery';
 import {mountRelief} from './relief';
 import {DifferenceLayer} from './difference';
+import {bindLimits,inspectCheck,limits,reviewFields} from './residuals';
 import {icon} from './icons';
 import './analysis.css';
 
@@ -286,6 +287,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    }else if(check){
      panel.innerHTML=back+checkDetail(check);
      picks=check.rows.filter(r=>r.pixel);
+     void inspectCheck(panel,check,()=>post('residuals',{checks:check.id,product:p.id,revision:doc!.revision}),pixel=>{
+       highlight=pixel;view?.focus(pixel,Math.max(view.zoom,4));
+     });
    }else{
      const latest=scores.at(-1);
      const currentChecks=latest&&latest.register===doc?.register?.id;
@@ -497,6 +501,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
       ${grids.length?`<label>Height comparison<select id="check-surface">${options([...(ortho?[['','Horizontal only'] as [string,string]]:[]),...allProducts(grids)])}</select></label>
        <small>Sample the cell containing surveyed XY, even if a target cannot be marked visually. Confirm that the point represents the measured surface.</small>`:
         '<small>No eligible surface in this height reference. Only horizontal differences will be assessed.</small>'}
+      ${reviewFields(ortho,grids.length>0)}
       <label>Reviewer<input id="check-reviewer" maxlength="80" autocomplete="off"></label>
       <label class="check"><input type="checkbox" id="check-declare">I withheld these points from all fitting, calibration and tuning.</label>
       <button class="primary wide" id="check-save">Lock observations & calculate</button>
@@ -505,10 +510,11 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(need||!reg)return;
    picks=reg.points.map(t=>({id:t.id}));
    if(ortho)showPick();
+   bindLimits(()=>{dirty=true;});
    act('check-save',()=>run(async()=>{
      say('Checking source identity, holdouts and coverage…');
      const result=await post<{observation:Check}>('check',{product:p.id,revision:doc!.revision,register:reg.id,
-       reviewer:val('check-reviewer'),surface:val('check-surface')||null,withheld:$<HTMLInputElement>('check-declare').checked,picks});
+       reviewer:val('check-reviewer'),limits:limits(),surface:val('check-surface')||null,withheld:$<HTMLInputElement>('check-declare').checked,picks});
      doc=await post<Catalog>('read');switchTool('records',result.observation.id);
    }));
  }

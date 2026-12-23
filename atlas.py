@@ -323,6 +323,14 @@ class Atlas:
             return training.make(self)
         if action=='read':
             return self.status(body['id'])
+        if action=='residuals':
+            from residuals import diagram
+            with self.lock:
+                doc=self.read(body['id'],body.get('revision'))
+                check=survey.lookup(doc['checks'],body.get('checks'))
+                if check['product']['id']!=body.get('product'):
+                    raise ValueError('Open this checkpoint record on its original product.')
+            return diagram(check)
         if action=='begin':
             return self.start_upload(body)
         if action in ('finish','cancel'):
