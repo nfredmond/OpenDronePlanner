@@ -1,11 +1,13 @@
 import {$,binary,download,esc,options,val,type Api} from './workspace';
-import {humanSize,warning,type Product,type Observation,type Check,type Catalog,labelOutcome} from './map_types';
+import {describe,humanSize,overlap,warning,type Product,type Observation,type Check,type Catalog,labelOutcome} from './map_types';
 import {mapJob} from './map_import';
 import {icon} from './icons';
 
 type Contents={review:string;files:string[];warnings:string[]};
 export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Observation[],checks:Check[],
                          say:(text:string,error?:boolean)=>void,markDirty:()=>void){
+ const previous=doc.products.filter(q=>p.kind==='ortho'&&q.kind==='ortho'&&q.sha256!==p.sha256&&q.date&&q.date<p.date&&
+   (q.source.type==='example')===(p.source.type==='example')&&overlap(p,q)).sort((a,b)=>b.date.localeCompare(a.date));
  const choices:[string,string][]=[['','No checkpoint report']];
  for(const c of checks)if(c.register===doc.register?.id){
    choices.push([c.id,new Date(c.created).toLocaleString()+' · '+c.stats.nHorizontal+' H / '+c.stats.nVertical+' Z']);
@@ -25,6 +27,11 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  ${rows.some(r=>r.kind==='change'||r.kind==='volume')?`<div id="ship-grid-choice" hidden>
  <label class="check"><input type="checkbox" id="ship-grids">Include signed difference GeoTIFFs</label>
  <small>One georeferenced grid per selected volume or change area. These include differences below the reporting threshold, in meters.</small></div>`:''}
+ <label class="check"><input type="checkbox" id="ship-viewer">Include offline interactive map</label>
+ <div id="ship-viewer-options" hidden><small>Includes a map preview and the selected findings. Open locally in a browser to pan, zoom and inspect. No installation or sign-in.</small>
+   ${previous.length?`<label>Compare with an earlier map<select id="ship-earlier">${options([['','Current map only'],...previous.map(q=>[q.id,describe(q)] as [string,string])])}</select></label>
+     <label class="check" id="ship-earlier-consent" hidden><input type="checkbox" id="ship-earlier-ack">I reviewed the earlier imagery and its site details for sharing within this map extent.</label>`:''}
+ </div>
  <label class="check"><input type="checkbox" id="ship-map">Include original GeoTIFF · ${humanSize(p.size)}</label>
  <div id="ship-sensitive" hidden>${warning('The original file may contain embedded names or private location metadata.')}
  <label class="check"><input id="ship-ack" type="checkbox">I reviewed this file for sharing.</label></div>
@@ -34,6 +41,7 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  const selected=()=>Array.from(host.querySelectorAll<HTMLInputElement>('[data-ship]:checked')).map(el=>el.dataset.ship!);
  const checked=(id:string)=>!!$<HTMLInputElement>(id)?.checked;
  const body=()=>({id:doc.id,product:p.id,revision:doc.revision,measurements:selected(),checks:val('ship-checks'),
+   includeViewer:checked('ship-viewer'),comparison:checked('ship-viewer')?val('ship-earlier'):'',comparisonReviewed:checked('ship-earlier-ack'),
    includeMap:checked('ship-map'),metadataReviewed:checked('ship-ack'),includeDifferences:checked('ship-grids'),
    brief:{title:val('ship-title'),author:val('ship-author'),client:val('ship-client'),findings:val('ship-findings'),limitations:val('ship-limits')}});
  let serial=0;
@@ -64,6 +72,17 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
    grids();
    $<HTMLInputElement>('ship-all').checked=selected().length===rows.length;
  });
+ function updateComparison(){
+   if(!$('ship-earlier'))return;
+   $('ship-earlier-consent').hidden=!val('ship-earlier');
+   $<HTMLInputElement>('ship-earlier-ack').checked=false;
+ }
+ $('ship-viewer').onchange=()=>{
+   $('ship-viewer-options').hidden=!checked('ship-viewer');
+   if($('ship-earlier'))$<HTMLSelectElement>('ship-earlier').value='';
+   updateComparison();
+ };
+ if($('ship-earlier'))$('ship-earlier').onchange=updateComparison;
  $('ship-map').onchange=()=>{$('ship-sensitive').hidden=!checked('ship-map');$<HTMLInputElement>('ship-ack').checked=false;};
  const act=(id:string,fn:()=>Promise<void>)=>{
    const b=$<HTMLButtonElement>(id);
@@ -84,6 +103,7 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
    ${warning(summary.warnings.join(' '))}
    <p>No original photos, flight plan, field log, receiver setup or engine archives.</p>
    <div class="studio-actions"><button id="ship-view">Preview report</button><button id="ship-html">Save HTML</button>
+   ${form.includeViewer?'<button id="ship-interactive" class="wide">Save interactive map · HTML</button>':''}
    <button id="ship-zip" class="primary wide">${icon('export')}Save client ZIP</button></div>`;
    preview.scrollIntoView({block:'nearest'});
    const report=async()=>binary('maps/report',form);
@@ -100,6 +120,13 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
    act('ship-html',async()=>{
      const data=await report();
      if(version===serial)download('map-review.html',data);
+   });
+   if(form.includeViewer)act('ship-interactive',async()=>{
+     say('Making a standalone map from reviewed imagery…');
+     const data=await binary('maps/viewer',{...form,review:summary.review});
+     if(version!==serial||!host.isConnected)return;
+     download('interactive-map.html',data);
+     say('Open the saved map in a browser. No network or account needed.');
    });
    act('ship-zip',async()=>{
      say('Verifying sources and preparing the handoff…');

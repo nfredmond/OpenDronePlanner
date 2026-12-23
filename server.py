@@ -178,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.respond(result,mime='image/png')
                     if op in ('relief','difference'):
                         return self.respond(result,mime='application/octet-stream')
-                    if op=='report':
+                    if op in ('report','viewer'):
                         return self.respond(result,mime='text/html; charset=utf-8')
             elif path=='/api/processing/find-targets':
                 from target_search import search

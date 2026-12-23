@@ -328,6 +328,8 @@ class Atlas:
             return {k:packet[k] for k in ('files','review','warnings','training')}
         if action=='client':
             return client_export.build(self,body)
+        if action=='viewer':
+            return client_export.viewer(self,body)
         if action=='example':
             import training
             return training.make(self)

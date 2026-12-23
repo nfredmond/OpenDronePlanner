@@ -168,3 +168,6 @@
 .delta-ramp{margin:6px 0 8px;height:12px;border-radius:4px;background:linear-gradient(90deg,#be3f10,#f9dccf 45%,#abb2b9 45%,#abb2b9 55%,#cde2f7 55%,#125cb3)}
 #difference-layer input[type=range]{padding:0;min-height:18px}
 #ship-grid-choice{padding:6px 12px 12px;background:#f0f5f6;border-radius:5px}
+#ship-viewer-options{margin:5px 0 12px;padding:10px 13px;background:#eaf5f4;border-radius:6px}
+#ship-viewer-options[hidden],#ship-earlier-consent[hidden]{display:none}
+#ship-viewer-options small{display:block;line-height:1.45}

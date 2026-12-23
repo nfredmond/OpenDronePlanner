@@ -12,6 +12,7 @@ import zipfile
 import imagery
 from app_version import VERSION
 import map_report
+import client_viewer
 import map_vectors
 from difference import Difference
 import measurements
@@ -127,6 +128,21 @@ def assemble(atlas,body,verify=False):
         raise ValueError('Explain how the client may use these results and what remains unverified.')
     if any(row['result'].get('missingCells',0) for row in measurements_selected):
         warnings.append('Some outlines have missing elevation cells. Totals describe the sampled area only.')
+    viewer = None
+    if body.get('includeViewer') is True:
+        viewer = {'version':1}
+        if body.get('comparison'):
+            prior=survey.lookup(doc['products'],body['comparison'])
+            client_viewer.comparison_window(main,prior)
+            if (prior['source']['type']=='example') != (main['source']['type']=='example'):
+                raise ValueError('Keep practice imagery separate from project maps.')
+            if body.get('comparisonReviewed') is not True:
+                raise ValueError('Review the earlier image and its site details before sharing it.')
+            layers[prior['id']]=prior
+            viewer['comparison']=public_product(prior)
+            warnings.append('The interactive viewer includes an earlier image for visual comparison. Verify alignment before interpreting changes.')
+    elif body.get('comparison'):
+        raise ValueError('Select the interactive map to include an earlier view.')
     training=any(p['source']['type']=='example' for p in layers.values())
     if training:
         warnings=[w for w in warnings if w not in ('Training data only. No verified reference accuracy.',
@@ -145,6 +161,8 @@ def assemble(atlas,body,verify=False):
         files.append('profiles.csv')
     if check:
         files.append('checkpoints.csv')
+    if viewer:
+        files.append(client_viewer.FILENAME)
     if body.get('includeDifferences') is True:
         for row in measurements_selected:
             if row['kind'] in ('volume','change'):
@@ -158,6 +176,8 @@ def assemble(atlas,body,verify=False):
     packet=dict(format='OpenDronePlanner map report 1',appVersion=VERSION,brief=summary,product=public_product(main),
                 layers=[public_product(p) for p in layers.values()],measurements=measurements_selected,
                 checks=check,warnings=list(dict.fromkeys(warnings)),training=training,files=files)
+    if viewer:
+        packet['viewer']=viewer
     packet['review']=survey.digest(packet)
     packet['prepared']=survey.timestamp()
     return packet,main
@@ -187,7 +207,26 @@ def differences(atlas,body):
         return result
 
 
-def records(packet,source,staging,grids):
+def comparison_path(atlas,body,packet):
+    if not (prior:=packet.get('viewer',{}).get('comparison')):
+        return None
+    doc=atlas.read(body['id'],body['revision'])
+    item=survey.lookup(doc['products'],body.get('comparison'))
+    if public_product(item)!=prior:
+        raise ValueError('The comparison map changed. Review the handoff again.')
+    return atlas.path(body['id'],item)
+
+
+def viewer(atlas,body):
+    with atlas.lock,atlas.owner.lock:
+        packet,main=assemble(atlas,body,verify=True)
+        if packet['review']!=body.get('review'):
+            raise ValueError('The export contents changed. Review the map again before saving.')
+        prior=comparison_path(atlas,body,packet)
+    return client_viewer.render(packet,atlas.path(body['id'],main,False),prior,differences(atlas,body))
+
+
+def records(packet,source,staging,grids,prior=None):
     rows=packet['measurements']
     yield 'report.html',map_report.render(packet,source,grids)
     yield 'map-record.json',json.dumps(packet,indent=2,allow_nan=False).encode('utf8')
@@ -211,6 +250,8 @@ def records(packet,source,staging,grids):
             ['epsg','gridUnit','referenceZUnit',*PUBLIC_CHECKS,
              *(axis+field for axis in check.get('limits',{}) for field in ('LimitM','Review'))],
             (dict(**row,epsg=frame['epsg'],gridUnit=frame['unit'],referenceZUnit=frame['zUnit']) for row in check['rows']))
+    if 'viewer' in packet:
+        yield client_viewer.FILENAME,client_viewer.render(packet,source,prior,grids)
 
 
 def build(atlas,body):
@@ -240,7 +281,7 @@ def build(atlas,body):
             archive=staging/'client.zip'
             checksum={}
             with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,allowZip64=True) as z:
-                for name,data in records(packet,path,staging,grids):
+                for name,data in records(packet,path,staging,grids,comparison_path(atlas,body,packet)):
                     checksum[name]=hashlib.sha256(data).hexdigest()
                     z.writestr(name,data)
                 for row in packet['measurements']:

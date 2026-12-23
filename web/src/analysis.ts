@@ -526,7 +526,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(ortho&&view){
      const finder=document.createElement('div');
      $('check-draft').before(finder);
-     targetSearch(finder,api,{id:cid,product:p.id,revision:doc!.revision},view,{width:50},p.resolution);
+     targetSearch(finder,api,{id:cid,product:p.id,revision:doc!.revision},view,{width:p.source.type==='example'?300:50},p.resolution);
    }
    if(ortho)showPick();
    bindLimits(()=>{dirty=true;});

@@ -32,8 +32,10 @@ def surfaces():
     return prior,current,first,second,third
 
 
-def illustration(arrays):
+def illustration(arrays, earlier=False):
     _,z,a,b,c=arrays
+    if earlier:
+        z=arrays[0]
     rng=np.random.default_rng(127)
     size=WIDTH,HEIGHT
     def texture(scale):
@@ -67,7 +69,8 @@ def illustration(arrays):
         draw.line(wall,(215,210,194),width=8)
         for x in range(x0,x1,31):
             draw.line([(x,y0-4),(x,y0+4)],(103,105,107),width=1)
-    for x,y in ((1131,699),(1182,706),(1307,376),(253,576),(253,426)):
+    trucks=((1154,727),(1307,431),(253,715)) if earlier else ((1131,699),(1182,706),(1307,376),(253,576),(253,426))
+    for x,y in trucks:
         draw.rectangle((x-19,y-54,x+23,y+57),fill=(90,86,76))
         draw.rectangle((x-18,y-56,x+17,y+49),fill=(214,166,71),outline=(66,76,73),width=3)
         draw.rectangle((x-14,y-51,x+12,y-29),fill=(233,232,218))
@@ -132,6 +135,7 @@ def make(atlas):
         base=add('Practice yard · Illustrated map','ortho',np.moveaxis(np.array(illustration(arrays)),2,0))
         surface=add('April · Synthetic surface','dsm',arrays[1][None,:,:])
         earlier=add('March · Synthetic surface','dsm',arrays[0][None,:,:],'2026-03-16')
+        add('March · Illustrated map','ortho',np.moveaxis(np.array(illustration(arrays,True)),2,0),'2026-03-16')
     def record(kind,title,pixels,**args):
         return atlas.record('measure',dict(id=cid,revision=atlas.read(cid)['revision'],product=base,
                             surface=surface,kind=kind,title=title,pixels=pixels,**args))['observation']['id']

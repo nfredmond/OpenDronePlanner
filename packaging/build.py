@@ -22,6 +22,8 @@ if sys.platform=='darwin':
 args=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--windowed','--name','OpenDronePlanner','--exclude-module','PyQt6','--exclude-module','PyQt5','--collect-all','rasterio','--collect-all','pyproj','--collect-all','shapely','--collect-data','PySide6']
 for source,dest in [('web/dist','web/dist'),('web/public/icon.svg','web/public'),('mtp_io.py','.'),('transfer.py','.'),('controller_discover.py','.'),('LICENSE','.'),('docs/THIRD_PARTY.md','docs')]:args+=['--add-data',str(ROOT/source)+':'+dest]
 args+=bundle_options(ROOT/'build/desktop-resources')
+for name in ('client.js','client.css'):
+    args+=['--add-data',str(ROOT/'viewer'/name)+':viewer']
 for source,dest in notices():
     args+=['--add-data',str(source)+':'+dest]
 args.append(str(ROOT/'desktop.py'))
