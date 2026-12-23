@@ -21,6 +21,8 @@ import uuid
 import zipfile
 from transfer import save_json
 import imagery
+from fieldbook import FieldBook
+import survey
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
 VIDEOS={'.mp4','.mov','.lrv','.ts'}
@@ -53,6 +55,7 @@ def filename(value):
 class Processing:
     def __init__(self,data):
         self.root=Path(data)/'processing';self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
+        self.field=FieldBook(self)
         self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event()
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
@@ -217,7 +220,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if paired and body.get('pairedRaw') not in ('jpeg','both'):
             raise ValueError('Choose JPEG only or include both files for matched RAW and JPEG pairs.')
         omit=set(paired) if body.get('pairedRaw')=='jpeg' else set()
-        media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name'] in ('gcp_list.txt','geo.txt'))]
+        media=[f for f in c['files'] if f['name'] not in omit and (Path(f['name']).suffix.lower() in IMAGES|VIDEOS|{'.srt'} or f['name']=='geo.txt')]
         if sum(f['kind']=='photo' for f in media)<2 and not any(f['kind']=='video' for f in media):raise ValueError('Import at least two photos or one video. Other records stay in the capture archive.')
         preset=body.get('preset','survey')
         if preset not in PRESETS:raise ValueError('Unknown processing preset.')
@@ -227,16 +230,19 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         available=self.options();available=available.get('options',[]) if isinstance(available,dict) else available
         names={o['name'] for o in available}
         if not set(opts)<=names:raise ValueError('Options not supported by this engine: '+', '.join(sorted(set(opts)-names)))
+        with self.lock:
+            prepared,book,generated=self.field.prepare(c,body,media,opts)
         if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
         self.busy.set()
-        run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media)}
+        run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}
         try:
+            frozen=self.field.freeze(c,run,book,generated)
             project=self.api('projects/',{'name':c['name'],'description':'OpenDronePlanner capture '+c['id']})
             run['project']=project['id']
             task=self.api(f"projects/{project['id']}/tasks/",{'name':c['name'],'partial':True,'auto_processing_node':True,'options':[{'name':k,'value':v} for k,v in opts.items()]})
             run['task']=task['id'];self.save_run(c['id'],run)
             for f in media:
-                p=self.capture_path(c['id'])/'media'/f['name']
+                p=(frozen if f['kind']=='generated' else self.capture_path(c['id'])/'media')/f['name']
                 with p.open('rb') as source:
                     if hashlib.file_digest(source,'sha256').hexdigest()!=f['sha256']:raise ValueError('An imported file changed on disk: '+f['name'])
                 self.send_file(self.run_path(c,run)+'upload/',p)
@@ -264,14 +270,25 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if not self.ready:return c
             for run in c['runs']:
                 if 'task' not in run or run['status'] in ('Uploading','Upload failed'):continue
-                t=self.api(self.run_path(c,run));run.update(status=STATUS.get(t.get('status'),'Queued'),progress=t.get('running_progress',0),assets=t.get('available_assets',[]),error=t.get('last_error'),processingTime=t.get('processing_time'),imagesCount=t.get('images_count'),statistics=t.get('statistics'))
+                t=self.api(self.run_path(c,run))
+                if run['status']=='Completed' and (t.get('status')!=40 or t.get('processing_time')!=run.get('processingTime')):
+                    run['upstreamChanged']=True
+                run.update(status=STATUS.get(t.get('status'),'Queued'),progress=t.get('running_progress',0),assets=t.get('available_assets',[]),error=t.get('last_error'),processingTime=t.get('processing_time'),imagesCount=t.get('images_count'),statistics=t.get('statistics'))
             self.write(c);return c
     def control(self,body):
         c=self.read(body['id']);run=next(r for r in c['runs'] if r['id']==body['run'])
         action=body['action']
         if action not in ('cancel','restart'):raise ValueError('Unsupported task action.')
         if self.busy.is_set():raise ValueError('Wait for the current upload to finish.')
-        self.api(self.run_path(c,run)+action+'/',{});return self.refresh(c['id'])
+        self.api(self.run_path(c,run)+action+'/',{})
+        if action=='restart':
+            with self.lock:
+                current=self.read(c['id'])
+                entry=survey.lookup(current['runs'],run['id'])
+                entry.setdefault('restarts',[]).append(now())
+                entry.update(status='Queued',assets=[],statistics=None,progress=0)
+                self.write(current)
+        return self.refresh(c['id'])
     def log(self,cid,rid):
         c=self.read(cid);run=next(r for r in c['runs'] if r['id']==rid)
         return self.api(self.run_path(c,run)+'output/?line=0')

@@ -60,7 +60,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status); self.send_header('Content-Type',mime); self.send_header('Content-Length',str(len(data)))
         self.send_header('Cross-Origin-Resource-Policy','same-origin'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
-        self.end_headers(); self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError,ConnectionAbortedError,ConnectionResetError):
+            # A pan or photo change can cancel a pending preview.
+            self.close_connection=True
     def authorized(self):
         if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}': return False
         origin=self.headers.get('Origin')
@@ -129,7 +134,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(self.server.processing.upload(q['id'][0],q['name'][0],int(q['offset'][0]),int(q['total'][0]),self.rfile,length))
             if not 0<length<=40*1024*1024: raise ValueError('Request must be under 40 MB.')
             body=json.loads(self.rfile.read(length)); path=urlsplit(self.path).path
-            if path=='/api/processing/download-ticket':
+            if path.startswith('/api/processing/field/'):
+                op=path.rsplit('/',1)[-1]
+                result=self.server.processing.field.command(op,body)
+                if op in ('photo','export'):
+                    return self.respond(result,mime='image/jpeg' if op=='photo' else 'text/plain; charset=utf-8')
+            elif path=='/api/processing/download-ticket':
                 q=urlencode({k:str(body[k]) for k in ('id','kind','run','asset','delivery') if k in body});ticket=secrets.token_urlsafe(32)
                 self.server.downloads={k:v for k,v in self.server.downloads.items() if v['expires']>time.time()}
                 self.server.downloads[ticket]={'query':q,'expires':time.time()+120}
