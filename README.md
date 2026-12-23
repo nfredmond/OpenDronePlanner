@@ -55,6 +55,8 @@ The installers are unsigned, so Windows/macOS may require approval to open them.
 
 A Mini 4 Pro can produce detailed imagery. For a level site at 60 m, the 12 MP preset estimates 2.07 cm per pixel. A 50 cm target spans roughly 24 pixels. At 80% front overlap the nominal shot spacing is about 12.5 m. A two-second interval at 5 m/s travels 10 m. A five-second interval travels 25 m. Confirm your actual mode, timestamps and sharpness. These are planning estimates. Pixel size alone cannot tell you where a map lies on the ground.
 
+On one small public Mini 4 Pro sample, photo GPS alone left the map 2.5 m out horizontally and about 4 percent too large. Five surveyed boards brought three held-back boards within 2.5 cm horizontal RMSE. See the [limits of that test](docs/VERIFICATION.md).
+
 - **On a budget**, print the checkerboards, verify their size, record their IDs and tape several level spans. Use two-point lines to compare map lengths against measured spans. Allow for grid scale and slope. This checks local scale only.
 - **When a job needs reliable coordinates**, work with a qualified survey professional or use an appropriate corrected receiver and field procedure. Establish the horizontal frame and heights, check a known mark and reoccupy targets. Reserve independent checkpoints before fitting.
 - **With an RTK or PPK aircraft**, inspect the fix history, camera positions and uncertainties. Keep independent checkpoints. A fixed flag does not establish delivered accuracy.

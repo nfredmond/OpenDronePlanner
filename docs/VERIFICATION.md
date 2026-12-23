@@ -1,6 +1,63 @@
 # Verification record
 
-## Software checks
+The 2.1 beta checks come first. The 2.0 record follows.
+
+## Photogrammetry beta, 23 December 2026
+
+Version 2.1.0-beta.1 is a local candidate. Windows is the only platform with a tested desktop bundle. No beta installer has been published.
+
+### Mini 4 Pro positions with and without control
+
+Control reduced the position error on this public sample from meters to a few centimeters. Both runs used the same 36 downward photos of the [Iuvanum theater](https://doi.org/10.5281/zenodo.16902954) (Pepe, Dewedar and Palombo, CC BY 4.0), taken with a DJI Mini 4 Pro on 8 May 2025. Each ran through the app on the CPU with the same quality settings and reconstructed all 36 cameras. The second run used five surveyed boards as control. T8, T13 and T16 were assigned to checks and left out of the engine file before processing.
+
+| Difference from the published survey | Photo GPS only | Five boards as control |
+|---|---|---|
+| Control boards, RMSE | Not used in the fit. 2.54 m horizontal, 16.63 m height | 0.4 cm horizontal, 0.5 cm height |
+| Held-back boards, RMSE | 2.53 m horizontal, 16.65 m height | 1.7 cm horizontal, 2.2 cm height |
+| Held-back boards read from the finished map | Not measured | 2.5 cm horizontal, 2.6 cm height |
+| Average image detail | 0.32 cm per pixel | 0.31 cm per pixel |
+
+The first two rows locate each board from its marks in 4 to 21 photos and the solved cameras. The third row uses the app's **Checks** tool on the 1 cm orthomosaic and 3 cm surface. A separate calculation from the GeoTIFFs gave the same differences. The largest held-back errors on the map were 3.2 cm horizontal and 3.5 cm in height.
+
+Without control, the map was about 4 percent too large. Distances between boards were 3.8 to 4.4 percent longer than in the controlled run. After a best-fit shift, rotation and scale, 1.6 cm horizontal and 1.4 cm height RMSE remained. The local shape was good. The position and scale were not.
+
+These figures describe one small site and should not be quoted as Mini 4 Pro accuracy.
+
+- The eight boards span about 14 m. The three checks sit among the controls. All coordinates come from one RTK file, so a shared survey error would not appear.
+- The photos are much more detailed than a typical site flight. Expect larger errors from greater height.
+- The published height reference is unresolved. Part of the 16.6 m offset without control may be a difference between height systems.
+- The publisher describes 15 targets. The file contains eight T points. Board identities were matched to the survey by their geometry, including the three checks, before the controlled run. The result is exploratory.
+- The app declined to refine T16 and one view of T15. Those centers were marked manually.
+
+### Other public reconstructions
+
+| Sample | Inputs | Result |
+|---|---|---|
+| [COPR](https://github.com/OpenDroneMap/odm_data_copr) | 41 photos, six controls, four withheld | 38 cameras reconstructed. Two withheld targets were identifiable, with 2.57 m horizontal RMSE. Published heights are all zero, so height was not assessed. |
+| [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht), embedded positions | 176 Autel RTK photos, no control | All cameras reconstructed. Five targets gave 0.79 m horizontal RMSE at 1.5 cm per pixel. |
+| Helenenschacht, experimental Autel weights | Same photos, reported uncertainties supplied | Five targets gave 18.2 cm horizontal RMSE, 28.4 cm worst. This full run used the exported camera file with the engine directly. A 33-photo run confirmed the path through the app. |
+
+The Helenenschacht targets were withheld from the engine but examined after each run, so the later comparison is exploratory. Their published longitude and latitude differ from the published grid by up to 3.6 cm. The height reference is unknown. An earlier local copy held 11 truncated JPEGs with readable GPS tags. The app's full photo check now finds exactly those files and passes the 176 complete originals.
+
+### Software checks
+
+- The Linux suite passes in all 27 test modules, 188 tests. On Windows, 24 modules pass. The other three cover Linux controller transfer and cannot load there.
+- 114 deliberate faults were caught by failed assertions. 26 unchanged controls survived.
+- A browser run on synthetic data covered low disk space, an interrupted and resumed import, an unconfirmed upload, restoring a lost original, dropped folders, moving a capture both ways, a removed engine copy and a disconnected folder. Layouts were inspected from 320 to 1,512 pixels wide.
+- Saving a capture record while another thread read it failed 118 of 119 times on Windows. With a shared lock, 197 of 197 saves succeeded with no read errors.
+- Removing the engine copies of two test runs freed space inside Docker. The capture record and saved maps remained.
+- The Windows bundle opened from a folder with spaces in its name. It completed the practice measurement, the field guide and the two-date client export, then closed its port. All six recorded views were inspected.
+
+### Untested in this beta
+
+- No aircraft was flown and no controller was connected. The timing, blur and coverage tools remain estimates until compared with a real flight.
+- The phone logger has run with simulated locations only.
+- The move between drives was tested with a simulated second drive. The browser test moved captures between folders on one disk.
+- The Windows installer, macOS and Linux beta bundles have not been built. The native folder picker was not clicked.
+- No Trimble or other receiver has been connected. Import was tested with files.
+- Very large sites, thermal, multispectral and video reconstruction have not been validated.
+
+## Software checks, 2.0
 
 - TypeScript strict compilation and production bundle built locally.
 - Forty-one Python tests exercise geometry, archive import/export, the local API, staged MTP replacement and native drop-copy behavior. All fixtures are synthetic and no regression test touches physical USB hardware.

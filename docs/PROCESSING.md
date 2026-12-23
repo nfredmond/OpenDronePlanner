@@ -22,6 +22,8 @@ Use **Plan → Check phone GPS scatter**. Save the standalone logger to a phone 
 
 For local scale, measure several separate horizontal spans between clearly visible marks. Use **Analyze → Line** with exactly two vertices and a taped distance. Allow for slope, projection scale and the physical measurement. Good agreement cannot establish translation, orientation, elevation or absolute accuracy across the site.
 
+A public Mini 4 Pro sample shows the difference. From photo GPS alone, the map kept its local shape to about 1.6 cm but was about 4 percent too large, 2.5 m out of position horizontally and 16.6 m different in height. Taping a 10 m span would have revealed roughly 40 cm of that scale error. It would not have revealed the shift. With five surveyed boards as control, three held-back boards differed by 2.5 cm horizontally and 2.6 cm in height on the finished map. The site is small and was photographed in fine detail. See the [verification record](VERIFICATION.md) for its limits.
+
 When absolute position matters, obtain control through a qualified survey professional or a suitable receiver and verified survey procedure. A phone can operate a corrected rover. Record the device actually providing the coordinates. In the [Bowers Drones example at 40:06](https://www.youtube.com/watch?v=F6MuOdLmFS0&t=2406s), the operator averages a fixed rover solution. Copying the elapsed time on an internal phone receiver does not reproduce that measurement.
 
 ## Keep the originals
