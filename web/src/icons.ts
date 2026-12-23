@@ -1,5 +1,6 @@
 /** Original linework on a 24 px grid. Buttons also have a visible or accessible name. */
 const symbols:Record<string,string>={
+  book:'M12 6C8 4 5 4 2 5v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-3-1-6-1-10 1v14',
   plan:'M4 19 9 5l11 3-4 11H4Zm5-14 7 14M4 19l16-11',
   export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   process:'m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5',

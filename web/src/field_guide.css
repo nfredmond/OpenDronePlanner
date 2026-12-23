@@ -1,0 +1,34 @@
+.field-guide{padding:0;width:min(938px,96vw);height:min(786px,94dvh);max-height:none;max-width:none;overflow:hidden}
+.field-guide[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.field-guide>header,.field-guide>footer{display:flex;gap:10px;align-items:center;padding:13px 19px}
+.field-guide>header{background:#103345;color:#fff}
+.field-guide>header>svg{color:#8ce4cc}
+.field-guide>header h2{font-size:18px;letter-spacing:-.35px;margin:0 auto 0 0;font-weight:600}
+.field-guide>header button{background:#20495a;border-color:#618590;color:#f1fbff;padding:7px 10px}
+.field-guide>header button:hover{background:#2e5a6e}
+.field-guide #guide-close{padding:6px}
+.field-guide>footer{border-top:1px solid var(--line);justify-content:space-between;padding-block:10px}
+.field-guide>footer span{font-size:13px;color:#46606e}
+.field-guide>footer button{min-width:104px}
+#guide-back svg{transform:rotate(180deg)}
+.guide-body{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:0}
+.guide-body nav{display:flex;flex-direction:column;gap:4px;overflow:auto;background:#f2f7f8;border-right:1px solid #d6e4e7;padding:18px 12px}
+.guide-body nav button{text-align:left;background:transparent;display:flex;align-items:center;gap:12px;padding:12px;border:0;font-size:14px;color:#305364;font-weight:500}
+.guide-body nav button span{font:12px Consolas,monospace;color:#587684}
+.guide-body nav button:hover{background:#e2eef2}
+.guide-body nav [aria-current]{background:#d3ede7;font-weight:650;color:#00574d}
+.guide-body nav [aria-current] span{color:#00695e}
+.guide-body>select{display:none}
+.guide-body article{padding:26px 34px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.guide-body article:focus-visible{outline:2px solid #16887e;outline-offset:-2px}
+@media(max-width:770px){
+ .guide-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .guide-body nav{display:none}
+ .guide-body>select{display:block;background:#f0f6f7;color:#133444;font-size:14px;font-weight:600;border-radius:0;border-width:0 0 1px;padding:11px 14px}
+ .guide-body article{padding:18px 16px;scrollbar-gutter:auto}
+ .field-guide>header,.field-guide>footer{padding:9px 12px;gap:7px}
+ .field-guide>header h2{font-size:16px}.field-guide>header button{font-size:12px}
+ .field-guide>footer button{min-width:82px}
+}
+@media(max-width:370px){.field-guide>header>svg{display:none}.field-guide>footer button{padding:8px 7px}}
+@media(max-height:480px){.field-guide{height:98dvh}.field-guide>header,.field-guide>footer{padding-block:4px}}

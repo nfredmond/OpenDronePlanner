@@ -27,8 +27,10 @@ input,select,textarea{border-color:#becfd8;border-radius:5px;accent-color:var(--
 .topbar .workflow-nav button:hover{background:#234658;color:white}
 .topbar .workflow-nav button.active{background:#1c4051;color:#fff;border-bottom-color:#81e4cc}
 .topbar .workflow-nav button.active svg{color:#8ce4cc}
-#app:is([data-workflow=process],[data-workflow=analyze]) .topbar :is(.top-actions,.title-input){display:none}
-#app:is([data-workflow=process],[data-workflow=analyze]) .topbar::after{content:'LOCAL WORKSPACE';margin-left:auto;color:#a9c5d0;letter-spacing:.13em;font-size:10px;font-weight:650}
+#app:is([data-workflow=process],[data-workflow=analyze]) .topbar :is(.top-actions button:not(#help),.title-input){display:none}
+.topbar .top-actions #help{display:inline-flex;background:transparent;color:#ecf6fa;border-color:#456575}
+.topbar .top-actions #help:hover{background:#2a5265}
+#app:is([data-workflow=plan],[data-workflow=fly]) #help span{display:none}
 #app .workspace,#app .processing-workspace{height:calc(100dvh - var(--shell-height))}
 dialog{border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 100px #102e3f40}
 dialog::backdrop{background:rgba(9,31,44,.48)}
@@ -39,7 +41,7 @@ dialog::backdrop{background:rgba(9,31,44,.48)}
 @media(max-width:1120px){
  .topbar .workflow-nav button{padding-inline:10px;font-size:13px}
  .topbar .brand b{font-size:15px}.topbar .brand img{width:29px;height:29px}
- .topbar .help-button{display:none}.topbar .workflow-nav .ui-icon{display:none}
+ .topbar .workflow-nav .ui-icon{display:none}
 }
 @media(max-width:975px){
  .topbar .brand>div{display:none}.topbar .brand{width:auto}
@@ -54,7 +56,7 @@ dialog::backdrop{background:rgba(9,31,44,.48)}
  .topbar .workflow-nav{grid-area:nav;border-top:1px solid #385466;margin-inline:-10px;justify-content:stretch}
  .topbar .workflow-nav button{flex:1;padding:3px 6px 0;gap:6px}.topbar .workflow-nav .ui-icon{display:block}
  #app:is([data-workflow=process],[data-workflow=analyze]) .topbar .brand>div{display:block}
- #app:is([data-workflow=process],[data-workflow=analyze]) .topbar::after{grid-area:actions;font-size:9px}
+ #app:is([data-workflow=process],[data-workflow=analyze]) .topbar .brand{width:auto}
 }
 @media(max-width:470px){
  .topbar .workflow-nav button{font-size:12px;padding-inline:3px;gap:4px}
@@ -64,6 +66,7 @@ dialog::backdrop{background:rgba(9,31,44,.48)}
 @media(max-width:359px){
  .topbar .workflow-nav .ui-icon{display:none}
  .topbar .top-actions button{font-size:10px;padding:6px 4px}
+ #help span{display:none}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 

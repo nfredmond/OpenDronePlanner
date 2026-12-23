@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field guide | OpenDronePlanner</title>
+<style>
+*{box-sizing:border-box}
+body{background:#e8eff2;color:#102e3f;font-family:"Segoe UI",system-ui,sans-serif;margin:0}
+main{max-width:750px;margin:auto;padding:0 12px}
+header{padding:25px 0 10px}header h1{font-size:23px;letter-spacing:-.65px;margin:0 0 6px}
+header p{margin:6px 0;font-size:14px}
+section{background:white;border:1px solid #c9d8df;padding:clamp(16px,5vw,40px);margin:18px 0;border-radius:10px}
+a{color:#005d55;text-underline-offset:2px}
+@page{size:auto;margin:15mm 17mm}
+@media print{
+ body{background:white}
+ main,section{margin:0;padding:0;border:0}
+ main{max-width:none}header{display:none}
+ section+section{break-before:page}
+ section:after{content:'OpenDronePlanner   /   Field guide     •     December 2026';display:block;border-top:1px solid #b2c5cb;margin-top:18pt;padding-top:5pt;font-size:9pt;color:#36586a}
+}
+</style>
+<style data-guide>
+.guide-sheet{font-size:15px;line-height:1.52;color:#294958;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.guide-sheet h2{font-size:clamp(22px,3vw,27px);font-weight:650;line-height:1.16;color:#102e3f;margin:5px 0 12px;letter-spacing:-.6px}
+.guide-sheet h3{font-size:16px;line-height:1.35;color:#102e3f;margin:18px 0 5px}
+.guide-sheet .folio{display:block;letter-spacing:.12em;font-size:11px;color:#00695e;font-weight:700;text-transform:uppercase}
+.guide-sheet p{color:inherit;font:inherit;line-height:1.52;margin:5px 0 12px;max-width:76ch}
+.guide-sheet strong{color:#153547}
+.guide-sheet aside{font-size:14px;border-left:3px solid #007468;padding:10px 14px;background:#ecf7f4;margin-top:18px;color:#14463f}
+.guide-sheet svg{display:block;width:100%;height:auto;max-height:178px;border:1px solid #c9dce1;background:#f0f6f8;border-radius:6px;margin:15px 0}
+.guide-sheet svg text{fill:#224957;font-size:16px;font-family:"Segoe UI",sans-serif;font-weight:600}
+.guide-sheet ul{padding-left:20px;margin:6px 0 12px}
+.guide-sheet li{margin-bottom:7px}
+.guide-sheet kbd,.guide-sheet code{background:#edf3f5;color:#163b51;border-radius:3px;padding:1px 4px;font-family:Consolas,monospace;font-size:.94em}
+@media(max-width:480px){.guide-sheet{font-size:14px}.guide-sheet h3{font-size:15px}}
+@media print{.guide-sheet{font-size:11pt}.guide-sheet h2{font-size:19pt}.guide-sheet h3{font-size:12pt}.guide-sheet svg{print-color-adjust:exact}}
+</style></head>
+<body><main>
+<header><h1>OpenDronePlanner &nbsp;/&nbsp; Field guide</h1>
+<p>December 2026 · Keep this copy with your field notes. Print individual pages as needed.</p></header>
+<section class="guide-sheet" id="start" data-title="First map">
+<span class="folio">01 &nbsp; / &nbsp; Start here</span>
+<h2>Try a job from map to handoff</h2>
+<p>Open <strong>Analyze</strong> and choose <strong>Open practice site</strong> in an empty workspace. The synthetic yard has two dates, stockpiles and four marked targets. You can work through it without an aircraft, account or processing engine.</p>
+<svg viewBox="0 0 576 144" role="img" aria-label="Illustration of a stockpile yard with a profile line over a mound, a second stockpile and four separate check targets.">
+<g fill="none" stroke="#bcd0d6" stroke-width="1.5"><path d="M0 40H576M0 80H576M0 120H576M42 0V144M104 0V144M166 0V144M228 0V144M290 0V144M352 0V144M414 0V144M476 0V144M538 0V144"/></g>
+<path d="M13 121 77 16H313L341 123Z" fill="#e7dec9" stroke="#9a8158"/>
+<g fill="#b1945e" fill-opacity=".26" stroke="#997641"><ellipse cx="132" cy="72" rx="56" ry="39"/><ellipse cx="132" cy="72" rx="40" ry="28"/><ellipse cx="132" cy="72" rx="23" ry="16"/><ellipse cx="254" cy="78" rx="45" ry="31"/><ellipse cx="254" cy="78" rx="31" ry="20"/></g>
+<g fill="white" stroke="#be5915" stroke-width="3"><circle cx="85" cy="29" r="6"/><circle cx="303" cy="28" r="6"/><circle cx="44" cy="108" r="6"/><circle cx="315" cy="109" r="6"/></g>
+<path d="M58 72H206" stroke="#00695e" stroke-width="4"/><g fill="#00695e"><circle cx="58" cy="72" r="5"/><circle cx="206" cy="72" r="5"/></g>
+<text x="366" y="37">Ground profile</text>
+<path d="M366 110H545M366 110V52" stroke="#80a5b4" fill="none"/>
+<path d="M366 104 397 103 431 65 448 55 465 55 480 64 517 104 545 104" stroke="#00695e" stroke-width="4" fill="none"/>
+</svg>
+<h3>Read a cross section</h3>
+<p>Choose <strong>Line</strong>, select the corresponding surface and mark opposite sides of a pile. Save the line to read its height profile. Open <strong>3D terrain</strong> to inspect the shape, then return to the map for measurements.</p>
+<h3>Look for changes</h3>
+<p>Use <strong>Compare</strong> to swipe between dates. In <strong>Change</strong>, inspect an unchanged patch before you trace a pile. Check the dates, the sign and the sampled area.</p>
+<h3>Make a practice report</h3>
+<p>Choose <strong>Deliver</strong>, select your line and describe the limits. Review the contents, preview the report and save the ZIP. Read the files as a client would. Keep all synthetic material out of live jobs.</p>
+<aside><strong>Already have a map?</strong> Open a projected GeoTIFF directly in Analyze. To start from photographs, create a capture in Process. To plan another flight, begin in Plan.</aside>
+</section>
+<section class="guide-sheet" id="capture" data-title="Mini 4 Pro">
+<span class="folio">02 &nbsp; / &nbsp; Plan</span>
+<h2>Set up a Mini 4 Pro grid</h2>
+<p>Decide what must be visible and what must be measurable. Choose the camera mode in <strong>Plan</strong>, draw the site and set takeoff. Check the terrain, obstacles and permission to fly before choosing a height.</p>
+<svg viewBox="0 0 576 142" role="img" aria-label="Consecutive overlapping photo footprints along one flight line. The same target should be sharp in multiple frames.">
+<g stroke="#00695e" fill="#3fbc9f" fill-opacity=".13" stroke-width="1.8"><rect x="19" y="14" width="174" height="114"/><rect x="54" y="14" width="174" height="114"/><rect x="89" y="14" width="174" height="114"/><rect x="124" y="14" width="174" height="114"/></g>
+<path d="M8 71H312m-12-7 12 7-12 7" stroke="#235db4" stroke-width="2" fill="none"/>
+<path d="M145 57h28v28h-28Z" fill="white"/><path d="M145 57h14v14h-14Zm14 14h14v14h-14Z" fill="#102e3f"/>
+<text x="334" y="39">60 m above ground</text><text x="334" y="73">≈ 2.07 cm per pixel</text><text x="334" y="107">50 cm target ≈ 24 px</text>
+</svg>
+<h3>Start with a short trial strip</h3>
+<p>For a level, textured site, try 12 MP, a downward camera (−90°), 80% front and 75% side overlap. The example above assumes 4032 × 3024 and an 82.1° diagonal field of view. Actual image dimensions, relief and lens correction affect the result.</p>
+<h3>Protect the overlap</h3>
+<p>DJI lists minimum timed intervals of 2 seconds at 12 MP and 5 seconds at 48 MP. At 60 m and 80% front overlap the estimated spacing is 12.5 m. At 5 m/s a shot every 2 seconds travels 10 m. Every 5 seconds travels 25 m and leaves too little overlap.</p>
+<p>At 5 m/s and 1/1000 s the aircraft moves 5 mm during exposure, about a quarter of a 12 MP pixel here. Check sharpness, exposure and actual timestamps. Regenerate the route after changing spacing.</p>
+<aside><strong>Check the camera itself.</strong> The calculator estimates detail and blur. It cannot configure the camera, account for rolling shutter or confirm that every frame was taken. Waypoint actions and manual timed capture use different timing.</aside>
+</section>
+<section class="guide-sheet" id="phone" data-title="Phone & scale">
+<span class="folio">03 &nbsp; / &nbsp; Fieldwork</span>
+<h2>Can a long phone average locate a target?</h2>
+<p>A longer average can steady the displayed position. Trees, reflected signals and repeated sensor errors can still move the entire cluster together. A small spread around the average tells you little about its offset from the true center.</p>
+<svg viewBox="0 0 576 135" role="img" aria-label="A tight cluster of synthetic phone fixes sits well away from the known center. Averaging changes the spread, but bias can remain.">
+<g stroke="#a4c2cf" stroke-dasharray="3 4"><path d="M0 67H576M105 0V135M432 0V135"/></g>
+<g stroke="#235db4" fill="none" stroke-width="3"><circle cx="105" cy="67" r="14"/><path d="M81 67h48m-24-24v48"/></g>
+<path d="M142 67H387m-9-6 9 6-9 6M151 61l-9 6 9 6" stroke="#a6510a" stroke-width="2" fill="none"/>
+<text x="208" y="52">Position bias</text><text x="51" y="114">Known mark</text>
+<circle cx="432" cy="67" r="30" fill="#cdebe5" stroke="#00695e"/>
+<g fill="#00695e"><circle cx="425" cy="63" r="4"/><circle cx="441" cy="62" r="4"/><circle cx="421" cy="76" r="4"/><circle cx="437" cy="80" r="4"/><circle cx="432" cy="53" r="4"/><circle cx="444" cy="70" r="4"/><circle cx="432" cy="69" r="4"/></g>
+<text x="367" y="119">Phone readings</text>
+</svg>
+<h3>Try a repeat visit</h3>
+<p>In <strong>Plan → Check phone GPS scatter</strong>, save the phone logger and transfer the HTML to your phone. Keep it stationary over a marked point with open sky, allow location access, keep the screen awake and save the CSV. If the phone blocks location in local files, use a logger that exports latitude and longitude.</p>
+<p>Return under different satellite geometry. Compare both visits and an independently known WGS 84 position when available. A tight cluster can still miss the mark by meters. Use phone points for scouting.</p>
+<h3>Test local scale on a budget</h3>
+<p>Measure several level spans in different parts of the site. In <strong>Analyze → Line</strong>, pick the two centers and enter each measured horizontal span in meters. Check ground versus grid scale and slope. These comparisons cannot establish absolute location or height.</p>
+<aside><strong>Using a phone with a rover?</strong> Record which receiver produced the coordinates, the correction service, solution type and height reference. Averaging a verified fixed rover solution is a different observation.</aside>
+</section>
+<section class="guide-sheet" id="control" data-title="Survey targets">
+<span class="folio">04 &nbsp; / &nbsp; Ground control</span>
+<h2>Reserve independent checks first</h2>
+<p>Agree on the deliverable, tolerances and independent testing with the client and survey lead. Space control around the perimeter and interior, including elevation extremes. Distribute separate checks across the same terrain.</p>
+<svg viewBox="0 0 576 154" role="img" aria-label="Example of five triangular control marks and four circular withheld checks distributed across a site. Design the actual layout with the survey lead.">
+<path d="M20 134 38 17 304 17 338 134Z" fill="#dfedeb" stroke="#7ba4a3" stroke-width="2"/>
+<g fill="none" stroke="#a3c6c5" stroke-width="2"><path d="M58 128V30h36v98h36V30h36v98h36V30h36v98h36V30h28v98"/></g>
+<g fill="#00695e"><path d="m52 26-10 18h20Zm238 0-10 18h20ZM164 62l-10 18h20ZM40 103l-10 18h20Zm269 0-10 18h20Zm59-84-10 18h20Z"/></g>
+<g stroke="#235db4" stroke-width="4" fill="white"><circle cx="96" cy="60" r="8"/><circle cx="220" cy="110" r="8"/><circle cx="246" cy="47" r="8"/><circle cx="134" cy="104" r="8"/><circle cx="368" cy="72" r="8"/></g>
+<text x="390" y="36">Control for fitting</text><text x="390" y="78">Withheld check</text><text x="358" y="125">Example layout only</text>
+</svg>
+<h3>Before the flight</h3>
+<p>In <strong>Field targets &amp; scale checks</strong>, give each center a unique ID. Use a high-contrast pattern sized for the expected pixels. If printing a target, select actual size, verify the ruler with a tape and align the tiles. Secure it flat and photograph the center and ID. Planning pins are approximate.</p>
+<h3>With a Trimble or another survey receiver</h3>
+<p>Check a known point before and after work. Verify corrections, pole height and centering. Reoccupy each mark independently after reinitializing. Record solution quality, time, coordinate reference system (CRS), realization, epoch, height type, geoid and units. Resolve discrepancies with the survey lead.</p>
+<h3>In Process → Ground control</h3>
+<p>Import the controller's grid CSV, review the column mapping and assign roles. For the guided file, mark each of at least five non-collinear controls with measured heights in three or more distinct original photos. Inspect every crosshair. Skip obscured centers. Keep withheld checks out of all fitting.</p>
+<aside>These are software minimums. Plan an appropriate sample for the size, relief, required accuracy and governing standard. Leave heights unknown when their reference cannot be established.</aside>
+</section>
+<section class="guide-sheet" id="export" data-title="Flight review">
+<span class="folio">05 &nbsp; / &nbsp; Export</span>
+<h2>Check each flight before launch</h2>
+<p>Before working for a client, confirm operating authority, airspace access, insurance, site permission, privacy and any surveying or licensing requirements. Resolve these for the actual location and scope.</p>
+<h3>Read the whole route</h3>
+<ul>
+<li>Confirm takeoff and landing areas, elevations, obstacles, route direction, visibility and reserve for wind and return. Check transitions between strips and every split flight.</li>
+<li>Review the height reference for the entire route. Bare-earth terrain can omit wires, trees and structures. Missing elevations need investigation.</li>
+<li>Inspect speed, gimbal, camera actions, missed shots, flight end and signal loss behavior. Check the actual aircraft settings and firmware separately.</li>
+</ul>
+<h3>Save a recoverable copy</h3>
+<p>Save the mission and export a portable project. A camera preset controls planning estimates. For DJI identity, import a compatible KMZ from your own aircraft and controller. Keep the original unchanged and review unsupported actions. Resolve errors in <strong>Export</strong>.</p>
+<p>A waypoint file passing structural checks can still behave differently in the aircraft. Review every saved flight in DJI Fly before considering a controlled test. A transfer replaces a saved controller flight. Confirm identity, backup and recovery first. Keep practice data off hardware.</p>
+<h3>Keep the site private</h3>
+<p>Use the map background button and choose <strong>Local maps</strong>. Plan over a saved map or enter latitude, longitude. Online providers receive tile locations, search services receive address queries and USGS terrain requests include route positions.</p>
+<aside><strong>Before leaving the site</strong>, check focus and target coverage in the actual photographs. Record any missing areas, back up the originals twice and recover all field materials.</aside>
+</section>
+<section class="guide-sheet" id="process" data-title="Reconstruction">
+<span class="folio">06 &nbsp; / &nbsp; Process</span>
+<h2>Check the photographs before processing</h2>
+<p>Make a capture for each flight or project date. Import the original files in <strong>Media</strong>, confirm the camera and photo counts, and inspect the position map. An EXIF position shows where a camera reported being. It cannot prove coverage or overlap.</p>
+<h3>Resolve problems in the originals</h3>
+<p>Run image checks. A damaged JPEG can have readable metadata. Compare duplicates, examine sharpness at full size, and investigate missing timestamps or positions. Preserve the source cards. Record exclusions and confirm the remaining photos still cover the target area.</p>
+<h3>Keep these two choices separate</h3>
+<ul>
+<li><strong>Ground control</strong> locates features on the ground. Choose the reviewed register, an existing <code>gcp_list.txt</code> file or no control. Verify which targets the file contains before submitting.</li>
+<li><strong>Camera positions</strong> describe the camera at each exposure. Start with embedded positions for the Mini. For corrected aircraft, review the matching image names, timing, lever arm, solution quality, height reference and weights for any override.</li>
+</ul>
+<p>Compute post-processed kinematic (PPK) positions in suitable GNSS software first. Small input uncertainties can give incorrect positions too much weight. A model name or fixed flag alone cannot establish delivered map accuracy.</p>
+<h3>Choose an output</h3>
+<p>Start the local engine with Docker. Use a preview to screen for gaps. For measurements, reconstruct the required map and elevation products. Inspect unaligned photos, seams, edge distortion and ground classification in Results and WebODM. Save the dated products in Analyze.</p>
+<aside>Ground sampling distance (GSD) estimates detail in the images. Output cell size describes the raster. Measure actual error separately on independent checks.</aside>
+</section>
+<section class="guide-sheet" id="analysis" data-title="Measure & compare">
+<span class="folio">07 &nbsp; / &nbsp; Analyze</span>
+<h2>Measure on the right surface</h2>
+<p>Use a projected, north-up GeoTIFF with square pixels and an embedded EPSG code. Review the date, units and coordinate frame. An orthomosaic shows what was visible. A surface model (DSM) includes objects. A terrain model (DTM) estimates bare earth.</p>
+<svg viewBox="0 0 576 141" role="img" aria-label="Cross section with a mound above an earlier surface and an excavation below it. Positive means the later surface is higher.">
+<path d="M13 82H562" stroke="#31536a" stroke-width="2" stroke-dasharray="7 5"/>
+<path d="M57 82 112 36 155 26 182 36 247 82Z" fill="#9addc7" stroke="#00695e" stroke-width="2"/>
+<path d="M333 82 362 116H454L487 82Z" fill="#f0c59a" stroke="#ad570b" stroke-width="2"/>
+<path d="M13 82H57M247 82H333M487 82H562" stroke="#102e3f" stroke-width="3"/>
+<text x="109" y="64">+ Fill</text><text x="381" y="105">− Cut</text><text x="302" y="32">Later minus earlier</text><text x="34" y="118">Earlier surface</text><path d="M159 113 192 86" stroke="#31536a" stroke-width="1.7"/>
+</svg>
+<h3>One visit</h3>
+<p>Use <strong>Line</strong> for a profile, <strong>Area</strong> to summarize a region and <strong>Volume</strong> for a stockpile. Trace the toe on sound ground. Inspect how a plane fitted to the boundary represents the hidden base, or enter an independently justified level base. Check the sampled area and any voids.</p>
+<h3>Two visits</h3>
+<p>Use <strong>Compare</strong> to check alignment visually. For quantities, choose matching surface types and horizontal and vertical references in <strong>Change</strong>. Trace stable ground outside the work area. Investigate scatter or bias before applying a justified detection threshold.</p>
+<p>A positive difference means the later surface is higher. Net volume subtracts the magnitude of losses from gains. The exported difference grid retains values below the reporting threshold. Vegetation and vehicles can mimic earthwork.</p>
+<aside>Test sensitivity to an assumed height bias. Over 1,000 m², an offset of 0.03 m changes an unthresholded volume by 30 m³. This scenario does not measure the actual error.</aside>
+</section>
+<section class="guide-sheet" id="delivery" data-title="Checks & delivery">
+<span class="folio">08 &nbsp; / &nbsp; Review</span>
+<h2>Tell the client what you measured</h2>
+<p>In <strong>Analyze → Checks</strong>, use the original product and its register. Locate the visible center of each withheld point. Use the image to make the pick. Moving a crosshair toward a predicted coordinate biases the result.</p>
+<h3>Explain the evidence</h3>
+<ul>
+<li>Confirm that neither the checks nor equivalent observations influenced fitting. Identify the control history, coordinate references, reviewer and limitations. If you cannot establish independence, say so.</li>
+<li>Record why each invisible or damaged target was omitted. Use a matching surface and a known vertical reference for elevation checks. Zero vertical observations means height accuracy is unknown.</li>
+<li>Read signed offsets as map minus reference. A cluster of arrows pointing in the same direction merits a frame and alignment check. Root mean square error (RMSE) summarizes the observed differences. Include sample counts, worst errors and omissions.</li>
+<li>Set individual point limits from the agreed brief. Review every exceedance. A small sample or a passing project limit cannot establish general compliance with a standard.</li>
+</ul>
+<h3>Hand off only reviewed files</h3>
+<p>In <strong>Deliver</strong>, name the client and author, summarize findings, explain acceptable uses and select observations. Read the complete report and file list. Inspect any included original GeoTIFF for embedded metadata and site identifiers. Check the ZIP after saving it.</p>
+<p>Keep field notes, the private flight record, original photos and processor archives in protected storage. A SHA-256 match confirms file identity. It says nothing about map accuracy.</p>
+<aside><strong>Example wording</strong> &nbsp; “Use this imagery for visual progress review. We did not independently verify elevations. Do not use this map for staking or payment quantities.” Use the actual scope and evidence for your job.</aside>
+</section>
+<section class="guide-sheet" id="reference" data-title="Keys & references">
+<span class="folio">09 &nbsp; / &nbsp; Reference</span>
+<h2>Work from the keyboard</h2>
+<h3>Flight planning</h3>
+<p>Outside text fields, use <kbd>Ctrl</kbd> + <kbd>Z</kbd> to undo, add <kbd>Shift</kbd> to redo and press <kbd>Ctrl</kbd> + <kbd>S</kbd> to save. <kbd>Ctrl</kbd> + <kbd>A</kbd> selects waypoints. <kbd>Esc</kbd> leaves drawing mode.</p>
+<h3>Map and photo crosshairs</h3>
+<p>Focus the image canvas. Use the arrow keys for one source pixel or hold <kbd>Shift</kbd> for ten. Use <kbd>+</kbd> and <kbd>−</kbd> to zoom and <kbd>Enter</kbd> to pick. While tracing a measurement, <kbd>Backspace</kbd> removes the last vertex and <kbd>Esc</kbd> clears the draft.</p>
+<h3>3D terrain</h3>
+<p>Drag or use the arrow keys to orbit. Hold <kbd>Shift</kbd> to pan. <kbd>Home</kbd> resets the view and <kbd>Esc</kbd> returns to the map. Vertical exaggeration changes the view only.</p>
+<h3>Field references checked 22 and 23 December 2026</h3>
+<ul>
+<li>DJI specifications for the <a href="https://www.dji.com/mini-4-pro/specs">Mini 4 Pro</a> and <a href="https://enterprise.dji.com/matrice-4-series/specs">Matrice 4E</a>.</li>
+<li><a href="https://www.gps.gov/gps-accuracy">GPS.gov on positioning accuracy</a> and <a href="https://geodesy.noaa.gov/OPUS/about.jsp">NGS on carrier-phase observations</a>.</li>
+<li>OpenDroneMap guidance on <a href="https://docs.opendronemap.org/flying/">flight planning</a>, <a href="https://docs.opendronemap.org/gcp/">control</a> and <a href="https://docs.opendronemap.org/map-accuracy/">map accuracy</a>.</li>
+<li>U.S. <a href="https://www.faa.gov/uas/commercial_operators">FAA commercial operations</a> and California's <a href="https://www.bpelsg.ca.gov/laws/pls_act.pdf">Professional Land Surveyors' Act</a>, especially §§ 8726 and 8775 through 8775.2.</li>
+</ul>
+<aside>Check current local rules for each assignment. California regulates some photogrammetric work and professional titles. Confirm scope and licensing with a qualified professional before offering a service.</aside>
+</section>
+</main></body></html>
