@@ -59,6 +59,11 @@ class FieldTests(unittest.TestCase):
                 phone_summary('latitude,longitude\n39,-121\n'+line)
 
     def test_photo_metadata_and_duplicate_audit(self):
+        self.assertEqual(dji_position(b'drone:RtkFlag="50" drone:RtkStdHgt="0.02969"'),
+                         {'RtkFlag':50,'RtkStdHgt':.02969})
+        self.assertEqual(dji_position(b'untrusted-drone:RtkFlag="100"'),{})
+        observed=audit([dict(name='synthetic.jpg',kind='photo',sha256='synthetic',telemetry={'RtkStdHgt':.03})])
+        self.assertEqual(observed['reportedRanges']['RtkStdHgt'],[.03,.03,1])
         with tempfile.TemporaryDirectory() as folder:
             f=Path(folder)/'synthetic.jpg'
             ex=Image.Exif()

@@ -23,11 +23,11 @@ def coordinate(values, ref, axes):
 
 
 def dji_position(data):
-    """Preserve reported DJI XMP values as written. No inference from model or EXIF precision."""
+    """Preserve reported XMP values in DJI and Autel's observed drone namespaces."""
     tags = {}
     for key in ('RtkFlag', 'RtkStdLon', 'RtkStdLat', 'RtkStdHgt', 'RtkDiffAge',
                 'GimbalPitchDegree', 'FlightYawDegree'):
-        m = re.search(rb'drone-dji:' + key.encode() + rb'\s*=\s*["\x27]([+\-0-9.]{1,24})["\x27]', data)
+        m = re.search(rb'(?<![A-Za-z0-9_-])drone(?:-dji)?:' + key.encode() + rb'\s*=\s*["\x27]([+\-0-9.]{1,24})["\x27]', data)
         if m:
             try:
                 value = float(m[1])
@@ -77,9 +77,14 @@ def audit(files):
              and Path(f['name']).stem.casefold() in names]
     counts = Counter(f['sha256'] for f in photos)
     flags = Counter(str(f['telemetry']['RtkFlag']) for f in photos if 'RtkFlag' in f.get('telemetry', {}))
+    ranges = {}
+    for tag in ('RtkStdLon','RtkStdLat','RtkStdHgt','RtkDiffAge'):
+        values = [f['telemetry'][tag] for f in photos if tag in f.get('telemetry',{})]
+        if values:
+            ranges[tag]=[min(values),max(values),len(values)]
     cameras = sorted({f['camera'] for f in photos if f.get('camera')})
     sizes = sorted({(f['width'], f['height']) for f in photos if f.get('width') and f.get('height')})
     return dict(pairedRaw=pairs, duplicates=sum(n - 1 for n in counts.values()),
                 withoutGPS=sum(not f.get('gps') for f in photos), withoutTime=sum(not f.get('captured') for f in photos),
                 rotated=sum(f.get('orientation', 1) != 1 for f in photos), cameras=cameras, sizes=sizes,
-                rtkFlags=dict(flags), hasGeo=any(f['name'] == 'geo.txt' for f in files))
+                rtkFlags=dict(flags), reportedRanges=ranges, hasGeo=any(f['name'] == 'geo.txt' for f in files))

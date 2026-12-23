@@ -104,7 +104,19 @@ def same_frame(a, b, height=False):
 def csv_rows(text):
     if not isinstance(text, str) or not text or len(text) > 4_000_000:
         raise ValueError('Choose a UTF-8 CSV of at most 4 million characters.')
-    rows = csv.reader(io.StringIO(text.lstrip('\ufeff')), strict=True)
+    source=text.lstrip('\ufeff')
+    # Inspect parsed headers so separators inside quoted labels do not choose the dialect.
+    candidates=[]
+    for separator in (',',';','\t'):
+        try:
+            row=next(csv.reader(io.StringIO(source),delimiter=separator,strict=True),[])
+        except csv.Error:
+            continue
+        if len(row)>=3:
+            candidates.append(separator)
+    if len(candidates)!=1:
+        raise ValueError('Use a single comma, semicolon or tab delimiter with a header and at least three fields.')
+    rows = csv.reader(io.StringIO(source), delimiter=candidates[0], strict=True)
     header = [clean(k,'Column name',100) for k in next(rows,[])]
     names = [k.casefold() for k in header]
     if not header or not all(header) or len(set(names)) != len(names) or len(header)>160:

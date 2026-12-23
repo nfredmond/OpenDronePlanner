@@ -68,6 +68,16 @@ class SurveyTests(unittest.TestCase):
         self.assertIsNone(survey.stats([])['rmseH'])
         self.assertIsNone(survey.stats([{}])['rmseZ'])
 
+    def test_controller_delimiters_and_bom(self):
+        for sep in (';',',','\t'):
+            sample='\ufeff'+'Name;Easting;Northing;Elevation;Code\nA;600005;4300000;61.73;marker'.replace(';',sep)
+            result=survey.import_book(dict(CONFIG,csv=sample),[])
+            self.assertEqual(result['points'][0]['x'],600005.)
+            self.assertEqual(result['points'][0]['role'],'reference')
+            self.assertEqual(result['sourceHash'],hashlib.sha256(sample.encode()).hexdigest())
+        with self.assertRaisesRegex(ValueError,'delimiter'):
+            survey.columns('Point|Easting|Northing\nA|2|3')
+
 
 class RegisterTests(unittest.TestCase):
     def setUp(self):

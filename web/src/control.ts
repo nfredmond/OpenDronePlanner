@@ -97,7 +97,8 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      <p>Use grid coordinates from a field controller, survey CSV or post-processed receiver. Preserve the originals.</p></div>
      <div class="studio-actions">${book?'<button id="back-book">Keep current register</button>':''}<button id="download-schema">CSV template</button><button id="field-demo">Synthetic example</button></div></div>
      <div class="import-grid"><section>
-     <label class="file-zone">Choose a survey CSV<input id="control-file" type="file" accept=".csv,.txt"></label>
+     <label class="file-zone">Choose a survey CSV<input id="control-file" type="file" accept=".csv,.txt,.tsv">
+     <small>UTF-8 with comma, semicolon or tab separators. Include column names and use decimal points.</small></label>
      <div id="field-columns" hidden></div>
      <h3>Project frame</h3><p>Use the project grid. Localized ground coordinates need conversion by the survey team. Enter reduced elevations. No pole correction is applied here.</p>
      ${frameFields('field',book?.frame)}
@@ -129,7 +130,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    $<HTMLInputElement>('control-file').onchange=async e=>{
      const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;
      csv='';
-     try{if(f.size>4_000_000)throw Error('Choose a CSV up to 4 MB.');await load(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()));}
+     try{if(f.size>4_000_000)throw Error('Choose a CSV up to 4 MB.');await load(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer()));}
      catch(err){showError(err);}
    };
    act('back-book',()=>show({book,summary}));
