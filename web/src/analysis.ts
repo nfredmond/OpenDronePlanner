@@ -12,6 +12,7 @@ import {DifferenceLayer} from './difference';
 import {bindLimits,inspectCheck,limits,reviewFields} from './residuals';
 import {icon} from './icons';
 import './analysis.css';
+import {targetSearch} from './target_search';
 
 const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
 const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
@@ -509,6 +510,11 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    act('check-register',()=>openControl(cid));
    if(need||!reg)return;
    picks=reg.points.map(t=>({id:t.id}));
+   if(ortho&&view){
+     const finder=document.createElement('div');
+     $('check-draft').before(finder);
+     targetSearch(finder,api,{id:cid,product:p.id,revision:doc!.revision},view,{width:50},p.resolution);
+   }
    if(ortho)showPick();
    bindLimits(()=>{dirty=true;});
    act('check-save',()=>run(async()=>{

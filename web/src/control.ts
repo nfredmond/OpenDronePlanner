@@ -1,6 +1,7 @@
 import { $, binary, cross, download, esc, frameFields, numberText, options, PixelView, readFrame, val,
   type Api, type Frame, type XY } from './workspace';
 import './survey.css';
+import {targetSearch} from './target_search';
 
 export type Summary={id:string;revision:string;error:string;control:number;check:number;reference:number;examples:boolean};
 type Point={id:string;x:number;y:number;z:number|null;method:string;solution:string;role:string;horizontal:number|null;vertSigma:number|null};
@@ -172,6 +173,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    act('field-preview',preview);
  }
  function tagger(initial:Book){
+   const searchPreferences={width:32};
    let b=initial,photos:Candidate[]=[],index=0,draft:XY|null=null,seq=0,locked=false,dirty=false;
    const change=(v:boolean)=>{dirty=v;root.dispatchEvent(new Event(v?'field-edited':'field-clean'));};
    const discard=()=>!dirty||window.confirm('Discard this unsaved photo mark?');
@@ -208,6 +210,7 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    }
    function open(i:number){
      if(locked||disposed||!discard())return;
+     $('tag-search')?.remove();
      change(false);
      controller?.destroy();controller=undefined;draft=null;index=i;list();
      const photo=photos[index],host=$('photo-view');
@@ -220,6 +223,10 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      const view=controller=new PixelView(host,f.width!,f.height!,
        (window,signal)=>binary('field/photo',{id:c.id,photo:f.name,window},signal),'Original image '+f.name);
      view.onerror=showError;
+     const finder=document.createElement('div');
+     finder.id='tag-search';
+     $('photo-caption').after(finder);
+     targetSearch(finder,api,{id:c.id,photo:photo.name},view,searchPreferences);
      view.draw=(ctx,v)=>{if(draft)cross(ctx,...v.screen([draft[0]+.5,draft[1]+.5]),point(),'#fdda58');};
      view.pick=([x,y])=>{
        if(locked)return;

@@ -180,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self.respond(result,mime='application/octet-stream')
                     if op=='report':
                         return self.respond(result,mime='text/html; charset=utf-8')
+            elif path=='/api/processing/find-targets':
+                from target_search import search
+                result=search(self.server.processing,self.server.atlas,body)
             elif path in ('/api/processing/thumbnail','/api/processing/inspect-photo'):
                 result=photo_review.inspect(self.server.processing,body,path.endswith('thumbnail'))
                 return self.respond(result,mime='image/jpeg')

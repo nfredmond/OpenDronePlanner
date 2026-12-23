@@ -1,0 +1,101 @@
+"""Synthetic images only. Candidate search is for navigation and cannot verify target identity."""
+import base64
+import io
+import math
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+import target_search
+from test_atlas import MapCase, tif
+
+
+def patterns(width=32):
+    frame=Image.new('L',(840,600),116)
+    centers=[]
+    for angle in (0,15,30,45,64,89):
+        pos=(139+280*(len(centers)%3),145+300*(len(centers)//3))
+        pattern=Image.new('L',(width,width),35)
+        for corner in (0,width//2):
+            pattern.paste(245,(corner,corner,corner+width//2,corner+width//2))
+        patch=pattern.rotate(angle,expand=True,fillcolor=116,resample=Image.Resampling.BICUBIC)
+        frame.paste(patch,(pos[0]-patch.width//2,pos[1]-patch.height//2))
+        centers.append(pos)
+    return frame.filter(ImageFilter.GaussianBlur(.65)),centers
+
+
+class SearchTests(MapCase):
+    def add_image(self,frame):
+        stream=io.BytesIO()
+        frame.save(stream,format='PNG')
+        data=stream.getvalue()
+        self.processing.upload(self.cid,'synthetic.png',0,len(data),io.BytesIO(data),len(data))
+
+    def search(self,**body):
+        return target_search.search(self.processing,self.atlas,dict(id=self.cid,**body))
+
+    def test_rotations_and_scale(self):
+        for size in (14,24,32,60,130):
+            with self.subTest(width=size):
+                frame,centers=patterns(size)
+                plan=target_search.layout(dict(targetPx=size),*frame.size)
+                gray=np.asarray(frame.resize(plan[2],Image.Resampling.BOX))
+                result=target_search.result(plan,gray,None,frame.crop)
+                self.assertFalse(result['limited'])
+                self.assertEqual(len(result['candidates']),6)
+                for x,y in centers:
+                    closest=min(math.dist((x,y),c['center']) for c in result['candidates'])
+                    self.assertLess(closest,max(2,size*.16))
+
+    def test_search_never_reads_reference_and_cannot_edit_a_pick(self):
+        frame,centers=patterns()
+        self.add_image(frame)
+        p=self.upload(tif(np.array(frame),nodata=None))
+        doc=self.op('read')
+        before=self.processing.read(self.cid)
+        self.assertIsNone(doc['register'])
+        for source in (dict(photo='synthetic.png'),dict(product=p['id'],revision=doc['revision'])):
+            result=self.search(**source,targetPx=32,window=[290,300,530,580])
+            self.assertEqual(len(result['candidates']),1)
+            chip=result['candidates'][0]
+            self.assertEqual(set(chip),{'center','jpeg'})
+            self.assertLess(math.dist(chip['center'],centers[4]),5)
+            with Image.open(io.BytesIO(base64.b64decode(chip['jpeg']))) as im:
+                self.assertLessEqual(max(im.size),128)
+                self.assertEqual(im.format,'JPEG')
+        self.assertEqual(doc,self.op('read'))
+        self.assertEqual(before,self.processing.read(self.cid))
+        with self.assertRaises(ValueError):
+            self.search(product=p['id'],targetPx=32,revision='stale')
+        (self.processing.capture_path(self.cid)/'media'/'synthetic.png').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'original photo changed'):
+            self.search(photo='synthetic.png',targetPx=32)
+
+    def test_empty_and_nodata(self):
+        frame,_=patterns()
+        a=np.asarray(frame).astype('float32')
+        a[a<65]=-9999
+        p=self.upload(tif(a))
+        self.assertFalse(self.search(product=p['id'],targetPx=32)['candidates'])
+        image=Image.new('L',(400,400),140)
+        image.paste(245,(60,60,180,180))
+        image.paste(5,(260,80,280,340))
+        self.add_image(image)
+        self.assertFalse(self.search(photo='synthetic.png',targetPx=20)['candidates'])
+
+    def test_limits_and_single_search(self):
+        for width in (9,501,0,'',float('nan'),True):
+            with self.assertRaises(ValueError):
+                target_search.layout(dict(targetPx=width),500,500)
+        with self.assertRaisesRegex(ValueError,'smaller area'):
+            target_search.layout(dict(targetPx=12),12000,15000)
+        with self.assertRaisesRegex(ValueError,'window'):
+            target_search.layout(dict(targetPx=24,window=[0,-1,10,10]),50,50)
+        with self.assertRaisesRegex(ValueError,'one photo'):
+            self.search(photo='synthetic.png',product='synthetic',targetPx=50)
+        with target_search.BUSY:
+            with self.assertRaisesRegex(ValueError,'already running'):
+                self.search(photo='synthetic.png',targetPx=50)
+        dsm=self.upload(kind='dsm')
+        with self.assertRaisesRegex(ValueError,'orthomosaic'):
+            self.search(product=dsm['id'],targetPx=25)
