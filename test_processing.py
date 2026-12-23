@@ -18,6 +18,7 @@ class CaptureTests(unittest.TestCase):
   self.assertEqual(self.p.captures()[0]['mission']['name'],'Synthetic flight')
  def test_reject_path_size_offset_and_duplicate(self):
   for bad in ['CON.jpg','a:b.jpg','trailing.jpg.'] + ['../a.jpg','a\\b.jpg','a\n.jpg','a".jpg']:
+   with self.assertRaisesRegex(ValueError,'file name'):filename(bad)
    with self.assertRaisesRegex(ValueError,'file name'):self.upload(bad)
   with self.assertRaises(ValueError):self.p.read('../secret')
   with self.assertRaisesRegex(ValueError,'size'):self.p.upload(self.id,'x.jpg',0,2,io.BytesIO(b'abc'),3)
@@ -39,8 +40,9 @@ class CaptureTests(unittest.TestCase):
    self.assertEqual(set(z.namelist()),{'report.html','capture-manifest.json','flight.odp.json','README.txt'})
    self.assertEqual(json.loads(z.read('capture-manifest.json'))['files'][0]['sha256'],hashlib.sha256(b'original image bytes').hexdigest())
  def test_portable_cpu_and_explicit_cuda(self):
+  self.p.config['threads']=4
   cpu=self.p.compose_config('cpu',8888);gpu=self.p.compose_config('cuda',8888)
-  self.assertEqual(cpu['services']['node-odx-1']['command'],['--parallel_queue_processing','1','--max_concurrency','8' if self.p.config['threads']==8 else str(self.p.config['threads'])])
+  self.assertEqual(cpu['services']['node-odx-1']['command'],['--parallel_queue_processing','1','--max_concurrency','4'])
   self.assertNotIn('gpus',cpu['services']['node-odx-1']);self.assertEqual(gpu['services']['node-odx-1']['gpus'],'all')
   self.assertEqual(cpu['services']['webapp']['ports'],['127.0.0.1:8888:8000'])
   self.assertTrue(all(v['restart']=='no' for v in cpu['services'].values()))
@@ -63,7 +65,7 @@ class CaptureTests(unittest.TestCase):
   self.assertEqual(send.call_count,1);self.assertEqual(self.p.read(self.id)['runs'][0]['status'],'Upload failed');self.assertFalse(self.p.busy.is_set())
  def test_unsupported_options_block_submission(self):
   self.upload('1.jpg');self.upload('2.jpg');self.p.ready=True
-  with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api') as api:
+  with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api',side_effect=AssertionError('Unreviewed options reached the engine')) as api:
    with self.assertRaisesRegex(ValueError,'not supported'):self.p.submit({'id':self.id,'preset':'custom','options':{'invented':True}})
    api.assert_not_called()
  def test_full_delivery_verifies_output_bytes(self):
