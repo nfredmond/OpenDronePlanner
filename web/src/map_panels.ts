@@ -6,7 +6,7 @@ import {icon} from './icons';
 export function productInfo(p:Product){
  const f=p.frame;
  return `<details class="product-info"><summary>Product details</summary>
- <dl class="metric-rows">${item('Product',kindNames[p.kind])}${item('Source',p.source.type==='run'?'WebODM snapshot':p.source.type==='file'?'Local GeoTIFF':'Synthetic')}
+ <dl class="metric-rows">${item('Product',kindNames[p.kind])}${item('Source',p.source.copyOf?'Comparison copy':p.source.type==='run'?'WebODM snapshot':p.source.type==='file'?'Local GeoTIFF':'Synthetic')}
  ${item('Flight date',p.date||'Unknown')}${item('CRS',p.crsName)}${item('Grid unit',projectUnit(p))}${item('Realization',f.realization||'Unknown')}
  ${item('Epoch',String(f.epoch??'Unknown'))}${item('Height type',f.vertical)}${item('Height datum',f.verticalName||'Unknown')}
  ${item('Geoid or method',f.geoid||'Unknown')}${item('Height unit',f.zUnit)}

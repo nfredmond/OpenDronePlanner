@@ -163,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             body=json.loads(self.rfile.read(length)); path=urlsplit(self.path).path
             if path.startswith('/api/processing/maps/'):
                 op=path.rsplit('/',1)[-1]
-                if op in ('cache','client'):
+                if op in ('cache','client','copy'):
                     result=self.server.job(lambda:self.server.atlas.command(op,body))
                 else:
                     result=self.server.atlas.command(op,body)

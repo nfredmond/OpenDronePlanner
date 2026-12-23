@@ -306,6 +306,9 @@ class Atlas:
         return result
 
     def command(self, action, body):
+        if action in ('related','copy'):
+            from repeat_maps import candidates,copy_maps
+            return (candidates if action=='related' else copy_maps)(self,body)
         if action in ('contents','report'):
             with self.lock, self.owner.lock:
                 packet,main=client_export.assemble(self,body,verify=action=='report')

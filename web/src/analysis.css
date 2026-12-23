@@ -99,6 +99,17 @@
 .practice-art svg{display:block;width:100%;background:repeating-linear-gradient(30deg,#fff1 0,#fff1 1px,transparent 1px,transparent 26px)}
 .practice-banner>div:last-child{padding:22px 24px 24px}.practice-banner h2{margin-top:6px}.practice-banner p{font-size:14px}
 .map-dialog progress{width:100%;accent-color:var(--green)}
+.saved-flight .check{display:flex;gap:9px;align-items:flex-start;line-height:1.45;font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+.saved-flight input[type=checkbox]{flex:0 0 16px;width:16px;height:16px;min-height:16px;margin:1px 0;accent-color:var(--green)}
+.saved-flight .repeat-layers{background:#f2f7f7;padding:0 14px;border-radius:7px;margin:10px 0;display:flow-root}
+.saved-flight>.studio-actions{position:sticky;bottom:-2px;z-index:1;background:white;border-top:1px solid var(--line);padding:10px 0 4px}
+.repeat-layers section+section{border-top:1px solid #ccdce0}
+.repeat-layers section>div{padding:0 0 11px 26px}
+.repeat-layers section>div[hidden]{display:none}
+.repeat-layers small{display:block;margin:3px 0}
+.repeat-layers code{font-size:11px;overflow-wrap:anywhere}
+#repeat-message{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+#map-repeat{margin-top:7px}
 .report-frame{width:min(1100px,95vw);height:94vh;max-height:94vh;padding:15px;overflow:hidden;border-radius:9px}
 .report-frame .section-line{margin:0 0 8px}.report-frame iframe{border:none;width:100%;height:calc(100% - 46px)}
 @media(max-width:1270px){

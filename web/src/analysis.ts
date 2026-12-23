@@ -5,6 +5,7 @@ import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,
 import {plot,CompareLayer} from './map_canvas';
 import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,productInfo} from './map_panels';
 import {importDialog} from './map_import';
+import {repeatDialog} from './repeat_maps';
 import {delivery} from './map_delivery';
 import {mountRelief} from './relief';
 import {DifferenceLayer} from './difference';
@@ -105,6 +106,30 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(!canLeave())return;
    const frame=current?.frame||doc?.register?.frame;
    importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),frame,cache,file);
+ }
+ function offerRepeat(panel:HTMLElement){
+   if(projects.length<2||!doc||!current)return;
+   const button=document.createElement('button');
+   button.className='wide';button.id='map-repeat';button.innerHTML=icon('compare')+'Use another flight';
+   panel.append(button);
+   const p=current,state=doc,mode=tool;
+   button.onclick=()=>{
+     if(!canLeave())return;
+     repeatDialog(api,cid,state.revision,p,layers=>void run(async()=>{
+       const target=layers.find(q=>q.kind===p.kind)||layers[0];
+       const prior=layers.find(q=>heights(q));
+       await open(cid,undefined,p.id);
+       if(current?.id!==p.id||!product(target.id))return;
+       if(prior&&(mode==='stable'||mode==='change')){
+         earlierId=prior.id;switchTool(mode);
+       }else{
+         switchTool('compare');
+         $<HTMLSelectElement>('compare-layer').value=target.id;
+         $('compare-layer').dispatchEvent(new Event('change'));
+       }
+       say(layers.length===1?'Saved a verified comparison copy.':`Saved ${layers.length} verified comparison copies.`);
+     }));
+   };
  }
  function render(){
    const p=current;
@@ -279,6 +304,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
       '<small>Add a surface to sample heights, or another flight for a side-by-side review.</small>'}</div>
      <button id="map-add-layer" class="wide">${icon('plus')}Add layer</button>`;
      act('map-add-layer',()=>add());act('start-line',()=>choose('line'));
+     offerRepeat(panel);
      panel.querySelectorAll<HTMLButtonElement>('[data-observation]').forEach(b=>b.onclick=()=>choose('records',b.dataset.observation));
      panel.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(b=>b.onclick=()=>{
        const q=product(b.dataset.layer!)!;
@@ -358,6 +384,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    panel.querySelectorAll<HTMLButtonElement>('[data-measure-mode]').forEach(b=>b.onclick=()=>choose(b.dataset.measureMode as MeasureKind));
    panel.querySelectorAll('textarea,input').forEach(el=>el.addEventListener('input',()=>{dirty=true;}));
    base();comparison();updateVertices();
+   if(kind==='stable'||kind==='change')offerRepeat(panel);
    act('obs-save',()=>run(async()=>{
      const change=kind==='change'||kind==='stable';
      say('Verifying source maps and measuring in the original grid…');
@@ -384,6 +411,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
     <button class="wide" id="compare-add">${icon('plus')}Add layer</button>
     <small>Visual review only. Use Change with two referenced elevation surfaces to calculate quantities.</small>`;
    act('compare-add',()=>add());
+   offerRepeat(panel);
    if(!layers.length)return;
    const slider=$<HTMLInputElement>('compare-amount');
    const resize=()=>{
@@ -449,8 +477,15 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  }
  function assess(panel:HTMLElement){
    const reg=doc!.register,p=current!,ortho=p.kind==='ortho';
+   if(p.source.copyOf){
+     const original=p.source.copyOf;
+     panel.innerHTML=`<h2>Check positions</h2><p>This is a comparison copy. Open the original capture to use its control and check history.</p>
+       <button id="check-original">Open original capture</button>`;
+     act('check-original',()=>open(original.capture,undefined,original.product));
+     return;
+   }
    const eligible=reg&&compatible(p.frame,reg.frame);
-   const grids=surfaces().filter(q=>reg&&equalZ(q.frame,reg.frame)&&(ortho||q.id===p.id));
+   const grids=surfaces().filter(q=>!q.source.copyOf&&reg&&equalZ(q.frame,reg.frame)&&(ortho||q.id===p.id));
    const need=reg?.points.length?(!eligible?'The reference grid, realization or epoch differs from this map. Reconcile it before checking.':
       !ortho&&!grids.length?'Height checks need matching vertical references and declared units. Use an orthomosaic to check horizontal positions.':''):
       'Import a survey register with withheld check points. Phone fixes and points used to fit the map cannot establish accuracy.';

@@ -119,7 +119,7 @@ class FieldBook:
             save_json(path/'register.json',book)
         if generated:
             (path/'gcp_list.txt').write_bytes(generated)
-        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','engineImage','options','omittedPhotos') if k in run})
+        save_json(path/'submission.json',{k:run[k] for k in ('created','id','inputs','control','engineImage','options','omittedPhotos','photoWarnings') if k in run})
         return path
 
     def history(self,c,book,product):
@@ -130,6 +130,8 @@ class FieldBook:
             raise ValueError('No checkpoints in this register.')
         reasons=[]
         source=product['source']
+        if source.get('copyOf'):
+            raise ValueError('Assess this layer in its original capture with the matching field record.')
         if source['type']=='file':
             reasons.append('External processing history is unverified.')
         for run in c['runs']:

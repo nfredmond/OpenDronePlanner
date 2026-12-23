@@ -42,6 +42,8 @@ def public_product(p):
     result['origin']={'file':'External GeoTIFF','run':'Cached WebODM output',
                       'example':'Synthetic training example'}[source['type']]
     result['control']=source.get('control','unknown')
+    if source.get('copyOf') and source['type']!='example':
+        result['origin']='Local comparison copy'
     return result
 
 
@@ -123,6 +125,8 @@ def assemble(atlas,body,verify=False):
                   'Training or public example. No verified field accuracy.','External processing history is unverified.')]
         warnings.append('Synthetic practice data. Do not use these values for field work.')
     for layer in layers.values():
+        if layer['source'].get('copyOf'):
+            warnings.append('A comparison layer was copied from another capture. Verify alignment and the dates before interpreting differences.')
         warnings.extend(doc['alerts'].get(layer['id'],[]))
         if verify:
             atlas.path(cid,layer)
