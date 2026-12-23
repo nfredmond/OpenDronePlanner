@@ -43,8 +43,12 @@ class FieldBook:
 
     def edit(self, c, action, body):
         if action=='columns':
-            return survey.columns(body['csv'])
+            return survey.columns(body['csv'],body.get('layout','header'))
         book = self.read(c)
+        if action=='revisit':
+            from occupations import compare
+            survey.require_revision(book,body.get('revision'))
+            return compare(book,body,c['files'])
         if action=='read':
             return dict(book=book,summary=c.get('register'))
         if action in ('preview','import'):

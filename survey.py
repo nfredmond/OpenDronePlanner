@@ -5,6 +5,7 @@ import io
 import json
 import math
 import re
+from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -84,9 +85,12 @@ def reference(values, code, unit):
         raise ValueError('Choose a supported height type and unit.')
     if vertical != 'unknown' and zunit not in UNITS:
         raise ValueError('Declare height units before using elevations.')
+    realization=clean(values.get('realization'), 'datum realization')
+    if realization.casefold() in ('unknown','unspecified','n/a','none','?'):
+        realization=''
     return dict(epsg=epsg, unit=unit,
                 epoch=finite(epoch,'Coordinate epoch',1800,2200) if epoch not in ('', None) else None,
-                realization=clean(values.get('realization'), 'datum realization'),
+                realization=realization,
                 vertical=vertical, zUnit=zunit,
                 verticalName=clean(values.get('verticalName'), 'height datum or local benchmark', required=vertical!='unknown'),
                 geoid=clean(values.get('geoid'), 'geoid or leveling method', required=vertical=='orthometric'))
@@ -101,9 +105,11 @@ def same_frame(a, b, height=False):
     return all(a[k] == b[k] for k in keys)
 
 
-def csv_rows(text):
+def csv_rows(text, layout='header'):
     if not isinstance(text, str) or not text or len(text) > 4_000_000:
         raise ValueError('Choose a UTF-8 CSV of at most 4 million characters.')
+    if layout not in ('header','en','ne','manual'):
+        raise ValueError('Choose a supported column layout.')
     source=text.lstrip('\ufeff')
     # Inspect parsed headers so separators inside quoted labels do not choose the dialect.
     candidates=[]
@@ -115,14 +121,26 @@ def csv_rows(text):
         if len(row)>=3:
             candidates.append(separator)
     if len(candidates)!=1:
-        raise ValueError('Use a single comma, semicolon or tab delimiter with a header and at least three fields.')
+        raise ValueError('Use a single comma, semicolon or tab delimiter and at least three fields.')
     rows = csv.reader(io.StringIO(source), delimiter=candidates[0], strict=True)
-    header = [clean(k,'Column name',100) for k in next(rows,[])]
+    if layout == 'header':
+        header = [clean(k,'Column name',100) for k in next(rows,[])]
+        if sum(bool(re.fullmatch(r'[+\-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+\-]?\d+)?',k)) for k in header) >= 2:
+            raise ValueError('The first row looks like data. Select a layout without a header to keep that point.')
+    else:
+        width = len(next(csv.reader(io.StringIO(source), delimiter=candidates[0], strict=True)))
+        if layout=='manual':
+            header = [f'Column {i+1}' for i in range(width)]
+        else:
+            if width not in (4,5):
+                raise ValueError('Use point name, two grid coordinates, elevation and optional code. For other layouts, map columns manually.')
+            axes = ['Easting','Northing'] if layout=='en' else ['Northing','Easting']
+            header = ['Point name',*axes,'Elevation','Code'][:width]
     names = [k.casefold() for k in header]
     if not header or not all(header) or len(set(names)) != len(names) or len(header)>160:
         raise ValueError('Use a unique, nonempty header for each CSV column.')
     records = []
-    for n, row in enumerate(rows,2):
+    for n, row in enumerate(rows,2 if layout=='header' else 1):
         if not row:
             continue
         if len(records) >= 2000 or len(row)!=len(header):
@@ -133,15 +151,30 @@ def csv_rows(text):
     return header, records
 
 
-def columns(text):
-    header, rows = csv_rows(text)
+def columns(text, layout='header'):
+    header, rows = csv_rows(text,layout)
     normalized = [re.sub(r'\s*\((m|ft|us-ft)\)$','',k.lower().replace('_',' ')) for k in header]
     likely = {}
     for key, aliases in HEADERS.items():
         matches = [h for h,n in zip(header,normalized) if n in aliases]
         if len(matches)==1:
             likely[key]=matches[0]
+    if layout in ('en','ne') and 'Code' in header:
+        likely['description']='Code'
     return dict(header=header, count=len(rows), sample=rows[:3], mapping=likely)
+
+
+def null_height(raw, marker):
+    """Match a declared null value without treating ordinary zero as missing."""
+    if not raw or not marker:
+        return False
+    if raw.casefold() == marker.casefold():
+        return True
+    try:
+        value, sentinel = Decimal(raw), Decimal(marker)
+        return value.is_finite() and sentinel.is_finite() and value == sentinel
+    except InvalidOperation:
+        return False
 
 
 def check_grid_location(crs, points):
@@ -160,8 +193,9 @@ def check_grid_location(crs, points):
 
 def import_book(body, files):
     text = body.get('csv')
-    header, rows = csv_rows(text)
-    mapping = body.get('mapping', columns(text)['mapping'])
+    layout=body.get('layout','header')
+    header, rows = csv_rows(text,layout)
+    mapping = body['mapping'] if 'mapping' in body else columns(text,layout)['mapping']
     if not isinstance(mapping,dict) or not {'id','x','y'} <= mapping.keys():
         raise ValueError('Map the point ID, easting and northing columns.')
     if (set(mapping) - HEADERS.keys() or len(set(mapping.values())) != len(mapping)
@@ -175,13 +209,22 @@ def import_book(body, files):
         suf=re.search(r'\((m|ft|us-ft)\)$',label.lower())
         if suf and suf[1] != (ref['zUnit'] if key in ('z','vertSigma','pole') else unit):
             raise ValueError('Units in the CSV header disagree with the chosen units.')
-    if 'z' in mapping and ref['zUnit']=='unknown' and any(r[mapping['z']] for r in rows):
-        raise ValueError('Specify units for the elevation column or omit that column.')
+    sentinel=clean(body.get('nullHeight'),'Null elevation marker',40)
+    missing=0
+    if 'z' in mapping:
+        for row in rows:
+            if null_height(row[mapping['z']], sentinel):
+                row[mapping['z']]=''
+                missing+=1
+        if ref['zUnit']=='unknown' and any(r[mapping['z']] for r in rows):
+            raise ValueError('Specify units for the elevation column or omit that column.')
+    elif sentinel:
+        raise ValueError('Map the elevation field or clear the null elevation marker.')
     setup = {k:clean(body.get(k),k,250) for k in ('receiver','antenna','correction','occupation','revisit','source')}
     point_roles=body.get('roles',{})
     points=[]
     seen=set()
-    for n,row in enumerate(rows,2):
+    for n,row in enumerate(rows,2 if layout=='header' else 1):
         fields={key:row[col] for key,col in mapping.items()}
         point_id=fields['id']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}',point_id) or point_id.upper().startswith('CHK-'):
@@ -204,6 +247,8 @@ def import_book(body, files):
         for key in ('x','y','z','horizontal','vertSigma','pole'):
             raw=fields.get(key)
             optional=key not in ('x','y')
+            if key=='z' and (null_height(raw, '-9999') or null_height(raw, '-99999')):
+                raise ValueError(f'{point_id}. Check the possible null elevation. Declare the missing value or verify the source.')
             low,high=(-1e8,1e8) if not optional else ((-50000,50000) if key=='z' else (0,10000))
             values[key]=None if optional and not raw else finite(raw, f'{point_id} {key}',low,high)
         if any(math.hypot(p['x']-values['x'],p['y']-values['y'])*UNITS[unit]<.001 for p in points):
@@ -214,6 +259,8 @@ def import_book(body, files):
         raise ValueError('Role assignment uses a point absent from the file.')
     check_grid_location(crs,points)
     warnings=[]
+    if missing:
+        warnings.append(f'{missing} elevations matched the declared null value and remain unknown.')
     if any(p['method']=='example' for p in points):
         warnings.append('Training or public example. No verified field accuracy.')
     if not ref['realization'] or not ref['epoch']:
@@ -235,6 +282,8 @@ def import_book(body, files):
             warnings.append('No datum transformation available for approximate camera search.')
     result=dict(frame=ref, crsName=crs.name, sourceHash=hashlib.sha256(text.encode()).hexdigest(),
                 setup=setup, points=points, mapping=mapping, warnings=warnings)
+    if layout!='header' or sentinel:
+        result['format']=dict(layout=layout,nullHeight=sentinel)
     result['id']=digest(result)
     return dict(**result, marks=[], revision=digest([result['id'],[]]))
 

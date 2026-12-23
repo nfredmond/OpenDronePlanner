@@ -39,6 +39,9 @@ if __name__ == '__main__':
              SPACING+'test_ties_and_clock_boundaries_do_not_invent_order'),
         ]),
         *group('survey.py', 'test_survey', [
+            ('lose first headerless point', "header = ['Point name',*axes,'Elevation','Code'][:width]",
+             "header = ['Point name',*axes,'Elevation','Code'][:width]; next(rows)",
+             'test_occupations.GridFormats.test_no_header_order_missing_value_and_hash'),
             ('missing RTK solution', "if role!='reference' and method in ('rtk','ppk')",
              "if False and method in ('rtk','ppk')", IMPORT+'test_import_and_resolution'),
             ('count repeated photo', "len({m['sha256'] for m in items})<3", 'len(items)<3',
@@ -47,6 +50,12 @@ if __name__ == '__main__':
              MARK+'test_missing_z_and_distinct_images'),
             ('count omitted check as zero', 'for r in h)/len(h))\n        out[\'maxH\']',
              'for r in h)/len(rows))\n        out[\'maxH\']', IMPORT+'test_residuals_missing_height'),
+        ]),
+        *group('occupations.py', 'test_occupations', [
+            ('count float observation as fixed', 'elif not usable(first) or not usable(second):', 'elif False:',
+             'test_occupations.VisitTests.test_signs_exact_matches_limits_and_read_only'),
+            ('skip vertical unit conversion', "second['z']*survey.UNITS[b['zUnit']]", "second['z']",
+             'test_occupations.VisitTests.test_frame_identity_and_individual_unit_conversion'),
         ]),
         *group('photo_review.py', 'test_photo_review', [
             ('ignore incomplete photo review', "body.get('acceptReadWarnings') is not True",

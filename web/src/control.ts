@@ -2,6 +2,7 @@ import { $, binary, cross, download, esc, frameFields, numberText, options, Pixe
   type Api, type Frame, type XY } from './workspace';
 import './survey.css';
 import {targetSearch} from './target_search';
+import {showRevisit,type Revisit} from './occupations';
 
 export type Summary={id:string;revision:string;error:string;control:number;check:number;reference:number;examples:boolean};
 type Point={id:string;x:number;y:number;z:number|null;method:string;solution:string;role:string;horizontal:number|null;vertSigma:number|null};
@@ -78,29 +79,39 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    root.closest('.capture-main')?.scrollTo(0,0);
    panel(`<div class="section-line"><div><h2>Control register</h2>
      <p>${esc(b.crsName)} · EPSG:${b.frame.epsg} · ${b.frame.unit} grid · ${esc(b.frame.verticalName||'Height unknown')} (${b.frame.zUnit})</p></div>
-     <div class="studio-actions"><button id="replace-register">Import revision</button>
+     <div class="studio-actions"><button id="compare-visit">Check a return visit</button><button id="replace-register">Import revision</button>
      <button id="save-gcp" ${summary.error?'disabled':''}>Export gcp_list.txt</button><button class="primary" id="tag-control" ${summary.control?'':'disabled'}>Mark photos</button></div></div>
      <div class="register-head">${diagram(b.points)}<section>
-     <h3>${summary.control} controls · ${summary.check} checks · ${summary.reference} references</h3>
+     <h3>${summary.control} control${summary.control===1?'':'s'} · ${summary.check} check${summary.check===1?'':'s'} · ${summary.reference} reference${summary.reference===1?'':'s'}</h3>
      <p>${esc(summary.error||'Marks meet the guided file checks. Verify placement and frame before processing.')}</p>
      <ul>${b.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
      <p>Only control marks go into the guided engine file. Use Analyze to measure withheld checks on a finished map.</p>
      <details><summary>Field record</summary><dl class="ledger">${Object.entries({...b.setup,realization:b.frame.realization,epoch:b.frame.epoch,geoid:b.frame.geoid}).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||'Unknown')}</dd>`).join('')}</dl>
      <small>CSV SHA-256 · ${b.sourceHash}</small></details></section></div>
      ${gridTable(b)}<p class="studio-help">Views count accepted photo marks. Each control needs three distinct files. Marking checks for fitting is disabled. Control processing remains experimental.</p>`);
-   act('replace-register',importForm);
+   act('replace-register',()=>importForm());
+   act('compare-visit',()=>importForm(true));
    act('save-gcp',async()=>download('gcp_list.txt',await binary('field/export',{id:c.id,revision:b.revision})));
    act('tag-control',()=>tagger(b));
  }
- function importForm(){
-   let csv='',mapping:Record<string,string>={},assigned:Record<string,string>={},review:Book|null=null;
-   panel(`<div class="section-line"><div><h2>Bring in surveyed targets</h2>
-     <p>Use grid coordinates from a field controller, survey CSV or post-processed receiver. Preserve the originals.</p></div>
-     <div class="studio-actions">${book?'<button id="back-book">Keep current register</button>':''}<button id="download-schema">CSV template</button><button id="field-demo">Synthetic example</button></div></div>
+ function importForm(revisit=false){
+   let csv='',raw='',seq=0,formVersion=0,training=false,mapping:Record<string,string>={},assigned:Record<string,string>={},review:Book|null=null;
+   panel(`<div class="section-line"><div><h2>${revisit?'Check a return visit':'Bring in surveyed targets'}</h2>
+     <p>${revisit?'Match a second observation file by exact point ID. Use one record per point per visit. No coordinates are averaged or replaced.':
+       'Use grid coordinates from a field controller, survey CSV or post-processed receiver. Preserve the originals.'}</p></div>
+     <div class="studio-actions">${book?'<button id="back-book">Keep current register</button>':''}<button id="download-schema">CSV template</button>${revisit?'':'<button id="field-demo">Synthetic example</button>'}</div></div>
      <div class="import-grid"><section>
+     <label>Source columns<select id="field-layout">
+       <option value="header">First row contains headers</option>
+       <option value="en">No header · Name, East, North, Elevation, Code</option>
+       <option value="ne">No header · Name, North, East, Elevation, Code</option>
+       <option value="manual">No header · Match columns manually</option>
+     </select></label>
      <label class="file-zone">Choose a survey CSV<input id="control-file" type="file" accept=".csv,.txt,.tsv">
-     <small>UTF-8 with comma, semicolon or tab separators. Include column names and use decimal points.</small></label>
+     <small>UTF-8 with comma, semicolon or tab separators. Use decimal points. Code is optional in the two grid layouts.</small></label>
      <div id="field-columns" hidden></div>
+     <label>Missing elevation value (optional)<input id="field-nullHeight" maxlength="40" placeholder="e.g. -9999 if specified by the controller">
+       <small>Blank elevations stay unknown. Only declare a value reserved for missing heights in this file.</small></label>
      <h3>Project frame</h3><p>Use the project grid. Localized ground coordinates need conversion by the survey team. Enter reduced elevations. No pole correction is applied here.</p>
      ${frameFields('field',book?.frame)}
      </section><section><h3>Field evidence</h3>
@@ -108,49 +119,74 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      <div class="form-pair"><label>Method if blank<select id="field-method">${options(methods)}</select></label>
      <label>Solution if blank<select id="field-solution"><option value="">Unknown</option><option value="fixed">Confirmed fixed</option></select></label></div>
      ${[['source','Survey file or record','Crew, date and source'],['receiver','Receiver or instrument','Model and setup'],['antenna','Antenna reference and height','Reference point, height and units'],['correction','Corrections','Network or base station'],['occupation','Occupation','Elapsed time and sample settings'],['revisit','Independent revisit','Known mark and repeat observation']].map(([k,n,placeholder])=>`<label>${n}<input id="field-${k}" maxlength="250" placeholder="${placeholder}"></label>`).join('')}
-     <p>Withhold checks before processing. Choose Reference for uncertain points. A fixed solution alone cannot verify the datum, pole or accuracy.</p>
-     <button class="primary" id="field-preview">Review coordinates</button></section></div>
+     ${revisit?`<h3>Optional repeat limits</h3><p>Use the limits agreed with the survey lead. Match the grid and coordinate epoch. Check the height reference on both visits.</p>
+       <div class="form-pair"><label>Horizontal (m)<input id="field-horizontalM" type="number" min="0" step="any"></label>
+       <label>Absolute height (m)<input id="field-verticalM" type="number" min="0" step="any"></label></div>`:
+       '<p>Withhold checks before processing. Choose Reference for uncertain points. A fixed solution alone cannot verify the datum, pole or accuracy.</p>'}
+     <button class="primary" id="field-preview">${revisit?'Compare observations':'Review coordinates'}</button></section></div>
      <div id="field-review"></div>`);
-   const clear=()=>{$('field-review').replaceChildren();review=null;};
+   const clear=()=>{formVersion++;$('field-review').replaceChildren();review=null;$('control-notice').hidden=true;};
    root.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',clear));
    async function load(text:string){
-     clear();csv='';assigned={};$('field-columns').hidden=true;
-     const result=await field<Columns>('columns',{csv:text});
-     if(disposed)return;
+     const ticket=++seq,box=$('field-columns');
+     clear();csv='';raw=text;assigned={};box.hidden=true;
+     const result=await field<Columns>('columns',{csv:text,layout:val('field-layout')});
+     if(disposed||ticket!==seq||!box.isConnected)return;
      csv=text;mapping=result.mapping;
-     const box=$('field-columns');box.hidden=false;
+     if(revisit)delete mapping.role;
+     box.hidden=false;
      box.innerHTML=`<h3>${result.count} points · match columns</h3>
-      <p>Unassigned roles start as references. Use the review table to assign each target.</p><div class="form-pair">
-       ${Object.entries(labels).map(([k,n])=>`<label>${n}<select data-col="${k}">${options([['','Unmapped'],...result.header.map((h):[string,string]=>[h,h])],mapping[k])}</select></label>`).join('')}</div>
-       <details><summary>First three source rows</summary><div class="data-scroll"><table class="data-grid"><tr>${result.header.map(k=>`<th>${esc(k)}</th>`).join('')}</tr>${result.sample.map(r=>`<tr>${result.header.map(k=>`<td>${esc(r[k])}</td>`).join('')}</tr>`).join('')}</table></div></details>`;
+      <p>${revisit?'Roles come from the current register. Review the new coordinates and solution fields.':'Unassigned roles start as references. Use the review table to assign each target.'}</p>
+      <details ${val('field-layout')!=='header'?'open':''}><summary>First three source rows</summary><div class="data-scroll"><table class="data-grid"><tr>${result.header.map(k=>`<th>${esc(k)}</th>`).join('')}</tr>${result.sample.map(r=>`<tr>${result.header.map(k=>`<td>${esc(r[k])}</td>`).join('')}</tr>`).join('')}</table></div></details>
+      <div class="form-pair">
+       ${Object.entries(labels).filter(([k])=>!revisit||k!=='role').map(([k,n])=>`<label>${n}<select data-col="${k}">${options([['','Unmapped'],...result.header.map((h):[string,string]=>[h,h])],mapping[k])}</select></label>`).join('')}</div>`;
      box.querySelectorAll<HTMLSelectElement>('[data-col]').forEach(el=>el.onchange=()=>{
        if(el.value)mapping[el.dataset.col!]=el.value;else delete mapping[el.dataset.col!];
        assigned={};clear();
      });
    }
+   $<HTMLSelectElement>('field-layout').onchange=()=>{if(raw)void load(raw).catch(showError);};
    $<HTMLInputElement>('control-file').onchange=async e=>{
      const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;
-     csv='';
-     try{if(f.size>4_000_000)throw Error('Choose a CSV up to 4 MB.');await load(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer()));}
+     const ticket=++seq,box=$('field-columns');
+     csv='';raw='';clear();box.hidden=true;
+     if(training){
+       for(const k of ['epsg','verticalName','method','source','epoch','realization'])$<HTMLInputElement>('field-'+k).value='';
+       for(const k of ['vertical','zUnit'])$<HTMLInputElement>('field-'+k).value='unknown';
+       training=false;
+     }
+     try{
+       if(f.size>4_000_000)throw Error('Choose a CSV up to 4 MB.');
+       const data=await f.arrayBuffer();
+       if(!disposed&&ticket===seq&&box.isConnected)await load(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data));
+     }
      catch(err){showError(err);}
    };
    act('back-book',()=>show({book,summary}));
    act('download-schema',()=>download('control-template.csv',template,'text/csv'));
    act('field-demo',async()=>{
      root.dispatchEvent(new Event('field-edited'));
+     training=true;
+     $<HTMLSelectElement>('field-layout').value='header';
+     $<HTMLInputElement>('field-nullHeight').value='';
      const values:Record<string,string>={epsg:'32610',unit:'m',vertical:'local',verticalName:'Synthetic benchmark',zUnit:'m',method:'example',source:'Synthetic training only',epoch:'2026',realization:'Synthetic grid'};
      for(const [k,v] of Object.entries(values))$<HTMLInputElement>('field-'+k).value=v;
      $<HTMLInputElement>('control-file').value='';
      await load(example);await preview();
    });
-   const input=()=>({csv,mapping,roles:assigned,frame:readFrame('field'),
+   const input=()=>({csv,mapping,roles:assigned,frame:readFrame('field'),layout:val('field-layout'),nullHeight:val('field-nullHeight'),
       ...Object.fromEntries(['method','solution','source','receiver','antenna','correction','occupation','revisit'].map(k=>[k,val('field-'+k)]))});
    async function preview(){
      if(!csv)throw Error('Choose a survey CSV first.');
+     const version=formVersion,box=$('field-review');
+     if(revisit){
+       const result=await field<Revisit>('revisit',{...input(),revision:book?.revision,horizontalM:val('field-horizontalM'),verticalM:val('field-verticalM')});
+       if(!disposed&&box.isConnected&&formVersion===version)showRevisit(box,result);
+       return;
+     }
      const candidate=await field<Book>('preview',input());
-     if(disposed)return;
+     if(disposed||!box.isConnected||formVersion!==version)return;
      review=candidate;
-     const box=$('field-review');
      box.innerHTML=`<h3>Confirm axes, units and point roles</h3><p>${esc(candidate.crsName)} · ${candidate.frame.unit} grid · heights in ${candidate.frame.zUnit}</p>
        ${diagram(candidate.points)}${gridTable(candidate,true)}
        <ul>${candidate.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
