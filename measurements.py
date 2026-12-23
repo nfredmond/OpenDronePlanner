@@ -111,27 +111,28 @@ def physical_block(block,p):
     return np.where(np.ma.getmaskarray(block),np.nan,maps.physical(block.data,p))
 
 
-def surface_summary(poly,p,ds,q,other,base,limit):
-    factor=UNITS[p['frame']['unit']]
-    cell=p['dx']*p['dy']*factor**2
+def outline_window(poly,p):
     left,bottom,right,top=poly.bounds
     col0,row0=map(math.floor,maps.to_pixel(p,[left,top]))
     col1,row1=map(math.ceil,maps.to_pixel(p,[right,bottom]))
     if (col1-col0)*(row1-row0)>MAX_CELLS:
         raise ValueError('The outline spans over 30 million cells. Divide it into smaller areas.')
-    total=valid=above_count=below_count=0
-    low=math.inf
-    high=-math.inf
-    elev_sum=delta_sum=delta_sq=positive=negative=0.
-    # Walk tiles, including the portion of the footprint outside the raster in the denominator.
+    return col0,row0,col1,row1
+
+
+def surface_tiles(poly,p,ds,q,other,base):
+    """Use the same cell centers and validity rules for totals, maps and exported grids."""
+    factor=UNITS[p['frame']['unit']]
+    col0,row0,col1,row1=outline_window(poly,p)
     for row in range(row0,row1,384):
         y=p['top']-(np.arange(row,min(row+384,row1))+.5)*p['dy']
         for col in range(col0,col1,384):
             x=p['left']+(np.arange(col,min(col+384,col1))+.5)*p['dx']
             mask=contains_xy(poly,x[None,:],y[:,None])
-            if not mask.any():
+            inside=int(mask.sum())
+            if not inside:
+                yield col-col0,row-row0,0,mask,None,None
                 continue
-            total+=int(mask.sum())
             current=sample_block(ds,p,x,y)
             mask&=np.isfinite(current)
             if q:
@@ -140,23 +141,35 @@ def surface_summary(poly,p,ds,q,other,base,limit):
             elif base:
                 previous=(base['zM']+base['slopeE']*(x[None,:]-base['x'])*factor
                           +base['slopeN']*(y[:,None]-base['y'])*factor)
-            if not mask.any():
-                continue
             z=current[mask]
-            valid+=z.size
-            low=min(low,float(z.min()))
-            high=max(high,float(z.max()))
-            elev_sum+=float(z.sum())
-            if q or base:
-                differences=z-previous[mask]
-                delta_sum+=float(differences.sum())
-                delta_sq+=float(differences@differences)
-                pos=differences[differences>limit]
-                neg=differences[differences< -limit]
-                positive+=float(pos.sum())
-                negative-=float(neg.sum())
-                above_count+=pos.size
-                below_count+=neg.size
+            delta=z-previous[mask] if q or base else None
+            yield col-col0,row-row0,inside,mask,z,delta
+
+
+def surface_summary(poly,p,ds,q,other,base,limit):
+    factor=UNITS[p['frame']['unit']]
+    cell=p['dx']*p['dy']*factor**2
+    total=valid=above_count=below_count=0
+    low=math.inf
+    high=-math.inf
+    elev_sum=delta_sum=delta_sq=positive=negative=0.
+    for _,_,inside,_,z,differences in surface_tiles(poly,p,ds,q,other,base):
+        total+=inside
+        if z is None or not z.size:
+            continue
+        valid+=z.size
+        low=min(low,float(z.min()))
+        high=max(high,float(z.max()))
+        elev_sum+=float(z.sum())
+        if differences is not None:
+            delta_sum+=float(differences.sum())
+            delta_sq+=float(differences@differences)
+            pos=differences[differences>limit]
+            neg=differences[differences< -limit]
+            positive+=float(pos.sum())
+            negative-=float(neg.sum())
+            above_count+=pos.size
+            below_count+=neg.size
     if not valid:
         raise ValueError('No valid cell centers in the outline. Check coverage, scale and nodata.')
     result=dict(validCells=valid,totalCells=total,sampledAreaM2=cell*valid,
@@ -234,7 +247,8 @@ def evaluate(body,p,surface,baseline,path,observations):
                 record['baseline']=identity(baseline)
                 if kind=='change':
                     stable=lookup(observations,body.get('stable'))
-                    if (stable['kind']!='stable' or stable.get('surface')!=record['surface']
+                    if (stable['kind']!='stable' or stable.get('product')!=record['product']
+                            or stable.get('surface')!=record['surface']
                             or stable.get('baseline')!=record['baseline'] or stable.get('archived')):
                         raise ValueError('Check unchanged ground for this pair first.')
                     stable_poly=Polygon(stable['coordinates'])

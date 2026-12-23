@@ -150,3 +150,10 @@
  .analysis .map-toolstrip .ui-icon{height:15px;width:15px}
  .analysis .map-stage{height:clamp(460px,67dvh,680px)}
 }
+#difference-layer{background:#f0f5f6;border-radius:6px;padding:12px 13px;margin-top:16px;font-size:13px}
+#difference-layer label.check{margin:0 0 6px;font-weight:650}
+.delta-labels{display:flex;justify-content:space-between;gap:8px;font-size:11px}
+.delta-labels b{font-weight:600;color:#913815}.delta-labels b+b{color:#124988;text-align:right}
+.delta-ramp{margin:6px 0 8px;height:12px;border-radius:4px;background:linear-gradient(90deg,#be3f10,#f9dccf 45%,#abb2b9 45%,#abb2b9 55%,#cde2f7 55%,#125cb3)}
+#difference-layer input[type=range]{padding:0;min-height:18px}
+#ship-grid-choice{padding:6px 12px 12px;background:#f0f5f6;border-radius:5px}

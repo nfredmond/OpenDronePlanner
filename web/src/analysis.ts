@@ -7,6 +7,7 @@ import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,produc
 import {importDialog} from './map_import';
 import {delivery} from './map_delivery';
 import {mountRelief} from './relief';
+import {DifferenceLayer} from './difference';
 import {icon} from './icons';
 import './analysis.css';
 
@@ -24,6 +25,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  let epoch=0,working=false,dirty=false,showMarks=true,probeTimer:ReturnType<typeof setTimeout>|undefined;
  let probing=0;
  let closeRelief:(()=>void)|undefined;
+ let difference:DifferenceLayer|undefined;
  const product=(id:string)=>doc?.products.find(p=>p.id===id);
  const measures=()=>doc?.measurements.filter(r=>!r.archived&&r.product.id===current?.id)||[];
  const checks=()=>doc?.checks.filter(c=>c.product.id===current?.id)||[];
@@ -48,6 +50,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    return window.confirm('Leave this tool and discard the unsaved changes? Saved observations will remain.');
  }
  function reset(){
+   difference?.close();difference=undefined;
    closeRelief?.();closeRelief=undefined;
    overlay?.clear();overlay=undefined;view?.destroy();view=undefined;
    clearTimeout(probeTimer);probing++;
@@ -144,7 +147,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      (window,signal)=>binary('maps/preview',{id:capture,product:p.id,window},signal),p.name);
    view.onerror=fail;
    view.draw=(ctx,v)=>{
-     overlay?.draw(ctx);plot(ctx,v,p,showMarks?measures():[],focused,vertices,tool,picks,highlight);
+     overlay?.draw(ctx);difference?.draw(ctx);plot(ctx,v,p,showMarks?measures():[],focused,vertices,tool,picks,highlight);
    };
    view.change=()=>overlay?.changed();
    view.pick=pos=>handlePick(pos);
@@ -199,6 +202,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    switchTool(k,select);
  }
  function switchTool(k:Tool,select=''){
+   difference?.close();difference=undefined;
    closeRelief?.();closeRelief=undefined;
    clearTimeout(probeTimer);probing++;
    overlay?.clear();overlay=undefined;highlight=undefined;
@@ -231,6 +235,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const back=`<button class="back-list" id="back-list">← All observations</button>`;
    if(entry){
      panel.innerHTML=back+observationDetail(entry);
+     if($('difference-layer')&&view)difference=new DifferenceLayer(doc!,p,entry,view);
      act('map-locate',()=>locate(entry));
      act('map-archive',async()=>{
        if(!window.confirm('Archive this observation? It will be removed from the active map and future handoffs.'))return;

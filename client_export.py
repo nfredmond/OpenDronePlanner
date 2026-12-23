@@ -11,6 +11,7 @@ import zipfile
 
 import map_report
 import map_vectors
+from difference import Difference
 import measurements
 import survey
 
@@ -132,6 +133,11 @@ def assemble(atlas,body,verify=False):
         files.append('profiles.csv')
     if check:
         files.append('checkpoints.csv')
+    if body.get('includeDifferences') is True:
+        for row in measurements_selected:
+            if row['kind'] in ('volume','change'):
+                row['differenceFile']=f"difference-{row['number']:03d}.tif"
+                files.append(row['differenceFile'])
     if body.get('includeMap') is True:
         files.append('source-map.tif')
         if verify and body.get('metadataReviewed') is not True:
@@ -157,9 +163,21 @@ def csv_bytes(columns,records):
     return buffer.getvalue().encode('utf-8-sig')
 
 
-def records(packet,source,staging):
+def differences(atlas,body):
+    """Resolve only the selected observations, in report order, after source verification."""
+    with atlas.lock:
+        doc=atlas.read(body['id'],body['revision'])
+        result={}
+        for i,rid in enumerate(body.get('measurements',[]),1):
+            row=survey.lookup(doc['measurements'],rid)
+            if row['kind'] in ('volume','change'):
+                result[i]=Difference(atlas,body['id'],doc,row,verify=False)
+        return result
+
+
+def records(packet,source,staging,grids):
     rows=packet['measurements']
-    yield 'report.html',map_report.render(packet,source)
+    yield 'report.html',map_report.render(packet,source,grids)
     yield 'map-record.json',json.dumps(packet,indent=2,allow_nan=False).encode('utf8')
     if rows:
         columns=['number','title','description','kind','severity','material','baseMethod','baseM',
@@ -192,6 +210,7 @@ def build(atlas,body):
                 raise ValueError('The export contents changed. Review the report again before saving.')
         cid=body['id']
         path=atlas.path(cid,main,False)
+        grids=differences(atlas,body)
         folder=atlas.folder(cid)/'handoffs'
         folder.mkdir(exist_ok=True,parents=True)
         delivery=uuid.uuid4().hex
@@ -199,14 +218,26 @@ def build(atlas,body):
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             staging=Path(tmp)
             required=main['size'] if 'source-map.tif' in packet['files'] else 0
+            for row in packet['measurements']:
+                if row.get('differenceFile'):
+                    diff=grids[row['number']]
+                    required+=diff.width*diff.height*8
             if shutil.disk_usage(folder).free<required+1024**3:
                 raise ValueError('Keep at least 1 GB free after building a handoff.')
             archive=staging/'client.zip'
             checksum={}
             with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,allowZip64=True) as z:
-                for name,data in records(packet,path,staging):
+                for name,data in records(packet,path,staging,grids):
                     checksum[name]=hashlib.sha256(data).hexdigest()
                     z.writestr(name,data)
+                for row in packet['measurements']:
+                    if name:=row.get('differenceFile'):
+                        output=staging/name
+                        grids[row['number']].write(output)
+                        with output.open('rb') as stream:
+                            checksum[name]=hashlib.file_digest(stream,'sha256').hexdigest()
+                        z.write(output,name,compress_type=zipfile.ZIP_STORED)
+                        output.unlink()
                 if 'source-map.tif' in packet['files']:
                     digest=hashlib.sha256()
                     with z.open(zipfile.ZipInfo('source-map.tif'),'w',force_zip64=True) as out, path.open('rb') as src:

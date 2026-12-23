@@ -27,6 +27,10 @@ figcaption{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;ma
 .notice{background:#fff4df;border-left:4px solid #9d5210;padding:10px 14px;color:#794007}
 .badge,.n{background:#163444;color:white;display:inline-block;padding:4px 9px;border-radius:4px;font-size:13px;font-weight:650}
 .n{background:#00695e;margin-right:9px}.profile{width:100%;max-height:128px;display:block;background:#eff5f6}
+.delta{display:flex;gap:20px;align-items:center;background:#f1f5f6;padding:12px}
+.delta img{width:auto;height:auto;max-width:45%;max-height:180px}
+.delta figcaption{display:block;max-width:55%;font-size:12px}
+.delta i{display:block;margin:5px 0;width:min(100%,240px);height:10px;background:linear-gradient(90deg,#be3f10,#f9dccf 44%,#abb2b9 44%,#abb2b9 56%,#cde2f7 56%,#125cb3)}
 table{border-collapse:collapse;width:100%;font:12px/1.4 system-ui;text-align:left;font-variant-numeric:tabular-nums}
 td,th{border-bottom:1px solid #cad8de;padding:6px 8px}th{background:#edf4f5}
 code{font-size:11px;word-break:break-all}body{overflow-wrap:anywhere}p.text{white-space:pre-line}
@@ -133,7 +137,18 @@ def profile(points):
     <text x="744" y="99" text-anchor="end">{n(points[-1][0])} m</text></g></svg>"""
 
 
-def observation(row):
+def difference_inset(grid):
+    data=base64.b64encode(grid.preview(480)).decode('ascii')
+    about='Later minus earlier surface' if grid.q else 'Surface minus base'
+    return f"""<figure class="delta">
+    <img src="data:image/png;base64,{data}" alt="Signed height differences within the outline">
+    <figcaption><b>{about} · Grid north up</b><i></i>
+    Orange indicates negative differences, blue positive. Colors saturate at ±{n(grid.span,3)} m.
+    Gray indicates |difference| ≤ {n(grid.limit,4)} m. Blank areas are outside the outline or lack data.
+    This inset samples the original cells.</figcaption></figure>"""
+
+
+def observation(row,grid=None):
     r=row['result']
     kind=row['kind']
     fields=[('lengthM','Grid distance','m'),('areaM2','Plan area','m²'),('perimeterM','Perimeter','m'),
@@ -174,6 +189,8 @@ def observation(row):
     return (f'<article><div class="row"><h3><span class="n">{row["number"]}</span>{e(row["title"])}</h3>'
             f'<small>{e(KINDS[kind])} · {e(row["severity"])}</small></div>'
             f'<p>{e(row["description"])}</p>'+metrics(cards)+(profile(r['profile']) if 'profile' in r else '')+
+            (difference_inset(grid) if grid else '')+
+            (f'<p class="quiet">{e(row["differenceFile"])} · Signed differences in meters before thresholding. Blank cells are NoData.</p>' if row.get('differenceFile') else '')+
             '<p class="quiet">'+' '.join(text)+'</p></article>')
 
 def checkpoint_section(check):
@@ -198,7 +215,7 @@ def checkpoint_section(check):
             '<p class="quiet">Horizontal RMSE uses the mean squared radial error. Vertical RMSE uses signed height differences squared. See the checkpoint table for reference coordinates and reported uncertainties. A centered dot marks an unavailable component.</p>')
 
 
-def render(packet,path):
+def render(packet,path,grids=None):
     p=packet['product']
     rows=packet['measurements']
     check=packet['checks']
@@ -210,7 +227,11 @@ def render(packet,path):
                      ('Horizontal checks',str(check['stats']['nHorizontal']) if check else 'None included'),
                      ('Vertical checks',str(check['stats']['nVertical']) if check else 'None included')])
     warnings='<p class="notice">'+' '.join(e(w) for w in packet['warnings'])+'</p>' if packet['warnings'] else ''
-    cards=''.join(observation(row) for row in rows)
+    # Bound the HTML in large reports. Native grid exports are independent of this display limit.
+    insets=dict(list((grids or {}).items())[:12])
+    cards=''.join(observation(row,insets.get(row['number'])) for row in rows)
+    if grids and len(grids)>len(insets):
+        cards+='<p>Insets show the first 12 volume and change observations in this report.</p>'
     provenance=[]
     for product in packet['layers']:
         ref=product['frame']

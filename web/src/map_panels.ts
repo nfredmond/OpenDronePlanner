@@ -132,6 +132,7 @@ export function observationDetail(row:Observation){
  <h2>${esc(row.title)}</h2><p>${esc(row.description)}</p>
  <div class="studio-actions"><button id="map-locate">${icon('expand')}Locate</button><button id="map-archive">Archive</button></div>
  ${profileChart(row)}
+ ${change||row.kind==='volume'?'<div id="difference-layer"></div>':''}
  ${r.missingCells?warning('Partial coverage. Calculations exclude missing cells.'):''}
  <dl class="metric-rows">${fields.filter(([k])=>k in r).map(([k,label,unit,digits])=>item(label,r[k]==null?'Unknown':n(r[k] as number,digits??2)+' '+unit)).join('')}</dl>
  ${row.base?`<p>Base · ${row.base.method==='constant'?n(row.base.zM,3)+' m horizontal':'Plane fitted to '+row.base.samples+' boundary cells. RMS '+n(row.base.fitRmseM,3)+' m.'}</p>`:''}

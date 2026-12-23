@@ -1,12 +1,18 @@
 """Synthetic, local-only client export privacy and cross-product isolation."""
 import hashlib
+import io
 import json
 import sqlite3
+import struct
 import zipfile
+
+import numpy as np
+from PIL import Image
+from rasterio.io import MemoryFile
 
 from shapely import from_wkb
 
-from test_atlas import MapCase
+from test_atlas import MapCase, tif, SQUARE, STABLE
 
 BRIEF=dict(title='Synthetic <inspection>',client='Fictional client',author='Synthetic field team',
            findings='A&B\n<iframe src="https://example.invalid"></iframe>',limitations='Training only.')
@@ -92,6 +98,51 @@ class HandoffTests(MapCase):
         with self.assertRaisesRegex(ValueError,'changed'):
             self.op('client',review=contents['review'],**self.body)
         self.assertFalse(self.processing.delivery_lock.locked())
+
+    def test_difference_cells_thresholds_masks_and_scope(self):
+        z=np.full((50,50),60,dtype='float32')
+        z[0,:4]=[61,57,60.125,-9999]
+        after=self.upload(tif(z),'dsm',date='2026-12-18')
+        pair=dict(surface=after['id'],baseline=self.s['id'])
+        check=self.measure(self.p,'stable',STABLE,**pair)
+        diff=self.measure(self.p,'change',SQUARE,**pair,stable=check['id'],thresholdM=.25,biasM=.01)
+        volume=self.measure(self.p,'volume',SQUARE,surface=after['id'],baseMode='constant',baseM=60,biasM=.01)
+        revision=self.op('read')['revision']
+        with self.assertRaisesRegex(ValueError,'original map'):
+            self.op('difference',product=self.q['id'],revision=revision,observation=diff['id'])
+        overlay=self.op('difference',product=self.p['id'],revision=revision,observation=diff['id'])
+        self.assertEqual(struct.unpack('<5d',overlay[:40])[:4],(600000,4300050,600010,4300040))
+        img=np.array(Image.open(io.BytesIO(overlay[40:])))
+        self.assertGreater(img[0,0,2],img[0,0,0])
+        self.assertGreater(img[0,1,0],img[0,1,2])
+        self.assertEqual(list(img[0,2]),[171,178,185,255])
+        self.assertEqual(img[0,3,3],0)
+        args=self.body|dict(measurements=[item['id'] for item in (check,diff,volume)],revision=revision)
+        omitted=self.op('contents',**args)
+        self.assertFalse(any(f.endswith('.tif') for f in omitted['files']))
+        args['includeDifferences']=True
+        with self.assertRaisesRegex(ValueError,'contents changed'):
+            self.op('client',review=omitted['review'],**args)
+        contents=self.op('contents',**args)
+        package=self.op('client',review=contents['review'],**args)
+        with zipfile.ZipFile(self.atlas.handoff(self.cid,package['id'])) as archive:
+            self.assertEqual(contents['files'],archive.namelist())
+            self.assertIn(b'Surface minus base',archive.read('report.html'))
+            self.assertIn(b'Later minus earlier',archive.read('report.html'))
+            for number,row in [(2,diff),(3,volume)]:
+                name=f'difference-{number:03d}.tif'
+                data=archive.read(name)
+                self.assertIn(hashlib.sha256(data).hexdigest(),archive.read('SHA256SUMS.txt').decode())
+                with MemoryFile(data) as memory, memory.open() as ds:
+                    self.assertEqual(ds.crs.to_epsg(),32610)
+                    self.assertEqual(ds.units[0],'m')
+                    self.assertEqual(ds.xy(0,0),(600000.5,4300049.5))
+                    v=ds.read(1,masked=True)
+                    self.assertEqual(v.count(),99)
+                    self.assertAlmostEqual(v[0,2],.125)
+                    threshold=float(ds.tags()['ODP_THRESHOLD_M'])
+                    self.assertAlmostEqual(v[v>threshold].sum(),row['result']['aboveM3'])
+                    self.assertAlmostEqual(-v[v< -threshold].sum(),row['result']['belowM3'])
 
     def test_no_observations_no_accuracy_claims(self):
         body=self.body|dict(measurements=[],checks=None)

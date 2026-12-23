@@ -22,6 +22,9 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  ${rows.map((r,i)=>`<label class="check"><input type="checkbox" data-ship="${r.id}"><span>${i+1}. ${esc(r.title)}<small>${esc(labelOutcome(r))}</small></span></label>`).join('')}</fieldset>`:''}
  ${choices.length>1?`<label>Checkpoint assessment<select id="ship-checks">${options(choices)}</select></label>
  <small>Includes coordinates, reviewer, omissions and uncertainties for all registered checks in the selected assessment.</small>`:checks.length?warning('A newer register is active. Reassess before including checkpoint results.'):warning('No checkpoint assessment. The report will identify this limitation.')}
+ ${rows.some(r=>r.kind==='change'||r.kind==='volume')?`<div id="ship-grid-choice" hidden>
+ <label class="check"><input type="checkbox" id="ship-grids">Include signed difference GeoTIFFs</label>
+ <small>One georeferenced grid per selected volume or change area. These include differences below the reporting threshold, in meters.</small></div>`:''}
  <label class="check"><input type="checkbox" id="ship-map">Include original GeoTIFF · ${humanSize(p.size)}</label>
  <div id="ship-sensitive" hidden>${warning('The original file may contain embedded names or private location metadata.')}
  <label class="check"><input id="ship-ack" type="checkbox">I reviewed this file for sharing.</label></div>
@@ -31,15 +34,34 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
  const selected=()=>Array.from(host.querySelectorAll<HTMLInputElement>('[data-ship]:checked')).map(el=>el.dataset.ship!);
  const checked=(id:string)=>!!$<HTMLInputElement>(id)?.checked;
  const body=()=>({id:doc.id,product:p.id,revision:doc.revision,measurements:selected(),checks:val('ship-checks'),
-   includeMap:checked('ship-map'),metadataReviewed:checked('ship-ack'),
+   includeMap:checked('ship-map'),metadataReviewed:checked('ship-ack'),includeDifferences:checked('ship-grids'),
    brief:{title:val('ship-title'),author:val('ship-author'),client:val('ship-client'),findings:val('ship-findings'),limitations:val('ship-limits')}});
  let serial=0;
  const clear=()=>{serial++;$('ship-preview').replaceChildren();say('');markDirty();};
  host.querySelectorAll('input,textarea,select').forEach(el=>el.addEventListener('input',clear));
- if($('ship-all'))$('ship-all').onchange=()=>host.querySelectorAll<HTMLInputElement>('[data-ship]').forEach(el=>el.checked=checked('ship-all'));
+ const grids=()=>{
+   if(!$('ship-grid-choice'))return;
+   const ids=new Set(selected());
+   const has=rows.some(r=>ids.has(r.id)&&(r.kind==='volume'||r.kind==='change'));
+   $('ship-grid-choice').hidden=!has;
+   if(!has)$<HTMLInputElement>('ship-grids').checked=false;
+ };
+ if($('ship-all'))$('ship-all').onchange=()=>{
+   host.querySelectorAll<HTMLInputElement>('[data-ship]').forEach(el=>el.checked=checked('ship-all'));
+   grids();
+ };
  host.querySelectorAll<HTMLInputElement>('[data-ship]').forEach(el=>el.onchange=()=>{
    const item=rows.find(r=>r.id===el.dataset.ship);
-   if(el.checked&&item?.stableId)host.querySelector<HTMLInputElement>(`[data-ship="${item.stableId}"]`)!.checked=true;
+   if(el.checked&&item?.stableId){
+     const source=host.querySelector<HTMLInputElement>(`[data-ship="${item.stableId}"]`);
+     if(source)source.checked=true;
+   }
+   if(!el.checked&&item?.kind==='stable'){
+     for(const linked of rows.filter(r=>r.stableId===item.id)){
+       host.querySelector<HTMLInputElement>(`[data-ship="${linked.id}"]`)!.checked=false;
+     }
+   }
+   grids();
    $<HTMLInputElement>('ship-all').checked=selected().length===rows.length;
  });
  $('ship-map').onchange=()=>{$('ship-sensitive').hidden=!checked('ship-map');$<HTMLInputElement>('ship-ack').checked=false;};

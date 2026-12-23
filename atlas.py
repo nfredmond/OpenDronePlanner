@@ -9,6 +9,7 @@ import threading
 import uuid
 
 import measurements
+from difference import Difference
 import rasters
 import survey
 import client_export
@@ -309,7 +310,8 @@ class Atlas:
             with self.lock, self.owner.lock:
                 packet,main=client_export.assemble(self,body,verify=action=='report')
             if action=='report':
-                return map_report.render(packet,self.path(body['id'],main,False))
+                return map_report.render(packet,self.path(body['id'],main,False),
+                                         client_export.differences(self,body))
             return {k:packet[k] for k in ('files','review','warnings','training')}
         if action=='client':
             return client_export.build(self,body)
@@ -324,6 +326,17 @@ class Atlas:
             return self.finish(body,action=='cancel')
         if action=='cache':
             return self.from_run(body)
+        if action=='difference':
+            cid=body['id']
+            with self.lock:
+                doc=self.read(cid,body.get('revision'))
+                row=survey.lookup(doc['measurements'],body.get('observation'))
+                p=survey.lookup(doc['products'],body.get('product'))
+                if row['product']!=measurements.identity(p):
+                    raise ValueError('Open this observation on its original map.')
+                self.path(cid,p)
+                surface=Difference(self,cid,doc,row,verify=True)
+            return surface.overlay()
         if action=='probe':
             cid = body['id']
             with self.lock:
