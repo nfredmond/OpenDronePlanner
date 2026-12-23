@@ -7,7 +7,7 @@ import re
 import struct
 
 
-REQUIRED_UI = ('plan', 'guide', 'process', 'analyze', 'measure', 'reopen', 'viewer', 'export')
+REQUIRED_UI = ('plan', 'guide', 'mission', 'process', 'analyze', 'measure', 'reopen', 'viewer', 'export')
 
 
 def complete(ui):
@@ -16,7 +16,7 @@ def complete(ui):
 
 
 def screenshots(ui):
-    return {'process', 'map', 'profile', 'handoff'} | ({'terrain'} if ui.get('webgl2') else set())
+    return {'mission', 'process', 'map', 'profile', 'handoff'} | ({'terrain'} if ui.get('webgl2') else set())
 
 
 def verify_viewer(packet, data):

@@ -35,7 +35,7 @@ function toast(message:string,bad=false){$('toast').textContent=message;$('toast
 function handle(fn:()=>Promise<void>|void){return ()=>{try{Promise.resolve(fn()).catch(e=>toast(String(e.message||e),true));}catch(e){toast(String(e),true);}};}
 let cameras:Record<string,Camera>={};
 let defaults:Settings={},profile:Profile|null=null;
-let m:Mission;let savedId:string|undefined;let tab='plan';let report:Report|null=null;
+let m:Mission;let saving=false;let tab='plan';let report:Report|null=null;
 let tool='select';let drawing:Coord[]=[];let shapeIndex=-1;let selected=new Set<number>();let history:Mission[]=[];let future:Mission[]=[];
 let renderedTab='';
 let library:Library={missions:[],presets:[]};let unit=localStorage.getItem('odp-units')||'m';let reviewSequence=0;
@@ -52,8 +52,24 @@ const heightLabel=(n:number)=>(n*factor()).toFixed(0)+' '+unit;
 const stamp=()=>{history.push(clone(m));if(history.length>60)history.shift();future=[];};
 const numeric=(key:string)=>Number(m.settings[key]);
 let draftSave:Promise<unknown>=Promise.resolve();
-function persist(){const snapshot=clone(m);draftSave=draftSave.catch(()=>{}).then(()=>api('draft',{mission:snapshot})).catch(()=>{$('save-state').textContent='Save the mission to preserve this draft.';});try{localStorage.setItem('odp-draft',JSON.stringify(m));$('save-state').textContent='Draft saved on this computer';}catch{$('save-state').textContent='Draft too large. Save to library.';}}
-async function changed(render=true){stopSimulation();persist();if(render){renderPanel();renderMap();}const seq=++reviewSequence;try{const value=await api<Report>('review',{mission:m});if(seq===reviewSequence){report=value;renderStats();if(tab==='review')renderPanel();}}catch(e){if(seq===reviewSequence){report=null;renderStats();toast(String(e),true);}}}
+let draftSequence=0;
+function draftStatus(state:'saving'|'saved'|'failed',text:string){
+ const label=$('save-state');
+ label.textContent=text;label.parentElement!.dataset.draft=state;
+}
+function persist(){
+ const seq=++draftSequence,snapshot=clone(m);
+ draftStatus('saving','Saving draft…');
+ // The desktop changes ports. Only a write acknowledged by the local service survives that change.
+ draftSave=draftSave.then(async()=>{
+   if(seq!==draftSequence)return;
+   await api('draft',{mission:snapshot});
+   if(seq===draftSequence)draftStatus('saved','Draft saved on this computer');
+ }).catch(()=>{
+   if(seq===draftSequence)draftStatus('failed','Draft not saved. Use Save or export an ODP project.');
+ });
+}
+async function changed(render=true,saveDraft=true){stopSimulation();if(saveDraft)persist();if(render){renderPanel();renderMap();}const seq=++reviewSequence;try{const value=await api<Report>('review',{mission:m});if(seq===reviewSequence){report=value;renderStats();if(tab==='review')renderPanel();}}catch(e){if(seq===reviewSequence){report=null;renderStats();toast(String(e),true);}}}
 function newPoint(c:Coord):Waypoint{return {lon:c[0],lat:c[1],alt:numeric('altitude'),speed:numeric('speed'),gimbal:numeric('gimbal'),heading:null,action:String(m.settings.action),hover:0,ground:null};}
 function refreshField(){
  if ($('estimate')) $('estimate').innerHTML=flightEstimate(report,unit);
@@ -71,11 +87,11 @@ function refreshField(){
  }
 }
 function invalidateTerrain(){m.terrainSource=null;m.settings.terrain=false;m.settings.homeElevation=null;for(const p of m.points)p.ground=null;}
-function loadMission(value:Mission,id?:string){stamp();m=clone(value);m.settings={...defaults,...m.settings};savedId=id||value.id;selected.clear();shapeIndex=-1;drawing=[];tool='select';$('mission-name').setAttribute('value',m.name);($('mission-name') as HTMLInputElement).value=m.name;void changed();fit();}
+function loadMission(value:Mission,id?:string){stamp();m=clone(value);m.settings={...defaults,...m.settings};if(id)m.id=id;else delete m.id;selected.clear();shapeIndex=-1;drawing=[];tool='select';$('mission-name').setAttribute('value',m.name);($('mission-name') as HTMLInputElement).value=m.name;void changed();fit();}
 
 document.querySelector('#app')!.innerHTML=`
 <header class="topbar"><div class="brand"><img src="/icon.svg" alt=""><div><b>OpenDronePlanner</b><small>Your mission, clearly planned</small></div></div><input id="mission-name" class="title-input" aria-label="Mission name" value="Untitled mission"><div class="top-actions"><button id="mobile" class="mobile-toggle" aria-label="Open planning panel">Plan</button><button id="new">New</button><button id="import">Import</button><button id="save">Save</button><button id="top-review" class="primary">Review & export</button><button id="help" class="help-button" aria-label="Field guide" aria-haspopup="dialog" title="Field guide">${icon('book',17)}<span>Field guide</span></button></div></header>
-<div class="workspace"><aside class="sidebar" id="sidebar"><nav class="tabs" aria-label="Planning stages"><button data-tab="plan" class="active">01 · Plan</button><button data-tab="points">02 · Route</button><button data-tab="review">03 · Review</button><button data-tab="library">Library</button></nav><div id="panel"></div><div class="sidebar-footer"><i class="dot"></i><span id="save-state">Local workspace · no account needed</span></div></aside>
+<div class="workspace"><aside class="sidebar" id="sidebar"><nav class="tabs" aria-label="Planning stages"><button data-tab="plan" class="active">01 · Plan</button><button data-tab="points">02 · Route</button><button data-tab="review">03 · Review</button><button data-tab="library">Library</button></nav><div id="panel"></div><div class="sidebar-footer"><i class="dot"></i><span id="save-state" role="status">Local workspace · no account needed</span></div></aside>
 <main class="canvas-area"><div id="map" aria-label="Flight planning map"></div><form class="map-search" id="search-form"><input id="search" placeholder="Find a place or enter latitude, longitude" aria-label="Search location"><button type="submit">Find</button></form><div id="search-results" class="search-results"></div>
 <div class="map-tools" aria-label="Map drawing tools"><button data-tool="select" title="Select and drag waypoints">Select</button><button data-tool="area">Polygon</button><button data-tool="rectangle">Rectangle</button><button data-tool="corridor">Corridor</button><button data-tool="exclusion">Exclude</button><span class="divider"></span><button data-tool="waypoint">Waypoint</button><button data-tool="poi">POI</button><button data-tool="home">Takeoff</button></div>
 <div id="map-help" class="map-help"></div><div id="busy-status" role="status" class="hidden"></div><div class="map-bottom-tools"><button id="undo" title="Ctrl+Z">↶ Undo</button><button id="redo" title="Ctrl+Shift+Z">↷ Redo</button><button id="fit">Fit route</button><button id="simulate">▶ Preview</button></div>
@@ -239,7 +255,8 @@ function renderPanel(){
  <details><summary>Other export formats</summary><div class="grid"><button id="export-project">ODP project</button><button id="export-geojson">GeoJSON</button><button id="export-csv">Waypoint CSV</button><button id="export-kml">Route KML</button><button id="print">Field brief</button></div></details>`;
  }
  if(tab==='library'){
- html=`<div class="eyebrow">Local mission library</div><h2>Pick up where you left off.</h2><p>Missions and presets are saved on this computer. Export an ODP project to move a mission elsewhere.</p><button id="save-library" class="primary wide">Save current mission</button><div class="section"><h3>Saved missions · ${library.missions.length}</h3>${library.missions.map(x=>`<div class="card"><b>${esc(x.name)}</b><small>${x.points.length} waypoints · ${x.shapes.length} shapes</small><div class="row"><button data-load="${x.id}">Open mission</button><button data-archive="${x.id}">Archive</button></div></div>`).join('')||'<div class="hint">Your saved missions will appear here.</div>'}</div><div class="section"><h3>Settings presets</h3>${library.presets.map(x=>`<div class="card"><b>${esc(x.name)}</b><small>${heightLabel(Number(x.settings.altitude))} · ${x.settings.frontOverlap}% overlap</small><div class="row"><button data-preset="${x.id}">Apply settings</button><button data-archive-preset="${x.id}">Archive</button></div></div>`).join('')||'<p>Save a preset under Plan to reuse camera and flight settings.</p>'}</div>`;
+ html=`<div class="eyebrow">Local mission library</div><h2>Pick up where you left off.</h2><p>Missions and presets are saved on this computer. Export an ODP project to move a mission elsewhere.</p><button id="save-library" class="primary wide">Save current mission</button>
+ <button id="copy-library" class="wide">Save as a new copy</button><div class="section"><h3>Saved missions · ${library.missions.length}</h3>${library.missions.map(x=>`<div class="card"><b>${esc(x.name)}</b><small>${x.points.length} waypoints · ${x.shapes.length} shapes</small><div class="row"><button data-load="${x.id}">Open mission</button><button data-archive="${x.id}">Archive</button></div></div>`).join('')||'<div class="hint">Your saved missions will appear here.</div>'}</div><div class="section"><h3>Settings presets</h3>${library.presets.map(x=>`<div class="card"><b>${esc(x.name)}</b><small>${heightLabel(Number(x.settings.altitude))} · ${x.settings.frontOverlap}% overlap</small><div class="row"><button data-preset="${x.id}">Apply settings</button><button data-archive-preset="${x.id}">Archive</button></div></div>`).join('')||'<p>Save a preset under Plan to reuse camera and flight settings.</p>'}</div>`;
  }
  $('panel').innerHTML=html;for(const d of document.querySelectorAll<HTMLDetailsElement>('#panel details'))if(oldOpen.includes(d.querySelector('summary')?.textContent))d.open=true;$('panel').scrollTop=oldScroll;bindPanel();
 }
@@ -299,7 +316,7 @@ function bindPanel(){
  bind('profile-import',()=>$('profile-file').click());
  bind('convert-heights',()=>{const input=$<HTMLInputElement>('absolute-home');if(!input.value||!Number.isFinite(Number(input.value)))throw new Error('Enter a known takeoff elevation in the same vertical datum as the imported mission.');stamp();for(const p of m.points)p.alt-=Number(input.value);m.heightMode='relativeToStartPoint';invalidateTerrain();void changed();});
  bind('export-kmz',()=>exportFlight('kmz'));bind('export-split',()=>exportFlight('split'));
- bind('export-project',()=>download(JSON.stringify(m,null,2),m.name+'.odp.json','application/json'));
+ bind('export-project',()=>download(JSON.stringify({...m,id:undefined},null,2),m.name+'.odp.json','application/json'));
  bind('export-geojson',()=>download(JSON.stringify(geojson(),null,2),m.name+'.geojson','application/geo+json'));
  bind('export-csv',()=>{const keys=['index','latitude','longitude','height_relative_to_takeoff_m','speed_m_s','gimbal_deg','heading_deg','action','hover_s'];const rows=m.points.map((p,i)=>[i+1,p.lat,p.lon,p.alt,p.speed,p.gimbal,p.heading??'',p.action,p.hover]);download([keys,...rows].map(r=>r.join(',')).join('\n'),m.name+'.csv','text/csv');});
  bind('export-kml',()=>{const coords=m.points.map(p=>`${p.lon},${p.lat},${p.alt}`).join(' ');download(`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(m.name)}</name><description>ODP route reference. Heights are relative to takeoff; displayed clamped to ground to avoid a false vertical datum.</description><Placemark><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark></Document></kml>`,m.name+'.kml','application/vnd.google-earth.kml+xml');});
@@ -309,14 +326,48 @@ function bindPanel(){
  bind('restore',async()=>{if(await confirmDialog('Restore the controller backup?','This replaces the saved controller flight with its backed-up original.','Restore backup')){await job('restore',{},'Restoring the original controller flight…');toast('Controller backup restored.');}});
  bind('reset-slot',async()=>{if(await confirmDialog('Choose another slot?','The next transfer may replace any available saved flight on the connected controller.','Reset slot choice')){await api('reset-slot',{});toast('Slot choice reset.');}});
  bind('save-library',save);
+ bind('copy-library',()=>save(true));
  document.querySelectorAll<HTMLButtonElement>('[data-load]').forEach(b=>b.addEventListener('click',()=>{const mission=library.missions.find(v=>v.id===b.dataset.load)!;loadMission(mission,mission.id);tab='points';renderPanel();toast('Mission opened.');}));
  document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach(b=>b.addEventListener('click',()=>{stamp();m.settings={...defaults,...clone(library.presets.find(v=>v.id===b.dataset.preset)!.settings)};tab='plan';void changed();toast('Preset applied. Regenerate to update the route.');}));
- for(const kind of ['missions','presets'] as const){const attr=kind==='missions'?'data-archive':'data-archive-preset';document.querySelectorAll<HTMLButtonElement>('['+attr+']').forEach(b=>b.addEventListener('click',handle(async()=>{await api('archive',{kind,id:b.getAttribute(attr)});await refreshLibrary();renderPanel();toast('Archived locally.');})));}
+ for(const kind of ['missions','presets'] as const){
+   const attr=kind==='missions'?'data-archive':'data-archive-preset';
+   document.querySelectorAll<HTMLButtonElement>('['+attr+']').forEach(b=>b.addEventListener('click',handle(async()=>{
+     if(saving)throw Error('Wait for the current save to finish.');
+     const id=b.getAttribute(attr);
+     await api('archive',{kind,id});
+     if(kind==='missions'){
+       for(const entry of [...history,...future])if(entry.id===id)delete entry.id;
+       if(m.id===id){delete m.id;persist();}
+     }
+     await refreshLibrary();renderPanel();toast('Archived locally.');
+   })));
+ }
 }
 async function loadTerrain(source:string){const initial=JSON.stringify(m);const result=await job<Mission>('terrain',{mission:m,source},'Sampling ground elevation and adjusting route heights…');if(JSON.stringify(m)!==initial)throw new Error('The mission changed during terrain sampling. Load terrain again for the current route.');stamp();m=result;await changed();toast('Terrain loaded. Review the altitude profile and ceiling checks.');}
 async function exportFlight(format:'kmz'|'split'){const result=await api<{data:string;extension:string}>('export',{mission:m,format});download(decode(result.data),m.name+'.'+result.extension,'application/octet-stream');toast(format==='split'?'Separate flight KMZs exported in a ZIP.':'DJI KMZ exported. Open it in DJI Fly before flight.');}
 async function send(original:boolean){if(!await confirmDialog('Replace the saved controller flight?',original?'Send the original imported KMZ byte for byte. The controller flight will be backed up first.':'Send the planned mission shown here. The controller flight will be backed up first. Verify the new route in DJI Fly before flight.','Back up & send'))return;const result=await job<{status:string;waypoints:number}>('transfer',{mission:m,original},'Backing up, copying and reading the controller file back… Keep USB connected.');toast(result.status==='unchanged'?'The controller already contains this exact KMZ.':`Transferred and read back successfully · ${result.waypoints} waypoints.`);}
-async function save(){m.name=$<HTMLInputElement>('mission-name').value.trim()||'Untitled mission';const result=await api<{id:string}>('save',{id:savedId,value:m});savedId=result.id;m.id=result.id;await refreshLibrary();if(tab==='library')renderPanel();persist();toast('Mission saved to your local library.');}
+async function save(copy=false){
+ if(saving)throw Error('A mission is already being saved.');
+ saving=true;
+ const source=m;
+ const name=$<HTMLInputElement>('mission-name').value.trim()||'Untitled mission';
+ if(!copy)source.name=name;
+ const snapshot={...source,name:copy?name+' · Copy':name,id:copy?undefined:source.id};
+ const edits=draftSequence;
+ try{
+   const result=await api<{id:string}>('save',{id:snapshot.id,value:snapshot});
+   await refreshLibrary();
+   if(source!==m)throw Error('Saved the previous mission. Your current mission is unchanged.');
+   if(copy&&edits!==draftSequence)throw Error('Saved a separate copy. Later edits remain in the current mission.');
+   if(copy){stamp();source.name=snapshot.name;$<HTMLInputElement>('mission-name').value=source.name;}
+   source.id=result.id;
+   if(tab==='library')renderPanel();
+   const moreEdits=edits!==draftSequence;
+   persist();
+   if(moreEdits)throw Error('Saved the previous version. Save again to include your latest edits.');
+   toast(copy?'Working on a new copy. The original is unchanged.':'Mission saved to your local library.');
+ }finally{saving=false;}
+}
 async function refreshLibrary(){library=await api<Library>('library');}
 function download(data:BlobPart,name:string,type:string){const blob=new Blob([data],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name.replace(/[\\/:*?"<>|]/g,'-');a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}
 function decode(s:string):Uint8Array<ArrayBuffer>{return Uint8Array.from(atob(s),c=>c.charCodeAt(0));}
@@ -352,6 +403,32 @@ $('dem').addEventListener('change',handle(async()=>{const file=$<HTMLInputElemen
 let dragDepth=0;window.addEventListener('dragenter',e=>{if(document.querySelector('.workspace.hidden'))return;if(e.dataTransfer?.types.includes('Files')){e.preventDefault();dragDepth++;$('drop-overlay').classList.remove('hidden');}});window.addEventListener('dragleave',()=>{if(--dragDepth<=0)$('drop-overlay').classList.add('hidden');});window.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';}});window.addEventListener('drop',e=>{e.preventDefault();if(document.querySelector('.workspace.hidden'))return;dragDepth=0;$('drop-overlay').classList.add('hidden');const file=e.dataTransfer?.files[0];if(file)void importMission(file).catch(err=>toast(err.message,true));});
 window.addEventListener('keydown',e=>{if(document.querySelector('.workspace.hidden,dialog[open]'))return;const editing=(e.target as HTMLElement).matches('input,textarea,select');if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();void save().catch(err=>toast(err.message,true));}if(editing)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selected=new Set(m.points.map((_,i)=>i));tab='points';renderPanel();renderMap();}if(e.key==='Escape')setTool('select');});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();void (async()=>{const query=$<HTMLInputElement>('search').value.trim();if(!query)return;const values=query.split(',').map(v=>v.trim()?Number(v):NaN);if(values.length===2&&values.every(Number.isFinite)&&Math.abs(values[0])<=85&&Math.abs(values[1])<=180){map.setView([values[0],values[1]],17);return;}if(localMaps())throw new Error('Enter latitude, longitude in decimal degrees. For a place name, choose an online background.');const results=await job<{display_name:string;lat:string;lon:string}[]>('search',{query},'Searching places…');if(localMaps())return;$('search-results').innerHTML=results.map((r,i)=>`<button data-search-result="${i}">${esc(r.display_name)}</button>`).join('');if(!results.length)toast('No matching place found. Try latitude, longitude.');document.querySelectorAll<HTMLButtonElement>('[data-search-result]').forEach(b=>b.onclick=()=>{const result=results[Number(b.dataset.searchResult)];map.setView([Number(result.lat),Number(result.lon)],16);$('search-results').innerHTML='';});})().catch(err=>toast(err.message,true));});
-async function init(){const status=await api<{defaults:Settings;offline:boolean;maps:MapSetting;cameras:Record<string,Camera>}>('status');setBackground(status.maps);cameras=status.cameras;defaults=status.defaults;profile=await api<Profile|null>('profile');m=base();const serverDraft=await api<Mission|null>('draft');const draft=serverDraft?JSON.stringify(serverDraft):localStorage.getItem('odp-draft');if(draft){try{const parsed=JSON.parse(draft);await api('review',{mission:parsed});m=parsed;m.settings={...defaults,...m.settings};}catch{toast('The saved browser draft could not be read. Your library is still available.',true);}}$<HTMLInputElement>('mission-name').value=m.name;savedId=m.id;tab=m.points.length?'points':'plan';await refreshLibrary();await changed();fit();if(status.offline)toast('Test session: controller access is disabled.');}
+async function init(){
+ const status=await api<{defaults:Settings;offline:boolean;maps:MapSetting;cameras:Record<string,Camera>}>('status');
+ setBackground(status.maps);cameras=status.cameras;defaults=status.defaults;profile=await api<Profile|null>('profile');
+ m=base();
+ const serverDraft=await api<Mission|null>('draft');
+ await refreshLibrary();
+ let invalid=false;
+ // Preserve a legacy browser draft for recovery, without assigning it a library record.
+ const legacy=!serverDraft&&!status.offline?localStorage.getItem('odp-draft'):null;
+ if(serverDraft||legacy){
+   try{
+     const parsed:Mission=serverDraft||JSON.parse(legacy!);
+     await api('review',{mission:parsed});
+     if(!serverDraft||!library.missions.some(v=>v.id===parsed.id))delete parsed.id;
+     m=parsed;m.settings={...defaults,...m.settings};
+     if(serverDraft)draftStatus('saved','Draft saved on this computer');
+     else persist();
+   }catch{
+     invalid=true;
+     draftStatus('failed','Could not load draft. Your library is still available.');
+     toast('The saved draft could not be read. Open a saved mission or import an ODP project.',true);
+   }
+ }
+ $<HTMLInputElement>('mission-name').value=m.name;
+ tab=m.points.length?'points':'plan';await changed(true,false);fit();
+ if(status.offline&&!invalid)toast('Test session: controller access is disabled.');
+}
 mountProcessing(api,()=>clone(m),(review)=>{tab=review?'review':'plan';renderPanel();setTimeout(()=>map.invalidateSize(),0);});
 void init().catch(err=>{showDialog('Could not open the planner',`<p>${esc(err.message)}</p><p>Close and reopen OpenDronePlanner from its desktop icon.</p>`);});

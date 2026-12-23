@@ -32,6 +32,8 @@ def import_file(name,data):
     if name.lower().endswith('.json'):
         value=json.loads(data)
         if value.get('version')==1 and 'points' in value:
+            # A portable project is a new local copy, even if it originated here.
+            value.pop('id', None)
             review(value); return value
         features=value.get('features',[value])
         for feature in features:

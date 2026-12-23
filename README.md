@@ -42,7 +42,7 @@ The installers are unsigned, so Windows/macOS may require approval to open them.
 - Choose a flight direction or use the longest boundary edge. Route survey connectors around exclusions.
 - Import DJI KMZ, KML boundaries/routes, GeoJSON or portable ODP projects. Preserve the original KMZ for unchanged transfer.
 - Load terrain from USGS 3DEP or a local elevation GeoTIFF. Check the terrain profile and adjust heights relative to takeoff. Use a saved site image as a visual background.
-- Save missions and settings presets locally. Drafts survive closing the app.
+- Save missions and settings presets locally. Use **Library → Save as a new copy** to start a related mission. Importing a portable ODP project opens a new copy. Wait for the draft saved message before closing.
 - Estimate distance, GSD, photo positions and flight time with takeoff/return transit. Split routes by waypoint count and a configurable battery budget.
 - Export DJI KMZ, a ZIP of separate flight KMZs, GeoJSON, route KML, waypoint CSV, an ODP project or a printable field brief.
 - Preview the route with a moving marker. The animation cannot predict aircraft dynamics.

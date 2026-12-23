@@ -20,6 +20,7 @@ changes=[
  ('unsupported action guard','planner.py',"if any(p.get('unsupported') for p in ps):",'if False:','test_planner.PlanningTests.test_unsupported_actions_and_absolute_height_block_export',False),
  ('entity guard','formats.py',"if '\\x00' in text or '<!DOCTYPE' in text.upper() or '<!ENTITY' in text.upper():",'if False:','test_planner.PlanningTests.test_xml_entities_refused',False),
  ('GeoJSON exclusions','formats.py',"'exclusion' if feature.get('properties',{}).get('role')=='exclusion' else 'area'","'area'",'test_planner.PlanningTests.test_geojson_exclusion_and_point_fields',False),
+ ('portable identity','formats.py',"value.pop('id', None)",'pass','test_planner.PlanningTests.test_portable_project_opens_as_new_local_copy',False),
  ('relative terrain math','terrain.py',"+h-heights[0]","+h",'test_planner.PlanningTests.test_local_terrain_and_missing_coverage',False),
  ('missing elevations','terrain.py','if not math.isfinite(height) or not -500<=height<=9000:', 'if False:','test_planner.PlanningTests.test_missing_terrain_never_becomes_zero',False),
  ('API token','server.py',"secrets.compare_digest(self.headers.get('X-ODP-Token',''),self.server.token)",'True','test_server.ApiTests.test_token_and_origin_required',False),

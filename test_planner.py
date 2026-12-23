@@ -100,6 +100,13 @@ class PlanningTests(unittest.TestCase):
     def test_xml_entities_refused(self):
         with self.assertRaisesRegex(ValueError,'Unsafe XML'):f.import_file('bad.kml',b'<!DOCTYPE kml [<!ENTITY a "x">]><kml>&a;</kml>')
 
+    def test_portable_project_opens_as_new_local_copy(self):
+        original=p.generate(mission())
+        original['id']='b'*32
+        imported=f.import_file('synthetic.odp.json',json.dumps(original).encode())
+        self.assertNotIn('id',imported)
+        self.assertEqual(imported,{k:v for k,v in original.items() if k!='id'})
+
     def test_geojson_exclusion_and_point_fields(self):
         value=dict(type='FeatureCollection',features=[dict(type='Feature',properties={'role':'exclusion'},geometry={'type':'Polygon','coordinates':[[[-121,39],[-120.99,39],[-120.99,39.01],[-121,39]]]}),dict(type='Feature',properties={'alt':80,'speed':4,'action':'stopRecord'},geometry={'type':'Point','coordinates':[-121,39]})])
         out=f.import_file('test.json',json.dumps(value).encode())

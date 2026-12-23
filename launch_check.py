@@ -41,6 +41,40 @@ SCRIPT=r"""
    state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=12&&
        select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
    await click('#guide-close');await until(()=>!select('#guide-topic'));
+   // Exercise the real planning actions before accepting any bundled analysis tools.
+   state.stage='mission';
+   const label='Synthetic survey · Do not fly';
+   const name=select('#mission-name');
+   name.value=label;
+   name.dispatchEvent(new Event('change',{bubbles:true}));
+   const map=select('#map'),bounds=map.getBoundingClientRect();
+   const place=(dx,dy)=>map.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,
+       clientX:bounds.left+bounds.width/2+dx,clientY:bounds.top+bounds.height/2+dy}));
+   await click('[data-tool=rectangle]');place(-20,-13);place(20,13);
+   await click('[data-tool=home]');place(-26,17);
+   await click('#generate');
+   const count=()=>Number(select('#stats .stat:nth-child(3) b')?.textContent);
+   await until(()=>count()>1&&!!select('#profile polyline')&&select('#stats')?.textContent.includes('cm/px'));
+   await click('[data-tab=library]');await click('#save-library');
+   await available('[data-load]');
+   await until(()=>!!select('[data-draft=saved]'));
+   const read=async path=>{
+     const r=await fetch('/api/'+path,{headers:{'X-ODP-Token':window.ODP_TOKEN}});
+     if(!r.ok)throw Error('Mission read failed');
+     return r.json();
+   };
+   const original=(await read('library')).missions[0],draft=await read('draft');
+   if(!original||draft?.id!==original.id||draft?.name!==label||!draft.home||draft.shapes.length!==1||
+      draft.points.length!==count()||JSON.stringify(original.points)!==JSON.stringify(draft.points))
+       throw Error('Mission persistence failed');
+   await click('#copy-library');
+   await until(()=>document.querySelectorAll('[data-load]').length===2&&name.value!==label);
+   await click('#undo');
+   await until(()=>name.value===label&&!!select('[data-draft=saved]'));
+   if((await read('draft')).id!==original.id)throw Error('Wrong mission after undo');
+   await click('[data-tab=points]');
+   state.ui.mission=true;
+   await shot('mission');
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
@@ -171,7 +205,7 @@ class LaunchCheck:
                     self.finish('UI step failed')
                     return
                 if name:=state.get('snapshot'):
-                    if name not in ('process','map','terrain','profile','handoff'):
+                    if name not in ('mission','process','map','terrain','profile','handoff'):
                         self.finish('Unknown screenshot')
                         return
                     if (state['pid']!=os.getpid() or Path(state['root']).resolve()!=self.root.resolve()

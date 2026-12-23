@@ -24,12 +24,12 @@ class AssemblyTests(unittest.TestCase):
             (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
             record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
                           passed=True, portClosed=True, stage='complete', synthetic=True,
-                          ui=dict(plan=True,guide=True,process=True,analyze=True,measure=True,reopen=True,
+                          ui=dict(plan=True,guide=True,mission=True,process=True,analyze=True,measure=True,reopen=True,
                                   export=True,viewer=True,webgl2=False),
-                          screenshots=['process','map','profile','handoff'])
+                          screenshots=['mission','process','map','profile','handoff'])
             report=folder/f'launch-{system}.json'
             report.write_text(json.dumps(record))
-            for part in ['','-process','-profile','-handoff']:
+            for part in ['','-mission','-process','-profile','-handoff']:
                 (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
             (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
             self.record,self.report = record,report
@@ -43,7 +43,7 @@ class AssemblyTests(unittest.TestCase):
             digest,name=entry.split('  ')
             self.assertEqual(hashlib.sha256((out/name).read_bytes()).hexdigest(),digest)
         with zipfile.ZipFile(out/'native-launch-evidence.zip') as z:
-            self.assertEqual(len(z.namelist()),20)
+            self.assertEqual(len(z.namelist()),24)
             self.assertFalse(any('private' in name for name in z.namelist()))
             self.assertIsNone(z.testzip())
         with self.assertRaisesRegex(ValueError,'stale'):
@@ -54,7 +54,7 @@ class AssemblyTests(unittest.TestCase):
         for patch in (dict(version='old'),dict(machine='wrong'),dict(portClosed=False),dict(stage='failed'),
                       dict(ui=self.record['ui']|dict(webgl2=True)),dict(revision='b'*40),
                       dict(ui=self.record['ui']|dict(guide=False)),dict(ui=self.record['ui']|dict(viewer=False)),
-                      dict(ui=self.record['ui']|dict(webgl2=None)),
+                      dict(ui=self.record['ui']|dict(webgl2=None)),dict(ui=self.record['ui']|dict(mission=False)),
                       dict(ui=self.record['ui']|dict(export=False))):
             self.report.write_text(json.dumps(self.record|patch))
             with self.subTest(patch=patch), self.assertRaises(ValueError):

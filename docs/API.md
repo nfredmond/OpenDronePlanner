@@ -16,7 +16,7 @@ These commands never access USB. `generate` uses the project's shapes and settin
 
 `version: 1`, `name`, `mode` (`survey`, `corridor`, `orbit`, `manual`), `settings`, `shapes`, `points`, `home`, `profile`, `heightMode`. Coordinates are `[longitude, latitude]`, WGS84 degrees. Distances, speeds and elevations are meters and meters/second internally, regardless of display units.
 
-Shapes use `kind: area | exclusion | corridor | poi` and `coords`. Waypoints use `lon`, `lat`, `alt` relative to takeoff, `speed`, `gimbal`, `heading` or null for follow-route, `action: none | takePhoto | startRecord | stopRecord`, `hover`, `ground` or null, and optional `gimbalEnd`. `profile` comes from a known-good DJI mission; do not guess a consumer aircraft identifier. `sourceOriginal`, when present, is the base64 original KMZ and may contain private flight data.
+Shapes use `kind: area | exclusion | corridor | poi` and `coords`. Waypoints use `lon`, `lat`, `alt` relative to takeoff, `speed`, `gimbal`, `heading` or null for follow-route, `action: none | takePhoto | startRecord | stopRecord`, `hover`, `ground` or null, and optional `gimbalEnd`. `profile` comes from a known-good DJI mission; do not guess a consumer aircraft identifier. Local library IDs belong to the current computer. Importing a portable mission removes its old library ID. `sourceOriginal`, when present, is the base64 original KMZ and may contain private flight data.
 
 ## HTTP service
 
