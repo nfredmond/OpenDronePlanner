@@ -211,10 +211,12 @@ class Processing:
         if not self.stopped_task(capture,run):
             return
         path = self.run_path(capture,run)
+        # A missing action endpoint says nothing about the task itself. Only
+        # a read of the exact task can confirm that the engine copy is gone.
+        answer = self.api(path+'remove/',{})
+        if not isinstance(answer,dict) or answer.get('success') is not True:
+            raise ValueError('The engine did not accept removal. Check the run before retrying.')
         try:
-            answer = self.api(path+'remove/',{})
-            if not isinstance(answer,dict) or answer.get('success') is not True:
-                raise ValueError('The engine did not accept removal. Check the run before retrying.')
             for delay in (0,.25,.5,1,2,3,3):
                 time.sleep(delay)
                 self.api(path)

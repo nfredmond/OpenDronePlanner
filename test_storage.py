@@ -529,6 +529,19 @@ class DeleteTests(StorageCase):
                 self.act('discard')
         self.assertTrue(self.source.is_dir())
 
+    def test_missing_remove_endpoint_does_not_confirm_task_removal(self):
+        self.run_record()
+        self.act('discard')
+        before = self.contents(self.bin/self.entry)
+        self.p.ready = True
+        with patch.object(self.p,'api',side_effect=[
+                self.task(),self.project(),self.task(),EngineError(404,'no remove endpoint')]), \
+                patch.object(self.p,'clear_uploads') as cleanup, self.assertRaisesRegex(ValueError,'removals: 0'):
+            self.act('erase')
+        cleanup.assert_not_called()
+        self.assertEqual(self.contents(self.bin/self.entry),before)
+        self.assertEqual(self.p.storage.deleted()[0]['engineRuns'],1)
+
     def test_engine_copies_go_first(self):
         self.run_record()
         self.act('discard')
