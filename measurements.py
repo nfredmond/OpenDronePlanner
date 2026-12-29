@@ -290,7 +290,7 @@ def evaluate(body,p,surface,baseline,path,observations,origin=None):
                     stable_poly=Polygon(stable['coordinates'])
                     if stable_poly.intersection(polygon).area>0:
                         raise ValueError('Draw the change area outside the stable-ground check.')
-                    limit=finite(body.get('thresholdM'),'Minimum detectable difference in meters',.0001,100)
+                    limit=finite(body.get('thresholdM'),'Detection threshold in meters',.0001,100)
                     if stable['result']['deltaRmsM']>limit:
                         raise ValueError('Stable-ground RMS exceeds the detection threshold. Investigate alignment and uncertainty before comparing.')
                     record.update(stableId=stable['id'],stableRmsM=stable['result']['deltaRmsM'],
@@ -303,8 +303,9 @@ def evaluate(body,p,surface,baseline,path,observations,origin=None):
                     for k in ('aboveM3','belowM3','netM3','thresholdM','ignoredCells'):
                         result.pop(k,None)
             if kind in ('change','volume'):
-                bias=finite(body.get('biasM'),'Assumed height bias in meters',0,100)
-                result.update(biasM=bias,sensitivityM3=bias*result['sampledAreaM2'])
+                if body.get('biasM') not in (None,''):
+                    bias=finite(body['biasM'],'Height error to test in meters',0,100)
+                    result.update(biasM=bias,sensitivityM3=bias*result['sampledAreaM2'])
                 material=clean(body.get('material'),'Material',80)
                 if material:
                     record['material']=material

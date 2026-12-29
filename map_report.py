@@ -212,7 +212,9 @@ def observation(row,grid=None):
     if 'validCells' in r:
         text.append(f"Covered {n(r['sampledAreaM2'])} m² ({n(r['coveragePct'],1)}% of cell centers). {r['missingCells']:,} missing. Elevations {n(r['minM'])} to {n(r['maxM'])} m, mean {n(r['meanM'])} m.")
     if 'biasM' in r:
-        text.append(f"A uniform height bias of {n(r['biasM'],3)} m over the sampled area corresponds to {n(r['sensitivityM3'])} m³ before thresholding. This is a sensitivity scenario.")
+        text.append(f"If every height were off by {n(r['biasM'],3)} m, the volume over the sampled area would shift by {n(r['sensitivityM3'])} m³ before thresholding. This is a scenario, not a measured error.")
+    elif row['kind'] in ('volume','change'):
+        text.append('The effect of a height error on this volume was not tested.')
     if row.get('material'):
         text.append('Material · '+e(row['material'])+'.')
     if 'densityKgM3' in r:

@@ -73,8 +73,8 @@ export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],sur
  <div id="obs-base-option"></div>`:''}
  ${compare?'<div id="obs-comparison"></div>':''}
  ${kind==='volume'||kind==='change'?`
- <label><span>Assumed height bias · <span data-unit>m</span></span><input type="number" min="0" step="any" id="obs-bias" placeholder="Enter a scenario"></label>
- <small>Shows how a uniform height offset affects volume. It does not estimate measurement uncertainty.</small>
+ <label><span>Height error to test · <span data-unit>m</span></span><input type="number" min="0" step="any" id="obs-bias" placeholder="Optional"></label>
+ <small>Shows how much the volume would shift if every height were off by this amount. It does not measure the actual error.</small>
  <details><summary>Material, weight and cost</summary>
  <label>Material<input id="obs-material" maxlength="80" placeholder="Optional"></label>
  <label><span>Bulk density · <span data-unit>kg/m³</span></span><input type="number" min="0" step="any" id="obs-density"></label>
@@ -82,7 +82,7 @@ export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],sur
  <small>Applied to volume above the base or to positive change only.</small></details>`:''}
  ${kind==='point'?'<label>Priority<select id="obs-priority"><option value="note">Note</option><option value="review">Needs review</option><option value="urgent">Urgent</option></select></label>':''}
  <label>Description<textarea rows="2" id="obs-notes" maxlength="800" placeholder="Optional field context"></textarea></label>
- <button class="primary wide" id="obs-save" data-minimum="${needs}" disabled>Save ${tools[kind].toLowerCase()}</button>`;
+ <div class="save-bar"><button class="primary wide" id="obs-save" data-minimum="${needs}" disabled>Save ${tools[kind].toLowerCase()}</button></div>`;
 }
 
 export function profileChart(row:Observation){
@@ -121,8 +121,24 @@ export function chartPosition(row:Observation,index:number):XY{
  return points.at(-1)!;
 }
 
+/** The figure someone opened this record for. The full list follows below. */
+export function headline(row:Observation){
+ const r=row.result as Record<string,number|undefined>;
+ const m3=(v:number)=>n(v,1)+' m³';
+ if(row.kind==='volume'&&r.aboveM3!==undefined&&r.belowM3!==undefined)
+   return r.aboveM3>=r.belowM3?[m3(r.aboveM3),'above the base']:[m3(r.belowM3),'below the base'];
+ if(row.kind==='change'&&r.netM3!==undefined)return [(r.netM3>0?'+':'')+m3(r.netM3),`net · ${m3(r.aboveM3||0)} gained, ${m3(r.belowM3||0)} lost`];
+ if(row.kind==='area'&&r.areaM2!==undefined)return [n(r.areaM2)+' m²','plan area'];
+ if(row.kind==='line'&&r.lengthM!==undefined)return [n(r.lengthM)+' m','along the grid'];
+ return null;
+}
+/** A pile or a pit sits on one side of its base. A large share on both sides usually means a poor outline. */
+export function mixedBase(row:Observation){
+ const {aboveM3:up,belowM3:down}=row.result as Record<string,number|undefined>;
+ return row.kind==='volume'&&up!==undefined&&down!==undefined&&Math.min(up,down)>.2*Math.max(up,down);
+}
 export function observationDetail(row:Observation,schema:QuantitySchema,us:boolean){
- const r=row.result,change=row.kind==='change';
+ const r=row.result,change=row.kind==='change',answer=headline(row);
  const fields:[string,string,string,number?][]=[
   ['easting','Grid E',projectUnit(row.product),3],['northing','Grid N',projectUnit(row.product),3],['elevationM','Elevation','m',3],
   ['lengthM','Grid distance','m'],['azimuthDeg','End-to-end azimuth','°'],['riseM','Rise','m'],['slopePct','Average grade','%'],
@@ -133,13 +149,14 @@ export function observationDetail(row:Observation,schema:QuantitySchema,us:boole
   ['coveragePct','Valid coverage','%',1],['validCells','Valid cells','',0],['missingCells','Missing cells','',0],
   ['minM','Lowest cell','m'],['maxM','Highest cell','m'],['meanM','Mean elevation','m'],
   ['deltaMeanM',row.kind==='volume'?'Mean above base (signed)':'Mean difference','m',3],
-  ['deltaRmsM',row.kind==='volume'?'RMS height from base':'RMS difference','m',3],['biasM','Bias scenario','m',3],
-  ['sensitivityM3','Area × bias','m³'],['densityKgM3','Assumed density','kg/m³'],['aboveMassTonnes','Mass above','t'],
+  ['deltaRmsM',row.kind==='volume'?'RMS height from base':'RMS difference','m',3],['biasM','Tested height error','m',3],
+  ['sensitivityM3','Volume shift','m³'],['densityKgM3','Assumed density','kg/m³'],['aboveMassTonnes','Mass above','t'],
   ['usdPerM3','Assumed price','USD/m³'],['aboveValueUSD','Value above','USD']
  ];
  return `<div class="map-result">
  <small>${esc(tools[row.kind])} · ${esc(row.severity)} · ${new Date(row.created).toLocaleDateString()}</small>
- <h2>${esc(row.title)}</h2><p>${esc(row.description)}</p>
+ <h2>${esc(row.title)}</h2>${answer?`<p class="map-answer"><b>${esc(answer[0])}</b> ${esc(answer[1])}</p>`:''}<p>${esc(row.description)}</p>
+ ${mixedBase(row)?warning('Much of this area lies on both sides of the base. Check that the outline follows the toe on sound ground and leaves out other features.'):''}
  <div class="studio-actions"><button id="map-locate">${icon('expand')}Locate</button><button id="map-repeat">Use shape</button><button id="map-archive">Archive</button></div>
  ${row.shapeOrigin?'<p>Saved shape · '+(row.shapeOrigin.method==='unchanged'?'original vertices':'vertices edited')+'</p>':''}
  ${usDetail(row,schema,us)}
@@ -152,7 +169,8 @@ export function observationDetail(row:Observation,schema:QuantitySchema,us:boole
  ${row.surface?`<small>Surface · ${esc(describe(row.surface))}</small>`:''}
  ${row.baseline?`<small>Minus · ${esc(describe(row.baseline))}</small>`:''}
  ${change?`<p>Stable area RMS ${n(row.stableRmsM,3)} m. Ignored ${n(r.ignoredCells as number,0)} cells at or below ${n(r.thresholdM as number,4)} m absolute change.</p>`:''}
- ${r.sensitivityM3!==undefined?'<small>Area × bias is a sensitivity scenario before thresholding. Review terrain, vegetation, surface classification and the chosen base.</small>':''}
+ ${r.sensitivityM3!==undefined?'<small>The volume shift is a scenario before thresholding. Review terrain, vegetation, surface classification and the chosen base.</small>':
+   change||row.kind==='volume'?'<small>No height error was tested. Reuse this shape and enter one to see how much the volume would shift.</small>':''}
  </div>`;
 }
 export function checkDetail(check:Check){

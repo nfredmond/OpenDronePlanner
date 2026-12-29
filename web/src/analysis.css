@@ -37,7 +37,11 @@
 #map-ramp i{display:inline-block;width:80px;height:9px;border-radius:2px;background:linear-gradient(90deg,#1c3558,#1b6988,#29938d,#7ab87e,#d6d374,#fedb93,#fffae6)}
 #drag-divider{position:absolute;width:28px;height:75%;top:12.5%;margin-left:-14px;cursor:ew-resize;touch-action:none}
 .map-status{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;background:#f9fbfc;color:#365568;padding:9px 16px;font-size:12px;font-variant-numeric:tabular-nums}
-.map-inspector{background:#fff;overflow:auto;padding:21px 19px 36px;border-left:1px solid var(--line);min-width:0;overscroll-behavior:contain;scrollbar-width:thin}
+.map-inspector{background:#fff;overflow:auto;padding:21px 19px 0;border-left:1px solid var(--line);min-width:0;overscroll-behavior:contain;scrollbar-width:thin}
+#map-product-info{padding-bottom:36px}
+.map-inspector .map-answer{font-size:14px;margin:2px 0 8px;color:#33505e}
+.map-answer b{font-size:23px;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.map-inspector [aria-invalid=true]{border-color:#a8480f!important;box-shadow:0 0 0 2px #f3cfae}
 .map-inspector h2{font-size:20px;overflow-wrap:anywhere;margin:0 0 9px}
 .map-inspector h3{font-size:15px;margin:19px 0 9px}
 .map-inspector p,.map-dialog p{font-size:13px;line-height:1.52;overflow-wrap:anywhere}
@@ -48,6 +52,8 @@
 .studio .wide{width:100%;justify-content:center;margin:9px 0 13px}
 .map-inspector button{font-size:13px;white-space:normal}
 .map-inspector .wide{padding:11px 12px}
+.map-inspector .save-bar{position:sticky;bottom:-1px;margin:6px -16px 0;padding:10px 16px;background:#fff;border-top:1px solid var(--line);z-index:1}
+.map-inspector .save-bar button{margin:0}
 #quantity-note[hidden]{display:none}
 .map-inspector [data-unit]{color:#00695e;font-variant-numeric:tabular-nums}
 .map-inspector .customary{border:1px solid #ccdfdf;border-radius:6px;padding:10px 12px;margin:14px 0;background:#f4f9f9}
@@ -135,7 +141,7 @@
 @media(max-width:1270px){
  .map-toolstrip button{font-size:12px;gap:5px;padding:8px}
  .map-toolstrip{gap:1px}.map-toolstrip button:first-child{margin:0}
- .analysis .analysis-bar{gap:12px}.map-inspector{padding:16px}
+ .analysis .analysis-bar{gap:12px}.map-inspector{padding:16px 16px 0}
 }
 @media(max-width:1130px){
  .map-toolstrip{padding:4px 7px;min-height:61px}
@@ -165,6 +171,7 @@
  .practice-banner{margin-top:24px;max-width:480px}
  .map-stage{height:clamp(425px,65dvh,640px)}
  .map-inspector{overflow:visible;overscroll-behavior:auto;border-left:0;padding:18px}
+ .map-inspector .save-bar{position:static;margin:6px 0 0;padding:10px 0;border-top:0}
  .map-topleft{left:9px;top:9px}.map-wrap .pixel-controls{right:9px;top:9px}
  .map-wrap .pixel-controls button{min-width:28px;font-size:12px;padding:6px 8px}
  .analysis .map-status{min-height:48px;display:block}

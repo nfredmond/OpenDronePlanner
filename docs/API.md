@@ -148,7 +148,7 @@ For `measure` send `{id, revision, product, kind, title, pixels, description?, s
 - `point`, `line` and `area` can use a compatible `surface`. A two-vertex line accepts `tapeM`.
 - `volume` needs a surface and `baseMode` of `boundary` or `constant`. For constant level supply `baseM`.
 - `stable` needs a surface and an earlier `baseline` of the same type. `change` also needs the matching `stable` observation ID and a positive `thresholdM`.
-- Both volume kinds need `biasM` for sensitivity. Optional `material`, `density` in kg/m³ and `cost` in USD/m³ apply to the positive volume.
+- Both volume kinds accept an optional `biasM`, a height error to test. It returns `sensitivityM3`. Leave it out and neither value is recorded. Optional `material`, `density` in kg/m³ and `cost` in USD/m³ apply to the positive volume.
 
 ### Survey evidence
 

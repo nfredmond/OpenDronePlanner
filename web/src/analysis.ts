@@ -371,6 +371,11 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    $('draft-info').textContent=draftInfo(tool as MeasureKind,vertices,current!,us?doc!.quantities:undefined);
    view?.paint();
  }
+ function needValue(field:HTMLInputElement,text:string){
+   field.setAttribute('aria-invalid','true');
+   field.addEventListener('input',()=>field.removeAttribute('aria-invalid'),{once:true});
+   field.scrollIntoView({block:'center'});field.focus({preventScroll:true});say(text,true);
+ }
  function form(panel:HTMLElement,kind:MeasureKind){
    const list=surfaces().filter(p=>!isSurface(current!)||p.id===current!.id),needs=['volume','stable','change'].includes(kind);
    if(!list.some(s=>s.id===surfaceId))surfaceId=needs?list.slice().sort((a,b)=>b.date.localeCompare(a.date))[0]?.id||'':'';
@@ -413,6 +418,11 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(kind==='stable'||kind==='change')offerRepeat(panel);
    act('obs-save',()=>run(async()=>{
      const change=kind==='change'||kind==='stable';
+     for(const [id,text] of [['obs-z','Enter the base elevation.'],
+       ['obs-threshold','Enter a detection threshold. It must cover the unchanged-ground RMS and the uncertainty from both dates.']]){
+       const field=$<HTMLInputElement>(id);
+       if(field?.value==='')return needValue(field,text);
+     }
      say('Verifying source maps and measuring in the original grid…');
      const saved=await post<{observation:Observation}>('measure',{product:current!.id,revision:doc!.revision,
        kind,title:val('obs-name'),description:val('obs-notes').trim().replace(/\r?\n/g,' '),severity:val('obs-priority')||'note',
@@ -428,8 +438,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
 
  function compare(panel:HTMLElement){
    const p=current!,layers=doc!.products.filter(q=>q.id!==p.id&&overlap(p,q));
+   // Another date of the same kind of map is the usual comparison. Prefer the latest earlier one.
+   const dated=layers.filter(q=>q.kind===p.kind&&q.date&&q.date!==p.date).sort((a,b)=>Number(b.date<p.date)-Number(a.date<p.date)||b.date.localeCompare(a.date));
    panel.innerHTML=`<h2>Compare layers</h2><p>Swipe between flights or blend a georeferenced plan over the active map. Matching grid coordinates align the layers.</p>
-    ${layers.length?`<label>Overlay<select id="compare-layer">${options(allProducts(layers))}</select></label>
+    ${layers.length?`<label>Overlay<select id="compare-layer">${options(allProducts(layers),dated[0]?.id)}</select></label>
     <div class="mode-toggle"><button class="active" id="compare-swipe">Swipe</button><button id="compare-blend">Blend</button></div>
     <label><span id="compare-caption">Divider position</span><input type="range" id="compare-amount" min="0" max="100" value="50"></label>
     <div id="compare-detail"></div><p>Only overlapping layers in the same grid, realization and epoch are shown. Different color stretches may exaggerate apparent changes.</p>`:

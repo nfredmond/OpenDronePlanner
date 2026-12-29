@@ -186,6 +186,8 @@ class AtlasTests(MapCase):
         later[1:9,1:9]+=1
         s=self.upload(tif(later),'dsm')
         q=self.upload(tif(earlier),'dsm',date='2026-11-01')
+        plain=self.measure(s,'volume',surface=s['id'],baseMode='boundary')['result']
+        self.assertFalse({'biasM','sensitivityM3'}&plain.keys())
         r=self.measure(s,'volume',surface=s['id'],baseMode='boundary',biasM=.03)
         self.assertAlmostEqual(r['base']['slopeE'],2)
         self.assertAlmostEqual(r['base']['slopeN'],-3)
