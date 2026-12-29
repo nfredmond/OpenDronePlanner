@@ -218,6 +218,9 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get('op')=='browse':
                     if not self.server.native:raise ValueError('Enter the folder path. The folder window opens in the desktop app.')
                     result=self.server.job(lambda:self.server.processing.pick_folder(self.server.stop_event))
+                elif body.get('op') in ('discard','restore','erase'):
+                    result=self.server.job(lambda:self.server.processing.bin(body,self.server.atlas.custody()))
+                elif body.get('op')=='deleted':result=self.server.processing.bin(body)
                 elif body.get('op')=='move':
                     result=self.server.job(lambda:self.server.processing.move(body,self.server.atlas.custody()))
                 else:result=self.server.processing.storage_command(body)

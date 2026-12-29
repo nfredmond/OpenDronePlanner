@@ -109,4 +109,4 @@ class CaptureIndex:
                 for cid in store.keys() - active:
                     del store[cid]
         entries.sort(key=lambda c: (c['created'], c['id']), reverse=True)
-        return dict(entries=entries, unavailable=unavailable)
+        return dict(entries=entries, unavailable=unavailable, deleted=len(owner.storage.set_aside()))

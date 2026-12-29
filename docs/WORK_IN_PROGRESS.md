@@ -16,7 +16,6 @@ The [verification record](VERIFICATION.md) holds the test counts, public reconst
 ## Known gaps
 
 - Guided control has one successful controlled run with held-back checks. Repeat it with separately surveyed checks on a larger site before calling it more than experimental.
-- A capture can be moved but not deleted inside the app.
 - Receiver import has been tested with files only. Verify the export layout of the actual receiver when one is available.
 - Docker on Windows does not return freed space to the drive by itself. Large sites need a roomy Docker drive.
 

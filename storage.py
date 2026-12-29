@@ -14,6 +14,7 @@ MARKER = 'odp-storage.json'
 FOLDER = 'OpenDronePlanner captures'
 MARGIN = 1024**3
 LATE = 64*1024**2
+BIN = '.odp-deleted'
 CID = re.compile('[0-9a-f]{32}')
 
 
@@ -98,7 +99,7 @@ def shift(source, target):
     try:
         source.rename(target)
     except OSError as error:
-        raise ValueError('A file in this capture is in use. Nothing was moved. Close other views of it and try again.') from error
+        raise ValueError('A file in this capture is in use. Nothing was changed. Close other views of it and try again.') from error
 
 
 def tidy(folder):
@@ -157,6 +158,8 @@ class Storage:
                 raise ValueError('This capture exists in two storage folders. Move one copy out of the library before opening it.')
             if found:
                 return found[0]
+            if any((folder/BIN/cid).is_dir() for folder in self.folders()):
+                raise ValueError('This capture was deleted. Restore it from Deleted captures to open it.')
             absent = [p['path'] for p in self.load()['places'] if self.state(p) != 'ready']
             if absent:
                 raise ValueError('This capture is not on a connected drive. Reconnect '+' or '.join(absent)+'.')
@@ -316,6 +319,72 @@ class Storage:
         shutil.rmtree(old, ignore_errors=True)
         tidy(old.parent)
         return target, True
+
+    def discard(self, cid, guard):
+        """Set a capture aside on its own drive. Nothing is erased and no space is freed."""
+        with guard, self.lock:
+            source = self.path(cid)
+            target = source.parent/BIN/cid
+            if target.exists():
+                raise ValueError('An earlier copy of this capture is already in Deleted captures. Restore or erase that copy first.')
+            target.parent.mkdir(exist_ok=True, mode=0o700)
+            try:
+                shift(source, target)
+            finally:
+                tidy(target.parent)
+
+    def binned(self, cid):
+        found = [folder/BIN/cid for folder in self.folders() if (folder/BIN/cid).is_dir()]
+        if len(found) != 1:
+            raise ValueError('This deleted capture is not on a connected drive.' if not found else
+                             'This deleted capture is in two storage folders. Move one copy out by hand.')
+        return found[0]
+
+    def restore(self, cid, guard):
+        with guard, self.lock:
+            source = self.binned(cid)
+            if any((folder/cid).exists() for folder in self.folders()):
+                raise ValueError('The library already holds a capture with this identifier. Nothing was restored.')
+            shift(source, source.parent.parent/cid)
+            tidy(source.parent)
+
+    def erase(self, cid, guard):
+        """Rename first. A blocked or interrupted erase never leaves a partial capture that looks restorable."""
+        with guard, self.lock:
+            source = self.binned(cid)
+            work = source.with_name(cid+'.erasing')
+            if work.exists():
+                shutil.rmtree(work)
+            shift(source, work)
+        self.sweep(work.parent)
+
+    @staticmethod
+    def sweep(folder):
+        for work in folder.glob('*.erasing'):
+            shutil.rmtree(work, ignore_errors=True)
+        tidy(folder)
+
+    def set_aside(self):
+        with self.lock:
+            return [path for folder in self.folders() for path in sorted((folder/BIN).glob('*'))
+                    if CID.fullmatch(path.name) and path.is_dir()]
+
+    def deleted(self):
+        """Every capture set aside on a connected drive, with the space it still uses."""
+        rows = []
+        for folder in self.folders():
+            self.sweep(folder/BIN)
+        for path in self.set_aside():
+            row = dict(id=path.name, name='Unreadable capture record', files=None, engineRuns=None,
+                       folder=str(path.parent.parent), size=sum(p.stat().st_size for p in path.rglob('*') if p.is_file()))
+            try:
+                doc = read_json(path/'capture.json')
+                row.update(name=str(doc['name']), created=str(doc['created']), files=len(doc['files']),
+                           engineRuns=sum('task' in run and not run.get('engineRemoved') for run in doc['runs']))
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+            rows.append(row)
+        return rows
 
     def command(self, body):
         op = body.get('op')

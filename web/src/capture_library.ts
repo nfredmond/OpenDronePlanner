@@ -1,20 +1,20 @@
 import {icon} from './icons';
-import {$,esc,options,val} from './workspace';
+import {$,count,esc,options,val} from './workspace';
 import './capture_library.css';
 
-import {storagePanel,type Place} from './storage';
+import {deletedPanel,storagePanel,type Place} from './storage';
 import {captureLabels,dateLabel,type CaptureEntry as Entry} from './capture_index';
 type State={query:string;client:string;place:number};
 type Engine={ready:boolean;message:string;mode:string;threads:number;freeGB:number};
 
-export function library(entries:Entry[],current:string,state:State,places:Place[]=[],unavailable=0){
+export function library(entries:Entry[],current:string,state:State,places:Place[]=[],unavailable=0,deleted=0){
  const clients=Array.from(new Set(entries.map(c=>c.client).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
  const labels=captureLabels(entries);
  if(!clients.includes(state.client))state.client='';
  return `<aside class="capture-sidebar"><div class="capture-heading">
    <div><h2>Capture library</h2><small>${entries.length} saved</small></div>
    <p>One capture per flight or photo set.</p></div>
-   ${unavailable?`<p class="capture-warning">${unavailable} unreadable capture record(s). Check the backup before restoring.</p>`:''}
+   ${unavailable?`<p class="capture-warning">${count(unavailable,'unreadable capture record')}. Check the backup before restoring.</p>`:''}
    <div class="capture-create"><button id="capture-new" class="primary">${icon('plus')}From current plan</button>
    <button id="capture-unlinked">${icon('photo')}Without a plan</button></div>
    ${entries.length?`<div class="capture-filter">
@@ -28,11 +28,11 @@ export function library(entries:Entry[],current:string,state:State,places:Place[
      const selected=c.id===current;
      return `<button class="capture-card ${selected?'active':''}" data-capture="${c.id}" aria-pressed="${selected}">
        <b>${esc(c.name+labels[i].suffix)}</b>${c.client?`<small class="card-client">${esc(c.client)}</small>`:''}
-       <small>${esc(dateLabel(c))} · ${c.photoCount?c.photoCount.toLocaleString()+' photos':c.fileCount.toLocaleString()+' files'}${c.mapCount?' · '+c.mapCount+(c.mapCount===1?' map':' maps'):''}</small>
+       <small>${esc(dateLabel(c))} · ${c.photoCount?count(c.photoCount,'photo'):count(c.fileCount,'file')}${c.mapCount?' · '+count(c.mapCount,'map'):''}</small>
        <span class="${status}">${esc(phase)}${phase==='Processing'&&run?.progress?' · '+Math.round(run.progress*100)+'%':''}</span></button>`;
    }).join('')||'<p class="capture-empty">New captures will appear here. Your originals stay on this computer.</p>'}
    <p class="capture-empty" id="capture-no-results" hidden>No matches. <button id="clear-filters">Clear filters</button></p>
-   </div>${storagePanel(places)}</aside>`;
+   </div>${storagePanel(places)}${deletedPanel(deleted)}</aside>`;
 }
 export function bindLibrary(entries:Entry[],state:State){
  const list=document.querySelector<HTMLElement>('.capture-list')!;
@@ -103,7 +103,7 @@ export function welcome(hasCaptures:boolean){
    <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" target="_blank" rel="noreferrer">Optional NVIDIA setup ↗</a></p></div>`;
 }
 
-export function practiceSite(entry:Entry){
+export function practiceSite(entry:Entry,actions=''){
  return `<div class="capture-welcome practice-intro">
    <small class="eyebrow">SYNTHETIC PRACTICE SITE</small>
    <h1>Explore the stockpile yard.</h1>
@@ -118,6 +118,7 @@ export function practiceSite(entry:Entry){
      <article>${icon('compare',23)}<b>Compare March and April</b><p>Swipe between the two dates and inspect the change in the east pile.</p></article>
      <article>${icon('checks',23)}<b>Check the map</b><p>Find the four orange rings. Mark the checkerboard centers and review the offsets.</p></article>
    </div>
-   <p class="subtle">${entry.observationCount??0} saved observations · Keep real flight photos and field records in a separate capture.</p>
+   <p class="subtle">${count(entry.observationCount??0,'saved observation')} · Keep real flight photos and field records in a separate capture.</p>
+   ${actions}
  </div>`;
 }

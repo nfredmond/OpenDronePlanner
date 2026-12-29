@@ -116,6 +116,43 @@ class Processing:
                 return {'id':cid,'folder':str(place.parent),'copied':copied}
             finally:self.task='';self.delivery_lock.release()
         finally:self.submit_lock.release()
+    def bin(self,body,guard=None):
+        """Delete in two steps. The first only sets the capture aside, so it can be restored."""
+        op=body.get('op');guard=guard or self.lock
+        if op=='deleted':return self.storage.deleted()
+        cid=ident(body.get('id'))
+        if op not in ('discard','restore','erase'):raise ValueError('Unknown storage action.')
+        if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload to finish.')
+        try:
+            if not self.delivery_lock.acquire(False):raise ValueError('Wait for the current export or move to finish.')
+            try:
+                if op=='discard':self.idle(cid)
+                if op=='erase':
+                    self.task='Erasing the capture';self.drop_engine_copies(cid,body.get('leaveEngineCopies') is True)
+                getattr(self.storage,op)(cid,guard)
+                return self.storage.deleted()
+            finally:self.task='';self.delivery_lock.release()
+        finally:self.submit_lock.release()
+    def idle(self,cid):
+        """A run that is still working would lose the capture its results belong to."""
+        try:runs=(self.refresh(cid) if self.ready else self.read(cid))['runs']
+        except (OSError,KeyError,TypeError,json.JSONDecodeError):return
+        if any(r['status'] in ('Queued','Processing') and not r.get('engineRemoved') for r in runs):
+            raise ValueError('Cancel this capture\'s run or wait for it to finish before deleting.'+('' if self.ready else ' Start the engine to do that.'))
+    def drop_engine_copies(self,cid,leave):
+        """Outputs inside Docker are only reachable through this record. Remove them before it goes."""
+        path=self.storage.binned(cid)/'capture.json'
+        try:
+            capture=read_json(path);runs=[r for r in capture['runs'] if 'task' in r and not r.get('engineRemoved')]
+        except (OSError,ValueError,KeyError,TypeError):return
+        if not runs or leave:return
+        if not self.ready:raise ValueError('Start the engine first to remove its copies of this capture too.')
+        for run in runs:
+            try:self.api(self.run_path(capture,run)+'remove/',{})
+            except EngineError as error:
+                if error.code!=404:raise
+            self.forget_task(run);save_json(path,capture)
+        self.clear_uploads()
     def notes(self,body):
         with self.lock:
             c=self.read(body['id'])

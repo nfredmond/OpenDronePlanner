@@ -1,4 +1,4 @@
-import {esc} from './workspace';
+import {count,esc} from './workspace';
 import './storage.css';
 
 export type Place={id:string;path:string;state:'ready'|'missing'|'different';free:number|null;active:boolean};
@@ -10,6 +10,7 @@ export function engineShortage(space:EngineSpace|undefined,size:number){
  if(!space||space.free>=2*size+5*1024**3)return '';
  return `Docker's data folder ${space.path} is on a drive with ${gb(space.free)} free. This run stores two copies of the selected files there (${need(2*size)}) before working files.`;
 }
+export type Deleted={id:string;name:string;created?:string;files:number|null;engineRuns:number|null;folder:string;size:number};
 type Api=<T>(path:string,body?:unknown)=>Promise<T>;
 type Job=<T>(path:string,body:unknown)=>Promise<T>;
 
@@ -64,6 +65,59 @@ export function moveForm(places:Place[],current:string){
  const others=places.filter(p=>p.state==='ready'&&p.path!==current);
  return others.length?`<div class="capture-move"><label>Move this capture to<select id="move-place">${others.map(p=>`<option value="${p.id}">${esc(p.path)}${p.free===null?'':' · '+gb(p.free)+' free'}</option>`).join('')}</select></label>
   <button id="move-capture">Move capture</button></div>`:'';
+}
+/** Deleting only sets the capture aside. Erasing is a second, separate decision. */
+export function deleteForm(){
+ return `<div class="capture-delete"><button id="delete-capture">Delete capture</button><small>You can restore it later from Deleted captures.</small></div>`;
+}
+export function bindDelete(capture:{id:string;name:string},job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+ const button=document.querySelector<HTMLButtonElement>('#delete-capture');
+ if(!button)return;
+ button.onclick=()=>{
+   if(!window.confirm(`Delete “${capture.name}”? Its photos, maps and records move to Deleted captures. You can restore them until you erase the capture there.`))return;
+   perform(async()=>{
+     button.disabled=true;
+     try{
+       await job<Deleted[]>('storage',{op:'discard',id:capture.id});
+       await done(`“${capture.name}” moved to Deleted captures. It still uses disk space until you erase it.`);
+     }finally{button.disabled=false;}
+   });
+ };
+}
+let binOpen=false;
+export function deletedPanel(count:number){
+ if(!count){binOpen=false;return '';}
+ return `<details class="capture-storage" id="capture-deleted" ${binOpen?'open':''}><summary><b>Deleted captures</b><small>${count} can be restored or erased</small></summary><ul id="deleted-list" aria-live="polite"><li><small>Measuring…</small></li></ul></details>`;
+}
+export function bindDeleted(api:Api,job:Job,engineReady:boolean,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+ const panel=document.querySelector<HTMLDetailsElement>('#capture-deleted');
+ if(!panel)return;
+ const list=panel.querySelector<HTMLUListElement>('#deleted-list')!;
+ const show=async()=>{
+   const rows=await api<Deleted[]>('processing/storage',{op:'deleted'}).catch(e=>e instanceof Error?e:Error(String(e)));
+   if(!list.isConnected)return;
+   if(rows instanceof Error){list.innerHTML=`<li><small class="issue">${esc(rows.message)}</small></li>`;return;}
+   list.innerHTML=rows.map((r,i)=>`<li><b>${esc(r.name)}</b><small>${r.files===null?'':count(r.files,'original')+' · '}${need(r.size)}</small>
+     <button data-restore="${i}">Restore</button><button data-erase="${i}" class="danger">Erase…</button></li>`).join('')||'<li><small>Nothing to restore.</small></li>';
+   list.querySelectorAll<HTMLButtonElement>('[data-restore]').forEach(b=>b.onclick=()=>{
+     const row=rows[Number(b.dataset.restore)];
+     perform(async()=>{await job('storage',{op:'restore',id:row.id});await done(`“${row.name}” is back in the library.`);});
+   });
+   list.querySelectorAll<HTMLButtonElement>('[data-erase]').forEach(b=>b.onclick=()=>{
+     const row=rows[Number(b.dataset.erase)],copies=row.engineRuns||0;
+     const runs=count(copies,'run');
+     const engine=!copies?'':engineReady?` Its ${runs} inside Docker will be removed too.`
+       :` The engine is stopped, so its copy of ${runs} will stay inside Docker. To remove that as well, cancel and start the engine first.`;
+     if(!window.confirm(`Permanently erase “${row.name}”? This deletes ${row.files===null?'its files':count(row.files,'original')}, saved maps and records (${need(row.size)}). It cannot be undone.${engine}`))return;
+     perform(async()=>{
+       b.disabled=true;
+       try{await job('storage',{op:'erase',id:row.id,leaveEngineCopies:copies>0&&!engineReady});await done(`“${row.name}” was erased.`);}
+       finally{b.disabled=false;}
+     });
+   });
+ };
+ panel.ontoggle=()=>{binOpen=panel.open;if(panel.open)void show();};
+ if(panel.open)void show();
 }
 export function bindMove(id:string,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
  const button=document.querySelector<HTMLButtonElement>('#move-capture'),place=document.querySelector<HTMLSelectElement>('#move-place');

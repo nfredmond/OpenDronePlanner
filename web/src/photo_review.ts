@@ -2,7 +2,7 @@ import {icon} from './icons';
 import {mountSpacing} from './capture_spacing';
 import {targetSearch} from './target_search';
 import {mountCheck,photoEvidence,problem,warningSummary,type Scannable} from './photo_check';
-import {$,binary,esc,options,PixelView,val,type Api} from './workspace';
+import {$,binary,count,esc,options,PixelView,val,type Api} from './workspace';
 
 type FileRecord=Scannable&{width?:number;height?:number;camera?:string;captured?:string;product?:string;shutter?:string;altitudeType?:string;
  orientation?:number;exposure?:number;gps?:number[];metadataWarning?:string;telemetry?:Record<string,number>};
@@ -15,7 +15,7 @@ const PHOTOS_PER_PAGE=12;
 export function reviewSelection(c:Capture){
  const left=c.files.filter(f=>f.kind==='photo').length-(c.excludedPhotos?.length||0);
  const omitted=c.excludedPhotos||[];
- return `<div class="review-summary"><b>${left} photos selected</b>${omitted.length?' · '+omitted.length+' excluded':''}
+ return `<div class="review-summary"><b>${count(left,'photo')} selected</b>${omitted.length?' · '+omitted.length+' excluded':''}
    <small>RAW pairing is applied separately. Review the inputs and sidecars before starting.</small>
    ${warningSummary(c)}
    ${omitted.length?`<details><summary>Excluded originals</summary>${omitted.map(v=>`<p>${esc(v.name)} · ${esc(v.reason)}</p>`).join('')}</details>`:''}</div>`;
@@ -58,7 +58,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    batch?.abort();urls.forEach(x=>URL.revokeObjectURL(x));urls=[];
  }
  function selection(){
-   $('photo-count').textContent=photos.length+' originals · '+(c.excludedPhotos?.length||0)+' excluded from the next run';
+   $('photo-count').textContent=count(photos.length,'original')+' · '+(c.excludedPhotos?.length||0)+' excluded from the next run';
  }
  function render(){
    clear();selection();

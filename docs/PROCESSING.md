@@ -141,6 +141,8 @@ Captures on a disconnected drive are hidden until it returns. If the chosen fold
 
 To move a capture, open **Media**, choose a folder under **Move this capture to** and select **Move capture**. Between drives, ODP copies each file, reads it back and compares checksums. It removes the earlier copy last. If a file is in use, the space is short or a comparison fails, the original stays where it was. Keep the drive connected until the app reports the new location.
 
+To delete a capture, open **Media** and select **Delete capture**. This moves the whole capture to **Deleted captures** on the same drive. It leaves the library but still uses space. Open **Deleted captures** in **Process** to select **Restore** or **Erase**. Erasing is permanent. If the engine is running, it also removes the capture's runs from Docker. If the engine is stopped, those copies stay in Docker, and the app says so before you confirm. A capture with a queued or active run cannot be deleted.
+
 If an original is lost or damaged, choose the same file again in **Media**. ODP restores it only when the bytes match the checksum recorded at import.
 
 Reconstruction also uses the drive that holds Docker's data. On Windows that is normally the system drive, even when captures are elsewhere. WebODM and the processing node each keep a copy of the selected files there, and working files need more. ODP asks you to confirm when free space is less than two copies plus 5 GB. That is a warning level. It does not predict how much a reconstruction will use.

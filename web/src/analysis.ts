@@ -1,4 +1,4 @@
-import {$,binary,download,esc,numberText as n,options,PixelView,val,type Api,type XY} from './workspace';
+import {$,binary,count,download,esc,numberText as n,options,PixelView,val,type Api,type XY} from './workspace';
 import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,overlap,projectUnit,
         compatible,toGrid,toPixel,tools,warning,type Cache,type Catalog,type Check,type MeasureKind,
         type Observation,type Pick,type Product,type Project,type Tool} from './map_types';
@@ -215,7 +215,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      current=layers.find(p=>p.id===(productId||preserve))||layers.find(p=>p.kind==='ortho')||layers[0];
      onCapture(cid);
      render();
-     if(unavailable)say(unavailable+' unreadable capture or map record(s). Check the original data before restoring.',true);
+     if(unavailable)say(count(unavailable,'unreadable capture or map record')+'. Check the original data before restoring.',true);
      if(request&&cid!==request){say('This capture is unavailable. Check its saved records or choose another capture.',true);return;}
      if(cache)importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),doc?.register?.frame,cache);
    }catch(e){if(ticket===epoch)fail(e);}

@@ -35,6 +35,7 @@ if __name__=='__main__':
     places='test_storage.PlaceTests'
     imports='test_storage.ImportTests'
     moves='test_storage.MoveTests'
+    deletes='test_storage.DeleteTests'
     run_probes([
         ('storage control','storage.py','Folders that hold captures','Folders for captures',places,True),
         ('disconnected fallback','storage.py',"            if self.state(place) != 'ready':\n                raise ValueError('New captures","            if self.state(place) != 'ready':\n                return self.default/cid\n                raise ValueError('New captures",places,False),
@@ -51,7 +52,14 @@ if __name__=='__main__':
         ('unverified move','storage.py',"if hashlib.file_digest(reader, 'sha256').digest() != digest.digest():","if False:",moves,False),
         ('stale move','storage.py',"changed = [name for name, row in last.items() if first.get(name) != row]","changed = []",moves,False),
         ('half move','storage.py',"                except ValueError:\n                    shift(target, work)\n                    raise","                except ValueError:\n                    raise",moves,False),
+        ('delete control','storage.py','Rename first. A blocked','Rename it first. A blocked',deletes,True),
+        ('restore over a capture','storage.py',"if any((folder/cid).exists() for folder in self.folders()):","if False:",deletes,False),
+        ('direct erase','storage.py',"found = [folder/BIN/cid for folder in self.folders() if (folder/BIN/cid).is_dir()]","found = [p for folder in self.folders() for p in (folder/BIN/cid,folder/cid) if p.is_dir()]",deletes,False),
+        ('partial erase','storage.py',"            shift(source, work)\n        self.sweep","            shutil.rmtree(source)\n        self.sweep",deletes,False),
         ('import control','processing.py','Local capture custody','Local imagery custody',imports,True),
+        ('delete during a run','processing.py',"if op=='discard':self.idle(cid)","",deletes,False),
+        ('orphaned engine copy','processing.py',"if not self.ready:raise ValueError('Start the engine first","if False:raise ValueError('Start the engine first",deletes,False),
+        ('failed engine removal','processing.py',"                if error.code!=404:raise\n            self.forget_task(run);save_json(path,capture)","                pass\n            self.forget_task(run);save_json(path,capture)",deletes,False),
         ('repair checksum','processing.py',"if digest!=known['sha256']:","if False:",imports,False),
         ('missing original','processing.py',"return not path.is_file() or path.stat().st_size!=f['size'] or","return",imports,False),
         ('removed task','processing.py',"if error.code!=404:raise\n                    # Deleted","raise\n                    # Deleted",'test_processing',False),

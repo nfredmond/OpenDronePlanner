@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 import storage
 import test_server
-from processing import Processing
-from storage import FOLDER, MARKER
+from processing import EngineError, Processing
+from storage import BIN, FOLDER, MARKER
 
 
 class StorageCase(unittest.TestCase):
@@ -236,6 +236,111 @@ class MoveTests(StorageCase):
         self.unmoved(before)
 
 
+class DeleteTests(StorageCase):
+    def setUp(self):
+        super().setUp()
+        self.cid = self.p.create(dict(name='Synthetic delete'))['id']
+        self.upload(self.cid, 'a.jpg', b'synthetic original')
+        self.source = self.p.capture_path(self.cid)
+        self.bin = self.source.parent/BIN
+
+    def act(self, op, **more):
+        return self.p.bin(dict(op=op, id=self.cid, **more))
+
+    def contents(self, folder):
+        return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+
+    def run_record(self, status='Completed'):
+        capture = self.p.read(self.cid)
+        capture['runs'].append(dict(id='a'*32, status=status, task='synthetic-task', project=7, assets=['dsm.tif']))
+        self.p.write(capture)
+
+    def test_a_deleted_capture_comes_back_unchanged(self):
+        before = self.contents(self.source)
+        row, = self.act('discard')
+        self.assertEqual((row['name'], row['files'], row['size']),
+                         ('Synthetic delete', 1, sum(map(len, before.values()))))
+        self.assertEqual(self.p.captures(), [])
+        self.assertEqual(self.contents(self.bin/self.cid), before)
+        with self.assertRaisesRegex(ValueError, 'was deleted. Restore it'):
+            self.p.read(self.cid)
+        self.assertEqual(self.act('restore'), [])
+        self.assertEqual(self.contents(self.source), before)
+        self.assertFalse(self.bin.exists())
+
+    def test_erase_needs_a_deleted_capture(self):
+        with self.assertRaisesRegex(ValueError, 'not on a connected drive'):
+            self.act('erase')
+        self.assertTrue(self.source.is_dir())
+        self.act('discard')
+        self.assertEqual(self.act('erase'), [])
+        self.assertFalse(self.source.exists() or self.bin.exists())
+        with self.assertRaises(ValueError):
+            self.act('restore')
+
+    def test_other_captures_and_drives_are_untouched(self):
+        other = self.p.create(dict(name='Synthetic neighbor'))['id']
+        self.upload(other)
+        kept = self.contents(self.p.capture_path(other))
+        self.p.storage.add(str(self.drive))
+        far = self.p.create(dict(name='Synthetic far'))['id']
+        self.act('discard')
+        self.p.bin(dict(op='discard', id=far))
+        self.assertTrue((self.drive/FOLDER/BIN/far).is_dir())
+        self.act('erase')
+        self.assertEqual([r['id'] for r in self.p.bin(dict(op='deleted'))], [far])
+        self.assertEqual(self.contents(self.p.capture_path(other)), kept)
+
+    def test_restore_never_replaces_a_capture(self):
+        self.act('discard')
+        self.source.mkdir()
+        (self.source/'capture.json').write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'already holds'):
+            self.act('restore')
+        self.assertEqual((self.source/'capture.json').read_text(), '{}')
+        self.assertTrue((self.bin/self.cid/'media'/'a.jpg').is_file())
+
+    def test_blocked_erase_is_finished_later(self):
+        self.act('discard')
+        with patch.object(storage.shutil, 'rmtree'):
+            self.act('erase')
+        self.assertTrue((self.bin/(self.cid+'.erasing')).is_dir())
+        with self.assertRaises(ValueError):
+            self.act('restore')
+        self.assertEqual(self.p.bin(dict(op='deleted')), [])
+        self.assertFalse(self.bin.exists())
+
+    def test_work_in_progress_blocks_deletion(self):
+        self.run_record('Processing')
+        with self.assertRaisesRegex(ValueError, 'Start the engine'):
+            self.act('discard')
+        for lock, text in ((self.p.submit_lock, 'current upload'), (self.p.delivery_lock, 'current export')):
+            with lock, self.assertRaisesRegex(ValueError, text):
+                self.act('discard')
+        self.assertTrue(self.source.is_dir())
+
+    def test_engine_copies_go_first(self):
+        self.run_record()
+        self.act('discard')
+        with self.assertRaisesRegex(ValueError, 'Start the engine first'):
+            self.act('erase')
+        self.assertEqual(self.p.storage.deleted()[0]['engineRuns'], 1)
+        self.p.ready = True
+        with patch.object(self.p, 'api', side_effect=EngineError(500, 'synthetic fault')), \
+                self.assertRaises(EngineError):
+            self.act('erase')
+        self.assertTrue((self.bin/self.cid/'media'/'a.jpg').is_file())
+        with patch.object(self.p, 'api') as api, patch.object(self.p, 'clear_uploads'):
+            self.act('erase')
+        api.assert_called_once_with('projects/7/tasks/synthetic-task/remove/', {})
+        self.assertFalse(self.bin.exists())
+
+    def test_engine_copies_can_be_left(self):
+        self.run_record()
+        self.act('discard')
+        self.assertEqual(self.act('erase', leaveEngineCopies=True), [])
+
+
 class RecordTests(StorageCase):
     def test_reads_and_saves_take_turns(self):
         import transfer
@@ -395,8 +500,18 @@ class StorageApiTests(test_server.ApiTests):
             threading.Event().wait(.02)
         self.assertEqual((state['result']['id'], state['result']['copied']), (cid, False))
         self.assertFalse((drive/FOLDER/cid).exists())
+        code, ticket = post('storage', dict(op='discard', id=cid))
+        for _ in range(200):
+            state = json.loads(self.request('/api/job/'+ticket['job'], headers)[1])
+            if state.get('done') or 'error' in state:
+                break
+            threading.Event().wait(.02)
+        self.assertEqual(state['result'][0]['id'], cid)
+        self.assertEqual(post('storage', dict(op='deleted'))[1], state['result'])
+        library = json.loads(self.request('/api/processing/library', headers)[1])
+        self.assertEqual((library['entries'], library['deleted']), ([], 1))
         self.assertEqual(post('storage', dict(op='browse'))[0], 400)
-        self.assertEqual(post('storage', dict(op='erase'))[0], 400)
+        self.assertEqual(post('storage', dict(op='shred'))[0], 400)
 
     def test_native_folder_window_answers_the_request(self):
         processing = self.service.processing

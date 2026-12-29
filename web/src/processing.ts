@@ -1,10 +1,11 @@
+import {count} from './workspace';
 import {cameraForm,cameraDraft,cameraInput,cameraSummary,bindCamera,type CameraDraft} from './camera_positions';
 import {bindRecipe,engineOptions,recipeForm,type Recipe} from './reconstruction';
 import {mountAnalysis} from './analysis';
 import {icon} from './icons';
 import type {Cache} from './map_types';
 import './processing.css';
-import {bindMove,bindStorage,droppedFiles,engineShortage,moveForm,reviewImport,type EngineSpace,type ImportCheck,type Place} from './storage';
+import {bindDelete,bindDeleted,bindMove,bindStorage,deleteForm,droppedFiles,engineShortage,moveForm,reviewImport,type EngineSpace,type ImportCheck,type Place} from './storage';
 import {bindLibrary,engineBar,library,practiceSite,welcome} from './capture_library';
 import type {CaptureEntry,CaptureIndex} from './capture_index';
 import {mountPhotos,reviewSelection,type Reviewed,type Omitted} from './photo_review';
@@ -40,7 +41,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(prior)try{const x=JSON.parse(prior.options);if(x&&!Array.isArray(x)&&typeof x==='object')advanced=x;}catch{/* Keep invalid text editable. */}
  }
  let cleanup:(()=>void)|undefined;
- let unavailable=0,openSequence=0;
+ let unavailable=0,deleted=0,openSequence=0;
  let captures:CaptureEntry[]=[],selected:Capture|null=null,engine:Engine|null=null,options:Option[]=[],busy=false,stage='media',advanced:Record<string,unknown>={},preset='survey',poll:ReturnType<typeof setInterval>|null=null;
  const nav=document.createElement('nav');nav.className='workflow-nav';nav.setAttribute('aria-label','Drone workflow');
  nav.innerHTML=[['plan','Plan','plan'],['fly','Export','export'],['process','Process','process'],['analyze','Analyze','analyze']]
@@ -60,7 +61,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    const capture=target&&index.entries.some(c=>c.id===target)?await p<Capture>('capture?id='+target):null;
    if(sequence!==openSequence||active!=='process')return;
    if(capture&&capture.id!==target)throw Error('The selected capture does not match its record.');
-   engine=status;captures=index.entries;unavailable=index.unavailable;selected=capture;
+   engine=status;captures=index.entries;unavailable=index.unavailable;deleted=index.deleted;selected=capture;
    if(!selected)lastCapture='';
    render();
  }
@@ -86,15 +87,16 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   const checks=new Map(preserve?Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).map(el=>[el.dataset.run+':'+el.dataset.deliveryAsset,el.checked]):[]);
   const log=preserve&&$('run-log')&&!$('run-log').classList.contains('hidden')?$('run-log').textContent:null;
   cleanup?.();cleanup=undefined;
-  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.storage,unavailable)}<main class="capture-main">
+  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.storage,unavailable,deleted)}<main class="capture-main">
    ${engineBar(engine,settingsOpen)}<div id="processing-message" class="processing-message" role="status"></div>
-   ${practice?practiceSite(practice):selected?detail():welcome(!!captures.length)}</main>
+   ${practice?practiceSite(practice,deleteForm()):selected?detail():welcome(!!captures.length)}</main>
    ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
   if(log!==null&&$('run-log')){$('run-log').textContent=log;$('run-log').classList.remove('hidden');}
   root.querySelector('.capture-main')!.scrollTop=scroll;
   bindLibrary(captures,filters);
   bindStorage(api,job,fn=>void perform(fn),async text=>{remember();await refresh();message(text);});
+  bindDeleted(api,job,!!engine?.ready,fn=>void perform(fn),async text=>{remember();await refresh();message(text);});
   const engineSettings=$('engine-settings');
   engineSettings.onclick=()=>{
     settingsOpen=!settingsOpen;
@@ -148,6 +150,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   }
   if($('edit-capture'))$('edit-capture').onclick=()=>root.querySelector<HTMLButtonElement>('[data-stage=report]')?.click();
   if($('open-capture-map'))$('open-capture-map').onclick=()=>switchWorkflow('analyze');
+  bindDelete(selected,job,fn=>void perform(fn),async text=>{drafts.delete(selected!.id);selected=null;lastCapture='';await refresh();message(text);});
   if(practice)return;
   if(stage==='media'&&selected.files.some(f=>f.kind==='photo')){
     cleanup=mountPhotos(selected,api,v=>{if(selected){selected.excludedPhotos=v.excludedPhotos;selected.reviewRevision=v.reviewRevision;}});
@@ -185,7 +188,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
     const issues=selectedWarnings(selected!);
     if(issues.some(f=>['changed','missing'].includes(f.inspection?.state||'')))
       throw Error('A selected photo is missing or changed. Restore and recheck it, or exclude it in Media.');
-    if(issues.length&&!window.confirm(`${issues.length} selected photo(s) have file warnings. The engine may reject them or leave gaps. Continue with the selected files?`))return;
+    if(issues.length&&!window.confirm(`${count(issues.length,'selected photo')} ${issues.length===1?'has':'have'} file warnings. The engine may reject files or leave gaps. Continue with the selected files?`))return;
     const omitted=new Set((selected!.excludedPhotos||[]).map(f=>f.name));
     const low=engineShortage(engine?.engineSpace,selected!.files.filter(f=>!omitted.has(f.name)).reduce((n,f)=>n+f.size,0));
     if(low&&!window.confirm(low+' The run can fail or fill that drive. Continue anyway?'))return;
@@ -215,7 +218,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    a.duplicates&&a.duplicates+' repeated photo files by checksum. Avoid duplicate views.',
    a.pairedRaw.length&&a.pairedRaw.length+' RAW and JPEG pairs. Select inputs in Reconstruction.',
    a.rotated&&a.rotated+' rotated images. Reconcile orientation before marking.',
-   a.withoutTime&&a.withoutTime+' photos without capture time.',
+   a.withoutTime&&count(a.withoutTime,'photo')+' without capture time.',
    a.sizes.length>1&&'Mixed image dimensions. Check crop and shooting modes.',
    a.cameras.length>1&&'Multiple cameras. Verify camera groups and calibration.'
   ].filter(Boolean);
@@ -228,12 +231,12 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   <small>Raw XMP values. Confirm the units, solution codes, fix history and processing corrections in your receiver records.</small></details>`:''}</section>`;
  }
  function folderOf(id:string){return captures.find(x=>x.id===id)?.folder||engine?.storage?.[0]?.path||'';}
- function media(c:Capture){const photo=c.files.filter(f=>f.kind==='photo'),gps=photo.filter(f=>f.gps);return `<div class="capture-drop" id="capture-drop"><b>Drop your flight media here</b><p>Photos, videos, matching SRT files, ground control and field records. Originals are copied and checksummed.</p><button id="capture-add" class="primary">Choose files</button> <button id="capture-add-folder">Choose folder</button><small>Large files stream in chunks. Source files stay unchanged. Match video.mp4 with video.srt. Use Analyze for finished GeoTIFF maps. Import surveyed targets under Ground control.</small></div><div class="capture-metrics"><article><b>${photo.length}</b>photos</article><article><b>${c.files.filter(f=>f.kind==='video').length}</b>videos</article><article><b>${gps.length} / ${photo.length}</b>photos with readable GPS</article><article><b>${bytes(c.files.reduce((n,f)=>n+f.size,0))}</b>original media</article></div><p class="capture-folder">Originals are in ${esc((folderOf(c.id))+' · '+c.id.slice(0,8))}</p>${moveForm(engine?.storage||[],folderOf(c.id))}${photo.length&&gps.length<photo.length?'<p class="notice">Some photos have no readable GPS. Georeferencing may require ground control or a geo.txt file. A successful reconstruction alone does not establish position or accuracy.</p>':''}${photo.length?audit(c):''}${photo.length?'<section class="capture-map-section" id="spacing-review" tabindex="-1" aria-label="Photo spacing"></section>':''}<div class="media-table"><table><thead><tr><th>Original file</th><th>Type / camera</th><th>Dimensions</th><th>Size</th><th>GPS</th><th>Time / exposure</th><th>Camera XMP tags</th></tr></thead><tbody>${c.files.map(f=>`<tr title="SHA-256: ${f.sha256}"><td>${esc(f.name)}${f.metadataWarning?`<small>${esc(f.metadataWarning)}</small>`:''}</td><td>${esc(f.camera||f.kind)}</td><td>${f.width?f.width+' × '+f.height:'—'}</td><td>${bytes(f.size)}</td><td>${f.gps?'Present':'Not read'}</td><td>${esc(f.captured||'Unknown')}<small>${f.exposure?'1/'+Math.round(1/f.exposure)+' s':''} ${f.focalLength?f.focalLength+' mm':''}</small></td><td>${Object.keys(f.telemetry||{}).length?'<details><summary>'+Object.keys(f.telemetry!).length+' tags</summary>'+Object.entries(f.telemetry!).map(([k,v])=>esc(k)+' '+esc(v)).join('<br>')+'</details>':'Unknown'}</td></tr>`).join('')}</tbody></table></div>`;}
+ function media(c:Capture){const photo=c.files.filter(f=>f.kind==='photo'),gps=photo.filter(f=>f.gps);return `<div class="capture-drop" id="capture-drop"><b>Drop your flight media here</b><p>Photos, videos, matching SRT files, ground control and field records. Originals are copied and checksummed.</p><button id="capture-add" class="primary">Choose files</button> <button id="capture-add-folder">Choose folder</button><small>Large files stream in chunks. Source files stay unchanged. Match video.mp4 with video.srt. Use Analyze for finished GeoTIFF maps. Import surveyed targets under Ground control.</small></div><div class="capture-metrics"><article><b>${photo.length}</b>photos</article><article><b>${c.files.filter(f=>f.kind==='video').length}</b>videos</article><article><b>${gps.length} / ${photo.length}</b>photos with readable GPS</article><article><b>${bytes(c.files.reduce((n,f)=>n+f.size,0))}</b>original media</article></div><p class="capture-folder">Originals are in ${esc((folderOf(c.id))+' · '+c.id.slice(0,8))}</p>${moveForm(engine?.storage||[],folderOf(c.id))}${deleteForm()}${photo.length&&gps.length<photo.length?'<p class="notice">Some photos have no readable GPS. Georeferencing may require ground control or a geo.txt file. A successful reconstruction alone does not establish position or accuracy.</p>':''}${photo.length?audit(c):''}${photo.length?'<section class="capture-map-section" id="spacing-review" tabindex="-1" aria-label="Photo spacing"></section>':''}<div class="media-table"><table><thead><tr><th>Original file</th><th>Type / camera</th><th>Dimensions</th><th>Size</th><th>GPS</th><th>Time / exposure</th><th>Camera XMP tags</th></tr></thead><tbody>${c.files.map(f=>`<tr title="SHA-256: ${f.sha256}"><td>${esc(f.name)}${f.metadataWarning?`<small>${esc(f.metadataWarning)}</small>`:''}</td><td>${esc(f.camera||f.kind)}</td><td>${f.width?f.width+' × '+f.height:'—'}</td><td>${bytes(f.size)}</td><td>${f.gps?'Present':'Not read'}</td><td>${esc(f.captured||'Unknown')}<small>${f.exposure?'1/'+Math.round(1/f.exposure)+' s':''} ${f.focalLength?f.focalLength+' mm':''}</small></td><td>${Object.keys(f.telemetry||{}).length?'<details><summary>'+Object.keys(f.telemetry!).length+' tags</summary>'+Object.entries(f.telemetry!).map(([k,v])=>esc(k)+' '+esc(v)).join('<br>')+'</details>':'Unknown'}</td></tr>`).join('')}</tbody></table></div>`;}
  function processForm(){return `<div class="processing-form"><section><h2>Flight inputs</h2>${reviewSelection(selected!)}
    <label>Ground control source<select id="source-control">
    ${selected?.register||uploadedControl()?'<option value="">Select one source</option>':''}
    <option value="none">No ground control file</option>
-   ${selected?.register?`<option value="register" ${selected.register.error?'disabled':''}>Guided register · ${selected.register.control} controls</option>`:''}
+   ${selected?.register?`<option value="register" ${selected.register.error?'disabled':''}>Guided register · ${count(selected.register.control||0,'control')}</option>`:''}
    ${uploadedControl()?`<option value="uploaded">Original ${esc(uploadedControl()!.name)} · unreviewed</option>`:''}
    </select></label>
    <small>${esc(selected?.register?.error||'Only accepted control marks enter the guided file.')} ${selected?.register?.examples?'Training data. ':''}${uploadedControl()?'Uploaded control is passed through as supplied. Verify all roles and references.':''}</small>
@@ -250,9 +253,9 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    <button id="capture-process" class="primary" ${!engine?.ready?'disabled':''}>Reconstruct this capture</button>
    <small>Use full WebODM for masks, multispectral or thermal options and task alignment.</small></section></div>`;}
  function optionInput(o:Option){const value=advanced[o.name];if(Array.isArray(o.domain))return `<select aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}">${o.domain.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select>`;return `<input aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}" type="${o.type==='bool'?'checkbox':['int','float'].includes(o.type)?'number':'text'}" ${o.type==='bool'&&value?'checked':''} value="${esc(value)}" step="any">`;}
- function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div><progress max="100" value="${r.status==='Completed'?100:Math.max(0,Math.min(100,(r.progress||0)*100))}"></progress><p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+r.control.supplied+' targets':''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
+ function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div><progress max="100" value="${r.status==='Completed'?100:Math.max(0,Math.min(100,(r.progress||0)*100))}"></progress><p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+count(r.control.supplied,'target'):''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
  ${r.engineReview?.messages?.length?`<section class="run-review"><b>Review before measuring</b><ul>${r.engineReview.messages.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section>`:''}
- ${r.omittedPhotos?.length?`<details><summary>${r.omittedPhotos.length} originals omitted from this run</summary>${r.omittedPhotos.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
+ ${r.omittedPhotos?.length?`<details><summary>${count(r.omittedPhotos.length,'original')} omitted from this run</summary>${r.omittedPhotos.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.photoWarnings?.length?`<details><summary>${r.photoWarnings.length} file warnings accepted for this run</summary>${r.photoWarnings.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.upstreamChanged||r.restarts?.length?'<p class="notice">Upstream task changed. Reopen each output as a new snapshot to review the current version.</p>':''}<div class="run-actions">${(r.assets||[]).filter(a=>['orthophoto.tif','dsm.tif','dtm.tif'].includes(a)).map(a=>`<button class="primary" data-cache="${esc(a)}" data-run="${r.id}">${icon('analyze')}Analyze ${a==='orthophoto.tif'?'map':a.split('.')[0].toUpperCase()}</button>`).join('')}</div>
  <div class="run-actions"><button data-log="${r.id}" ${r.engineRemoved?'disabled':''}>Processing log</button><button data-control="cancel" data-run="${r.id}" ${!['Queued','Processing'].includes(r.status)?'disabled':''}>Cancel run</button><button data-control="restart" data-run="${r.id}" ${r.engineRemoved||!['Failed','Canceled','Completed'].includes(r.status)?'disabled':''}>Restart run</button>${r.task&&!r.engineRemoved?`<button data-control="remove" data-run="${r.id}" ${!engine?.ready||!['Failed','Canceled','Completed','Upload failed'].includes(r.status)?'disabled':''}>Remove engine copy</button>`:''}</div>${r.engineRemoved?'<p class="notice">The engine copy of this run was removed. Originals, settings and maps saved in Analyze are still here.</p>':''}<div class="asset-grid">${(r.assets||[]).map(a=>`<label class="asset-choice"><input type="checkbox" data-delivery-asset="${esc(a)}" data-run="${r.id}" ${['orthophoto.tif','dsm.tif','dtm.tif','report.pdf'].includes(a)?'checked':''}><button data-asset="${esc(a)}" data-run="${r.id}">↓ ${esc(a)}</button></label>`).join('')||(r.engineRemoved?'':'<p>No completed outputs recorded yet.</p>')}</div>${r.status==='Completed'&&r.assets?.length?`<button class="primary" data-delivery="${r.id}">Build private archive with selected outputs</button>`:''}</article>`).join('')||'<div class="empty">No reconstruction runs yet. Add media and choose Reconstruction.</div>'}<pre id="run-log" class="run-log hidden"></pre>`;}
@@ -291,7 +294,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    }
    drafts.delete(id);await refresh();
    const present=check.present.length,skipped=check.unsupported.length,repaired=check.repairs.length;
-   message(`Imported ${done} files to ${check.folder}. Source files are unchanged.`
+   message(`Imported ${count(done,'file')} to ${check.folder}. Source files are unchanged.`
      +(repaired?` ${repaired} damaged or missing original${repaired===1?'':'s'} restored and matched by checksum.`:'')
      +(present?` ${present} already in this capture, matched by name and size.`:'')+(skipped?` Skipped ${skipped} unsupported files.`:''));
  }

@@ -5,7 +5,7 @@ export type CaptureEntry={
  folder?:string;practice:boolean;observationCount:number|null;
  runs:{id:string;status:string;progress?:number|null;assets?:string[]}[];
 };
-export type CaptureIndex={entries:CaptureEntry[];unavailable:number};
+export type CaptureIndex={entries:CaptureEntry[];unavailable:number;deleted:number};
 export function dateLabel(c:CaptureEntry){
  if(c.cameraDates.length)return c.cameraDates.join(' – ');
  if(c.mapDates.length)return c.mapDates.at(-1)!;

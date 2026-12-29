@@ -6,6 +6,8 @@ export type Frame={epsg:number;unit:string;vertical:string;verticalName:string;g
 export const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 export const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export const val=(id:string)=>$<HTMLInputElement>(id)?.value??'';
+/** "1 photo", "2 photos". Pass the plural when it is not a plain s. */
+export const count=(n:number,one:string,many=one+'s')=>n.toLocaleString()+' '+(n===1?one:many);
 export const numberText=(v:number|null|undefined,d=2)=>v==null?'Unknown':v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 export const options=(items:[string,string][],selected='')=>items.map(([k,name])=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${esc(name)}</option>`).join('');
 export const fmtUnit=(unit:string)=>({'m':'m','ft':'ft','us-ft':'US ft'}[unit]||'unknown');
