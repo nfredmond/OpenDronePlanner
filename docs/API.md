@@ -97,6 +97,8 @@ Download kinds `report` and `packet` contain private processing records. `asset`
 
 After a successful move between volumes, check the result for an optional `warning`. A warning means the new location is active but cleanup of the earlier folder could not be confirmed. Show the warning and its path. Verify the destination before clearing any remaining copy. A retry will never clear an existing `.odp-moving` or `.odp-moved` entry for that move.
 
+An incomplete switch or failed destination check returns an error with recovery locations. Keep those copies. When both drives still match and the earlier copy is intact, the service can return it to its original location and retain the unverified destination in `.odp-moving`.
+
 ### Deleted captures
 
 An older pre-release folder has `legacy: true`. Confirm `upgrade` with `place` and `entry` to give the folder a unique identifier. This job returns the updated list. It preserves an incomplete erase and leaves the deletion date unknown. If the older record cannot be identified, recover the files by hand.

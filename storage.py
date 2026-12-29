@@ -171,6 +171,56 @@ def check_move_copy(folder, verified, expected, directories):
         raise ValueError('The copy does not match. Check both folders.')
 
 
+class MoveRecoveryError(ValueError):
+    """A switch failed. Keep all remaining folders for recovery."""
+
+
+def switch_copy(source, target, work, old, original, staged, check_locations, verified, last, last_dirs):
+    """Keep capture and map writers out until both renames and the final comparison have finished."""
+    def return_to_stage():
+        check_locations()
+        if not directory(work.parent) or os.path.lexists(work) or not os.path.samestat(staged, plain(target)):
+            raise ValueError('The destination changed.')
+        shift(target, work)
+
+    shift(work, target)
+    try:
+        shift(source, old)
+    except ValueError:
+        try:
+            return_to_stage()
+        except (OSError, ValueError) as error:
+            raise MoveRecoveryError(f'Move incomplete. Keep both copies at {source} and {target}. '
+                                    'Check the drives before reopening the capture.') from error
+        raise
+    try:
+        check_locations()
+        if (not directory(old.parent) or not os.path.samestat(original, plain(old)) or
+                not os.path.samestat(staged, plain(target)) or listing(old) != last):
+            raise ValueError('A folder changed during the switch.')
+    except (OSError, ValueError) as error:
+        raise MoveRecoveryError(f'Move incomplete. Reconnect the drives and verify the earlier folder at {old} '
+                                f'and the destination at {target}. Keep both copies.') from error
+    try:
+        check_move_copy(target, verified, last, last_dirs)
+    except (OSError, ValueError) as error:
+        # A failed destination must not appear as a successfully moved capture.
+        try:
+            return_to_stage()
+        except (OSError, ValueError) as rollback:
+            raise MoveRecoveryError(f'Move incomplete. The destination at {target} failed verification. '
+                                    f'The earlier copy is at {old}. Keep both copies.') from rollback
+        try:
+            if os.path.lexists(source):
+                raise ValueError('The original location is occupied.')
+            shift(old, source)
+        except ValueError as rollback:
+            raise MoveRecoveryError(f'Move incomplete. The earlier copy is at {old}. '
+                                    f'The unverified copy is at {work}. Keep both copies.') from rollback
+        raise MoveRecoveryError(f'Move incomplete. The original is back at {source}. '
+                                f'Check the unverified copy at {work} before moving again.') from error
+
+
 def verified_copy(source, target):
     """Read the written bytes back and compare them with the source."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -440,12 +490,9 @@ class Storage:
                 check_work()
                 old.parent.mkdir(exist_ok=True, mode=0o700)
                 move_slot(old)
-                shift(work, target)
-                try:
-                    shift(source, old)
-                except ValueError:
-                    shift(target, work)
-                    raise
+                switch_copy(source, target, work, old, original, staged, check_locations, verified, last, last_dirs)
+        except MoveRecoveryError:
+            raise
         except (OSError, ValueError) as error:
             try:
                 check_locations()
@@ -466,7 +513,6 @@ class Storage:
             if (not directory(old.parent) or not os.path.samestat(original, plain(old)) or
                     not os.path.samestat(staged, plain(target)) or listing(old) != last):
                 raise ValueError('The folders changed after copying.')
-            check_move_copy(target, verified, last, last_dirs)
             clear_tree(old)
         except (OSError, ValueError):
             return target, True, f'Files may remain at {old}. Verify the new capture before clearing the earlier copy.'

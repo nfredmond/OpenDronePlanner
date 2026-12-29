@@ -57,7 +57,7 @@ if __name__=='__main__':
         ('destroy unexpected file','storage.py','if listing(work).keys() - started:', 'if False:',moves,False),
         ('remove source after destination loss','storage.py','check_move_copy(target, verified, last, last_dirs)','pass',moves,False),
         ('silent leftovers','storage.py','            clear_tree(old)','            pass',moves,False),
-        ('half move','storage.py',"                except ValueError:\n                    shift(target, work)\n                    raise","                except ValueError:\n                    raise",moves,False),
+        ('half move','storage.py',"        shift(target, work)","        pass",moves+'.test_blocked_switch_puts_everything_back',False),
         ('delete control','storage.py','Bind consent','Tie consent',deletes,True),
         ('restore over a capture','storage.py',"if any(os.path.lexists(folder/cid) for folder in self.folders()):","if False:",deletes,False),
         ('wrong drive','storage.py',"or copies[0][0] != place","",deletes,False),

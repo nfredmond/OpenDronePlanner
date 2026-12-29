@@ -1,5 +1,6 @@
 """Synthetic captures across storage folders. No external drives, live media or controller access."""
 import io
+from contextlib import contextmanager
 import os
 import stat
 import subprocess
@@ -272,18 +273,76 @@ class MoveTests(StorageCase):
         self.assertEqual(self.contents(self.target), before)
         self.assertEqual(self.contents(previous), before)
 
-    def test_destination_changed_during_switch_preserves_earlier_copy(self):
+    def check_interrupted_switch(self, missing):
         before = self.contents(self.source)
         previous = self.source.parent/'.odp-moved'/self.cid
+        staged = self.target.parent/'.odp-moving'/self.cid
         real = storage.shift
         def switch(source, target):
             real(source, target)
             if target == previous:
-                (self.target/'media/a.jpg').unlink()
-        with patch.object(storage, 'shift', side_effect=switch):
-            result = self.move()
-        self.assertIn(str(previous), result.get('warning', ''))
+                (self.target/missing).unlink()
+        with patch.object(storage, 'shift', side_effect=switch), \
+                self.assertRaisesRegex(ValueError, 'Move incomplete') as error:
+            self.move()
+        self.assertIn(str(self.source), str(error.exception))
+        self.assertIn(str(staged), str(error.exception))
+        self.assertEqual(self.contents(self.source), before)
+        self.assertEqual(self.p.capture_path(self.cid), self.source)
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.contents(staged), {k:v for k,v in before.items() if k != missing})
+
+    def test_destination_photo_missing_after_switch(self):
+        self.check_interrupted_switch('media/a.jpg')
+
+    def test_destination_record_missing_after_switch(self):
+        self.check_interrupted_switch('capture.json')
+
+    def test_destination_disconnected_after_switch(self):
+        before = self.contents(self.source)
+        previous = self.source.parent/'.odp-moved'/self.cid
+        real = storage.shift
+        def disconnect(source, target):
+            real(source, target)
+            if target == previous:
+                (self.target.parent/MARKER).rename(self.drive/'removed-marker')
+        with patch.object(storage, 'shift', side_effect=disconnect), \
+                self.assertRaisesRegex(ValueError, 'Move incomplete') as error:
+            self.move()
+        self.assertIn(str(previous), str(error.exception))
+        self.assertIn(str(self.target), str(error.exception))
         self.assertEqual(self.contents(previous), before)
+        self.assertEqual(self.contents(self.target), before)
+
+    def test_failed_rollback_names_both_active_folders(self):
+        before = self.contents(self.source)
+        real = storage.shift
+        def blocked(source, target):
+            if source in (self.source, self.target):
+                raise ValueError('synthetic lock')
+            real(source, target)
+        with patch.object(storage, 'shift', side_effect=blocked), \
+                self.assertRaisesRegex(ValueError, 'Move incomplete') as error:
+            self.move()
+        self.assertIn(str(self.source), str(error.exception))
+        self.assertIn(str(self.target), str(error.exception))
+        self.assertNotIn('.odp-moving', str(error.exception))
+        self.assertEqual(self.contents(self.source), before)
+        self.assertEqual(self.contents(self.target), before)
+
+    def test_inspection_save_as_soon_as_custody_ends(self):
+        import photo_review
+        original = self.p.read(self.cid)['files'][0]
+        @contextmanager
+        def custody():
+            with self.p.lock:
+                yield
+            # Model a waiting inspection acquiring the lock immediately after the switch.
+            photo_review.scan(self.p, dict(id=self.cid, name=original['name'], sha256=original['sha256']))
+        result = self.p.move(dict(id=self.cid, place=self.place), custody())
+        self.assertNotIn('warning', result)
+        self.assertIn('inspection', self.p.read(self.cid)['files'][0])
+        self.assertFalse((self.source.parent/'.odp-moved').exists())
 
     def test_unexpected_file_during_move_is_preserved(self):
         before = self.contents(self.source)

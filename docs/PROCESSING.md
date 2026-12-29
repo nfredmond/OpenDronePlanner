@@ -151,7 +151,7 @@ Captures on a disconnected drive are hidden until it returns. If the chosen fold
 
 To move a capture, open **Media**, choose a folder under **Move this capture to** and select **Move capture**. Between drives, ODP copies each file, reads it back and compares checksums. It removes the earlier copy last. If a file is in use, the space is short or a comparison fails, the original stays where it was. Keep the drive connected until the app reports the new location.
 
-If the app reports that files may remain, the new folder is active. Keep both copies until you verify the originals, maps and project records. A previous move can leave files in `.odp-moving` on the destination or `.odp-moved` on the source. The app identifies the folder and stops before reusing it. Back up the folder outside the library and compare its contents before clearing it.
+If the app reports that files may remain, the new folder is active. If it reports **Move incomplete**, keep both folders and check the paths in the message before reopening the capture. Reconnect any missing drive. A previous move can leave files in `.odp-moving` on the destination or `.odp-moved` on the source. The app stops before reusing that folder. Back it up outside the library and verify the originals, maps and project records before clearing it.
 
 To delete a capture, open **Media** and select **Delete capture**. This moves the capture to **Deleted captures** on the same drive. It still uses space. Finish any import first. After an abandoned upload, wait 30 seconds. If the app cannot confirm a run has stopped, start the engine and check the run.
 
