@@ -199,3 +199,5 @@ dialog::backdrop{background:rgba(9,31,44,.48)}
  .stat b{font-size:13px}
  .stat span{font-size:8px}
 }
+
+#panel .profile-needed{display:inline-block;background:#fff1d5;color:#81400d;font-size:12px;font-weight:650;padding:5px 8px;border-radius:5px}

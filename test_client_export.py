@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import re
 import sqlite3
 import struct
 import zipfile
@@ -98,6 +99,15 @@ class HandoffTests(MapCase):
         with self.assertRaisesRegex(ValueError,'changed'):
             self.op('client',review=contents['review'],**self.body)
         self.assertFalse(self.processing.delivery_lock.locked())
+
+    def test_report_separates_labels_on_reused_outlines(self):
+        repeat=self.measure(self.p)
+        body=self.body|dict(checks=None,measurements=[self.area['id'],repeat['id']],revision=self.op('read')['revision'])
+        html=self.report(**body).decode('utf8')
+        pins=re.findall(r'<g transform="translate\(([^)]+)\)"><circle r="20"',html)
+        self.assertEqual(len(set(pins)),2)
+        polygons=re.findall(r'<polygon points="([^"]+)"',html)
+        self.assertEqual(len(set(polygons)),1)
 
     def test_report_leads_with_sample_counts_and_scope(self):
         html=self.report(**self.body).decode('utf8')

@@ -133,7 +133,9 @@ export function delivery(host:HTMLElement,api:Api,doc:Catalog,p:Product,rows:Obs
    act('ship-zip',async()=>{
      say('Verifying sources and preparing the handoff…');
      const result=await mapJob<{id:string;size:number}>(api,'client',{...form,review:summary.review});
+     if(version!==serial||!host.isConnected)return;
      const ticket=await api<{url:string}>('processing/download-ticket',{id:doc.id,kind:'client',delivery:result.id});
+     if(version!==serial||!host.isConnected)return;
      const a=document.createElement('a');a.href=ticket.url;a.download='client-map-review.zip';a.click();
      say('Client ZIP prepared · '+humanSize(result.size)+'. Open report.html to print or save a PDF.');
    });

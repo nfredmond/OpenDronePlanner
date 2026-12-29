@@ -48,7 +48,7 @@
 .map-inspector .small-head,.eyebrow{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#516d7a;font-weight:700}
 .map-inspector .section-line{margin:0 0 10px;align-items:start}
 .map-inspector .check{display:flex;align-items:flex-start;gap:8px;line-height:1.45;font-size:13px;cursor:pointer;margin:13px 0}
-.map-inspector .check input{width:16px;height:16px;flex:none;margin:2px 0}
+.map-inspector .check input[type=checkbox]{width:16px;height:16px;min-height:16px;padding:0;flex:none;margin:2px 0;accent-color:var(--green)}
 .studio .wide{width:100%;justify-content:center;margin:9px 0 13px}
 .map-inspector button{font-size:13px;white-space:normal}
 .map-inspector .wide{padding:11px 12px}
@@ -135,7 +135,7 @@
 .repeat-layers small{display:block;margin:3px 0}
 .repeat-layers code{font-size:11px;overflow-wrap:anywhere}
 #repeat-message{font-size:13px;margin:12px 0;overflow-wrap:anywhere}
-#map-repeat{margin-top:7px}
+#map-repeat.wide{margin-top:7px}
 .report-frame{width:min(1100px,95vw);height:94vh;max-height:94vh;padding:15px;overflow:hidden;border-radius:9px}
 .report-frame .section-line{margin:0 0 8px}.report-frame iframe{border:none;width:100%;height:calc(100% - 46px)}
 @media(max-width:1270px){

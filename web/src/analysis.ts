@@ -57,6 +57,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  function canLeave(){
    if(working)return false;
    if(!dirty)return true;
+   if(tool==='send')return window.confirm('Leave Deliver? The form will reset. Downloaded files and saved observations will stay on this computer.');
    return window.confirm('Leave this tool and discard the unsaved changes? Saved observations will remain.');
  }
  function reset(){
@@ -354,7 +355,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    if(tool==='checks'){
      if(!targetList()?.length||current?.kind!=='ortho'||!picks[activeCheck])return;
      if(!view.nativeAt(pos)){
-       view.focus(pos,Math.max(view.zoom,1.5,Math.max(...view.size)/1800));say('Zoomed to this area. Wait for the native cells, then mark the target center again.');return;
+       view.focus(pos,Math.max(view.zoom,1.5,Math.max(...view.size)/1800));say('Zoomed in. Once the image is sharp, click the center of the target to mark it.');return;
      }
      picks[activeCheck]={id:picks[activeCheck].id,pixel:pos};dirty=true;showPick();say('');view.paint();
    }else if(tool==='records'){
@@ -404,7 +405,8 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        <p>Later minus earlier. Positive means gain, negative means loss. Only common valid coverage is sampled.</p>
        ${kind==='change'?patch.length?`<label>Unchanged-ground test<select id="obs-stable">${options(patch.map(r=>[r.id,r.title+' · '+labelOutcome(r)]))}</select></label>
        <label><span>Detection threshold · <span data-unit>m</span></span><input id="obs-threshold" type="number" min="0" step="any" placeholder="Based on project uncertainty"></label>
-       <small>Must cover the unchanged-ground RMS. Include uncertainty from both dates. Smaller differences are excluded from volume totals.</small>`:
+       <small>Include uncertainty from both dates. The threshold must cover the unchanged-ground RMS. Differences at or below it do not count toward volume.</small>
+       ${current?.source.type==='example'?'<p class="draft-box">For this synthetic yard, try 0.12 m (about 0.39 ft). Choose a threshold from your own survey evidence on a real site.</p>':''}`:
         warning('Save a stable area for this pair first.'):''}`:
        warning('Use two dates of the same surface type with matching, declared grid, realization, height datum and geoid. Choose the later surface above.');
      if($('obs-prior'))$('obs-prior').onchange=()=>{earlierId=val('obs-prior');comparison();};
@@ -502,7 +504,12 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      <label>Reason for omission<input id="check-omit" maxlength="160" value="${esc(observation.reason)}" placeholder="Obstructed or outside coverage"></label>
      <div class="studio-actions"><button id="check-prev" ${activeCheck===0?'disabled':''}>Previous</button><button id="check-clear">Clear</button>
      <button id="check-next" ${activeCheck===picks.length-1?'disabled':''}>Next ${icon('arrow',15)}</button></div>`;
-   const next=(i:number)=>{activeCheck=i;showPick();const point=picks[i].pixel;if(point)view?.focus(point);};
+   const next=(i:number)=>{
+     activeCheck=i;showPick();say('');
+     const point=picks[i].pixel;
+     if(point)view?.focus(point);
+     else if(current?.source.type==='example')view?.fit();
+   };
    $('check-point').onchange=()=>next(Number(val('check-point')));
    $('check-omit').oninput=()=>{
      const prev=!!picks[activeCheck].pixel;
@@ -548,7 +555,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
        </select></label>`:''}
      ${need?warning(need)+'<button id="check-register">Open ground control</button>':
      `${exploratory?warning('Private comparison of reference points. These results cannot verify accuracy and stay out of client reports.'):''}
-      <p>${ortho?'Mark each visible target before viewing differences. Use the original cells.':'Height-only assessment at the registered locations.'}</p>
+      <p>${!ortho?'Height-only assessment at the registered locations.':p.source.type==='example'?
+        'Find the orange ring described below. Click to zoom in, then click the checkerboard center. Choose Next for the next target.':
+        'Mark each visible target before viewing differences. Use the full-resolution image.'}</p>
       ${reg!.warnings.length?warning(reg!.warnings.join(' ')):''}
       ${ortho?'<div class="draft-box" id="check-draft"></div>':`<p>${targets.length} selected points. Missing heights and invalid cells are counted separately.</p>`}
       ${grids.length?`<label>Height comparison<select id="check-surface">${options([...(ortho?[['','Horizontal only'] as [string,string]]:[]),...allProducts(grids)])}</select></label>
@@ -575,6 +584,18 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    bindLimits(()=>{dirty=true;});
    for(const id of ['check-reviewer','check-declare','check-surface'])if($(id))$(id).oninput=()=>{dirty=true;};
    act('check-save',()=>run(async()=>{
+     const missing=ortho?picks.findIndex(p=>!p.pixel&&!p.reason?.trim()):-1;
+     if(missing>=0){
+       activeCheck=missing;showPick();
+       if(p.source.type==='example')view?.fit();
+       $('check-point').focus();say('Mark '+picks[missing].id+' or give a reason for leaving it out.',true);return;
+     }
+     const reviewer=$<HTMLInputElement>('check-reviewer');
+     if(!reviewer.value.trim())return needValue(reviewer,'Enter a reviewer name for this record.');
+     const declaration=$<HTMLInputElement>('check-declare');
+     if(declaration&&!declaration.checked){
+       declaration.focus();say('Only continue if these points were left out of fitting, calibration and tuning.',true);return;
+     }
      say(exploratory?'Verifying map and comparing references…':'Checking source identity, holdouts and coverage…');
      const result=await post<{observation:Check}>(exploratory?'references':'check',{product:p.id,revision:doc!.revision,register:reg.id,
        reviewer:val('check-reviewer'),surface:val('check-surface')||null,picks,

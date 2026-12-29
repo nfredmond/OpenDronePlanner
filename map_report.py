@@ -95,11 +95,30 @@ def figure(p,path,rows,check):
     def at(pos):
         x,y=rasters.to_pixel(p,pos)
         return ox+x*scale,oy+y*scale
+    step=scale_step(w*.24*p['resolution']/scale)
+    length=step*scale/p['resolution']
+    labels=[]
+    leaders=[]
+    occupied=set()
+
     def pin(x,y,label,fill):
         size = 21 if len(str(label))<3 else 17 if len(str(label))==3 else 14
+        # Reused outlines often start at exactly the same point. Offset only the label.
         cx,cy=min(vw-22,max(22,x)),min(vh-22,max(22,y))
-        return (f'<g transform="translate({cx:.2f},{cy:.2f})"><circle r="20" fill="{fill}" stroke="white" stroke-width="2.5"/>'
-                f'<text y="{size*.35:.2f}" text-anchor="middle" font-weight="700" font-size="{size}" fill="white">{e(label)}</text></g>')
+        for dx,dy in ((0,0),(46,0),(-46,0),(0,-46),(0,46),(46,-46),(-46,-46),(46,46),(-46,46)):
+            px,py=cx+dx,cy+dy
+            if not (22 <= px <= vw-22 and 22 <= py <= vh-22):
+                continue
+            if (px < 34+max(length+26,130) and py > vh-86) or math.hypot(px-vw+35,py-44)<49:
+                continue
+            if all(math.hypot(px-a,py-b)>=44 for a,b in occupied):
+                cx,cy=px,py
+                break
+        occupied.add((cx,cy))
+        if math.hypot(cx-x,cy-y)>20:
+            leaders.append(f'<path d="M{x:.2f},{y:.2f} L{cx:.2f},{cy:.2f}" stroke="{fill}" stroke-width="2"/>')
+        labels.append(f'<g transform="translate({cx:.2f},{cy:.2f})"><circle r="20" fill="{fill}" stroke="white" stroke-width="2.5"/>'
+                      f'<text y="{size*.35:.2f}" text-anchor="middle" font-weight="700" font-size="{size}" fill="white">{e(label)}</text></g>')
     shapes=[]
     for obs in rows:
         points=[at(pos) for pos in obs['coordinates']]
@@ -109,14 +128,12 @@ def figure(p,path,rows,check):
             shapes.append(f'<{t} points="{coords}" fill="none" stroke="#112f40" stroke-width="5"/>')
             shapes.append(f'<{t} points="{coords}" fill="#32d9c2" fill-opacity="{0 if t=="polyline" else .18}" stroke="#75fce2" stroke-width="3"/>')
         x,y=points[0]
-        shapes.append(pin(x,y,obs['number'],'#00695e'))
+        pin(x,y,obs['number'],'#00695e')
     if check:
         for i,row in enumerate(check['rows'],1):
             if 'observedE' in row:
                 x,y=at([row['observedE'],row['observedN']])
-                shapes.append(pin(x,y,'C'+str(i),'#235db4'))
-    step=scale_step(w*.24*p['resolution']/scale)
-    length=step*scale/p['resolution']
+                pin(x,y,'C'+str(i),'#235db4')
     legend=[]
     if rows:
         legend.append('<b>1 · Observations</b>')
@@ -132,7 +149,7 @@ def figure(p,path,rows,check):
               f'{n(high)} {unit}. Colors saturate outside this range.</p>')
     return f"""<figure><svg class="map" role="img" aria-label="Map with numbered observations and grid north" viewBox="0 0 {vw} {vh}">
     <image href="{uri}" x="{ox}" y="{oy}" width="{w}" height="{h}" preserveAspectRatio="none"/>
-    {''.join(shapes)}
+    {''.join(shapes+leaders+labels)}
     <g transform="translate(12,{vh-64})"><rect width="{max(length+26,130)}" height="52" rx="5" fill="#102c3e" opacity=".9"/>
     <text x="12" y="25" fill="white" font-size="21">{step:g} m</text><path d="M12,32 v7 h{length} v-7" stroke="white" stroke-width="3" fill="none"/></g>
     <g transform="translate({vw-35},44)"><circle r="25" fill="#102c3e" opacity=".88"/><path d="M0,-9 L-9,15 L0,10 L9,15 Z" fill="white"/>

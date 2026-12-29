@@ -107,7 +107,16 @@
     const [x,y] = screen(item.points[0]);
     if (x < -20 || y < -20 || x > width+20 || y > height+20) return;
     const radius = active ? 17 : 14;
-    pins.push({x,y,key:item.key});
+    // Keep nearby numbers individually selectable without changing the measured shape.
+    const offset = [0,36,-36,72,-72].find(d => x+d>=radius && x+d<=width-radius &&
+      !pins.some(p => Math.hypot(p.x-x-d,p.y-y)<35)) || 0;
+    pins.push({x:x+offset,y,key:item.key});
+    ctx.save();
+    if (offset) {
+      ctx.strokeStyle='#102e3f';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+offset,y);ctx.stroke();
+      ctx.translate(offset,0);
+    }
     ctx.beginPath();
     ctx.arc(x,y,radius,0,Math.PI*2);
     ctx.fillStyle = active ? '#ffc353' : item.kind === 'check' ? '#1954a3' : '#005848';
@@ -117,6 +126,7 @@
     ctx.fillStyle = active ? '#102e3f' : 'white';
     ctx.font = 'bold '+(item.key.length>3 ? 9 : 12)+'px system-ui';
     ctx.fillText(item.key,x,y,2*radius-3);
+    ctx.restore();
   }
   function draw() {
     frame = 0;
