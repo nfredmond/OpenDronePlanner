@@ -132,23 +132,50 @@ def engine_warning(space, size):
             "Reuse of space inside Docker's own disk is not counted.")
 
 
-def listing(folder):
-    """Size and time of every regular file, by relative path."""
+def file_state(info):
+    return info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_dev, info.st_ino
+
+
+def listing(folder, directories=None):
+    """Size and time of every regular file, including its identity. Never skip an unreadable subtree."""
     rows = {}
-    for path in sorted(folder.rglob('*')):
-        if path.is_symlink():
-            raise ValueError('This capture contains a link: '+path.name+'. Move it by hand.')
-        if path.is_file():
-            stat = path.stat()
-            rows[path.relative_to(folder).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    def visit(parent):
+        for path in sorted(parent.iterdir()):
+            info = plain(path)
+            name = path.relative_to(folder).as_posix()
+            if stat.S_ISDIR(info.st_mode):
+                if directories is not None:
+                    directories.add(name)
+                visit(path)
+            elif stat.S_ISREG(info.st_mode):
+                rows[name] = file_state(info)
+            else:
+                raise ValueError('The capture contains a special file. Check it before moving this capture.')
+    if not directory(folder):
+        raise ValueError('The capture folder is unavailable.')
+    visit(folder)
     return rows
+
+
+def move_slot(path):
+    """An interrupted move may hold the only remaining copy. Never reuse its folder."""
+    if directory(path.parent) and os.path.lexists(path):
+        raise ValueError(f'An earlier move left files at {path}. Back them up and check both copies before moving again.')
+
+
+def check_move_copy(folder, verified, expected, directories):
+    """Catch a changed file, an incomplete read or a missing empty folder before removing originals."""
+    copied_dirs = set()
+    if (listing(folder, copied_dirs) != verified or copied_dirs != directories or
+            verified.keys() != expected.keys() or any(row[0] != expected[name][0] for name, row in verified.items())):
+        raise ValueError('The copy does not match. Check both folders.')
 
 
 def verified_copy(source, target):
     """Read the written bytes back and compare them with the source."""
     target.parent.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
-    with source.open('rb') as reader, target.open('wb') as writer:
+    with source.open('rb') as reader, target.open('xb') as writer:
         while block := reader.read(4*1024**2):
             digest.update(block)
             writer.write(block)
@@ -321,69 +348,130 @@ class Storage:
     def move(self, cid, ident, guard, note=lambda text: None):
         """Copy, compare every byte, then switch. The source is removed last."""
         with self.lock:
-            rows = [(p['id'], Path(p['path']), p['state']) for p in self.status()]
-            root = next((path for key, path, state in rows if key == ident and state == 'ready'), None)
+            places = dict(self.connected())
+            root = places.get(ident)
             if root is None:
                 raise ValueError('Choose a connected storage folder.')
             source = self.path(cid)
+            origin = next((key for key, path in places.items() if path == source.parent), None)
+            if not origin:
+                raise ValueError('The capture storage folder changed. Reconnect the original drive.')
         target = root/cid
         if source.parent == root:
             raise ValueError('This capture is already in that folder.')
-        if target.exists():
-            raise ValueError('That folder already holds a capture with this identifier.')
-        root.mkdir(parents=True, exist_ok=True)
-        old = source.parent/'.odp-moved'/cid
+        if ident == 'default':
+            root.mkdir(mode=0o700, exist_ok=True)
+        roots = [(key, places[key], plain(places[key])) for key in (origin, ident)]
+        original = plain(source)
+
+        def check_locations():
+            current = dict(self.connected())
+            for key, path, expected in roots:
+                if current.get(key) != path or not os.path.samestat(expected, plain(path)):
+                    raise ValueError('A storage folder changed during the move. Reconnect the original drive.')
+
+        def check_switch():
+            check_locations()
+            if not os.path.samestat(original, plain(source)) or self.path(cid) != source:
+                raise ValueError('The source capture changed during the move. Check both folders.')
+            if os.path.lexists(target):
+                raise ValueError('That folder already holds a capture with this identifier.')
+
+        check_switch()
         if os.stat(source).st_dev == os.stat(root).st_dev:
             with guard, self.lock:
+                check_switch()
                 shift(source, target)
-            return target, False
-        first = listing(source)
+            return target, False, ''
+
+        work, old = root/'.odp-moving'/cid, source.parent/'.odp-moved'/cid
+        move_slot(work)
+        move_slot(old)
+        first_dirs = set()
+        first = listing(source, first_dirs)
         size = sum(row[0] for row in first.values())
         if free_bytes(root) < size+MARGIN:
             raise ValueError(f'This capture needs {size_text(size)} plus a 1 GB reserve. {root} has {size_text(free_bytes(root))} free.')
-        work = root/'.odp-moving'/cid
-        if work.exists():
-            shutil.rmtree(work)
+        def check_work():
+            if not directory(work.parent) or not os.path.samestat(staged, plain(work)):
+                raise ValueError('The temporary copy changed during the move. Check both folders.')
+
+        verified, started = {}, set()
+        def copy(name):
+            check_work()
+            dest = work/name
+            if os.path.lexists(dest):
+                raise ValueError('An unexpected file is in the temporary copy. Check both folders.')
+            started.add(name)
+            verified_copy(source/name, dest)
+            verified[name] = file_state(plain(dest))
+
+        work.parent.mkdir(exist_ok=True, mode=0o700)
+        move_slot(work)
+        work.mkdir(mode=0o700)
+        staged = plain(work)
         try:
-            work.mkdir(parents=True, mode=0o700)
             done = 0
             for name, row in first.items():
                 note(f'Copying and checking {size_text(done)} of {size_text(size)}')
-                verified_copy(source/name, work/name)
+                copy(name)
                 done += row[0]
             with guard, self.lock:
+                check_switch()
+                check_work()
                 # Bring over anything saved while the large files were copied.
-                last = listing(source)
+                last_dirs = set()
+                last = listing(source, last_dirs)
                 changed = [name for name, row in last.items() if first.get(name) != row]
                 if sum(last[name][0] for name in changed) > LATE:
                     raise ValueError('This capture changed during the move. Nothing was moved. Try again when imports and exports finish.')
-                for name in first.keys()-last.keys():
+                for name in (first.keys()-last.keys()) | (first.keys() & set(changed)):
                     (work/name).unlink()
+                    del verified[name]
+                for name in sorted(first_dirs-last_dirs, reverse=True):
+                    if directory(work/name):
+                        (work/name).rmdir()
+                for name in sorted(last_dirs):
+                    (work/name).mkdir(exist_ok=True)
                 for name in changed:
-                    verified_copy(source/name, work/name)
-                for folder in source.rglob('*'):
-                    if folder.is_dir():
-                        (work/folder.relative_to(source)).mkdir(parents=True, exist_ok=True)
-                if {name: row[0] for name, row in listing(work).items()} != {name: row[0] for name, row in last.items()}:
-                    raise ValueError('The copy does not match. Nothing was moved.')
-                old.parent.mkdir(exist_ok=True)
-                if old.exists():
-                    shutil.rmtree(old)
+                    copy(name)
+                check_move_copy(work, verified, last, last_dirs)
+                check_switch()
+                check_work()
+                old.parent.mkdir(exist_ok=True, mode=0o700)
+                move_slot(old)
                 shift(work, target)
                 try:
                     shift(source, old)
                 except ValueError:
                     shift(target, work)
                     raise
-        except OSError as error:
-            raise ValueError('The move stopped and the original was kept: '+(error.strerror or str(error))) from error
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
+        except (OSError, ValueError) as error:
+            try:
+                check_locations()
+                check_work()
+                if listing(work).keys() - started:
+                    raise ValueError('Unexpected files in the temporary copy.')
+                clear_tree(work)
+            except (OSError, ValueError) as cleanup:
+                raise ValueError(f'{error} Check the temporary copy at {work} and both capture folders.') from cleanup
             tidy(work.parent)
+            if isinstance(error, ValueError):
+                raise
+            raise ValueError('The move stopped and the original was kept. '+(error.strerror or str(error))) from error
+        tidy(work.parent)
         note('Removing the earlier copy')
-        shutil.rmtree(old, ignore_errors=True)
+        try:
+            check_locations()
+            if (not directory(old.parent) or not os.path.samestat(original, plain(old)) or
+                    not os.path.samestat(staged, plain(target)) or listing(old) != last):
+                raise ValueError('The folders changed after copying.')
+            check_move_copy(target, verified, last, last_dirs)
+            clear_tree(old)
+        except (OSError, ValueError):
+            return target, True, f'Files may remain at {old}. Verify the new capture before clearing the earlier copy.'
         tidy(old.parent)
-        return target, True
+        return target, True, ''
 
     def connected(self):
         yield 'default', self.default

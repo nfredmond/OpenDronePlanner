@@ -33,6 +33,12 @@ class StorageCase(unittest.TestCase):
     def check(self, cid, *files):
         return self.p.import_check(dict(id=cid, files=[dict(name=n, size=s) for n, s in files]))
 
+    def link(self, path, target):
+        if os.name == 'nt':
+            subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(path),str(target)],check=True,capture_output=True)
+        else:
+            path.symlink_to(target,target_is_directory=True)
+
 
 class PlaceTests(StorageCase):
     def test_new_captures_use_the_added_folder_and_old_ones_stay(self):
@@ -228,6 +234,118 @@ class MoveTests(StorageCase):
             self.move()
         self.unmoved(before)
 
+    def test_previous_move_folders_are_not_disposable(self):
+        before = self.contents(self.source)
+        for folder in (self.target.parent/'.odp-moving', self.source.parent/'.odp-moved'):
+            with self.subTest(folder=folder.name):
+                entry = folder/self.cid
+                entry.mkdir(parents=True)
+                saved = entry/'synthetic-recovery.txt'
+                saved.write_bytes(b'only known copy')
+                with self.assertRaisesRegex(ValueError, 'earlier move'):
+                    self.move()
+                self.assertEqual(saved.read_bytes(), b'only known copy')
+                self.assertEqual(self.contents(self.source), before)
+                self.assertFalse(self.target.exists())
+                saved.unlink()
+                entry.rmdir()
+                folder.rmdir()
+
+    def test_readonly_file_and_empty_folder(self):
+        original = self.source/'media/a.jpg'
+        original.chmod(stat.S_IREAD)
+        (self.source/'synthetic-empty').mkdir()
+        before = self.contents(self.source)
+        self.assertNotIn('warning', self.move())
+        self.assertFalse((self.source.parent/'.odp-moved').exists())
+        self.assertTrue((self.target/'synthetic-empty').is_dir())
+        self.assertEqual(self.contents(self.target), before)
+        self.assertFalse((self.target/'media/a.jpg').stat().st_mode & stat.S_IWRITE)
+
+    def test_incomplete_cleanup_reports_where_to_recover_files(self):
+        previous = self.source.parent/'.odp-moved'/self.cid
+        before = self.contents(self.source)
+        with patch.object(storage, 'clear_tree', side_effect=PermissionError('synthetic locked file')):
+            result = self.move()
+        self.assertIn(str(previous), result.get('warning', ''))
+        self.assertEqual(self.p.capture_path(self.cid), self.target)
+        self.assertEqual(self.contents(self.target), before)
+        self.assertEqual(self.contents(previous), before)
+
+    def test_destination_changed_during_switch_preserves_earlier_copy(self):
+        before = self.contents(self.source)
+        previous = self.source.parent/'.odp-moved'/self.cid
+        real = storage.shift
+        def switch(source, target):
+            real(source, target)
+            if target == previous:
+                (self.target/'media/a.jpg').unlink()
+        with patch.object(storage, 'shift', side_effect=switch):
+            result = self.move()
+        self.assertIn(str(previous), result.get('warning', ''))
+        self.assertEqual(self.contents(previous), before)
+
+    def test_unexpected_file_during_move_is_preserved(self):
+        before = self.contents(self.source)
+        unexpected = self.target.parent/'.odp-moving'/self.cid/'synthetic-unsaved.txt'
+        real = storage.verified_copy
+        def add_foreign_file(source, target):
+            real(source, target)
+            unexpected.write_text('keep')
+        with patch.object(storage, 'verified_copy', side_effect=add_foreign_file), \
+                self.assertRaisesRegex(ValueError, 'Check the temporary copy'):
+            self.move()
+        self.assertEqual(unexpected.read_text(), 'keep')
+        self.assertEqual(self.contents(self.source), before)
+        self.assertFalse(self.target.exists())
+
+    def test_move_refuses_links_and_junctions(self):
+        foreign = self.base/'synthetic unrelated'
+        foreign.mkdir()
+        (foreign/'keep').write_text('untouched')
+        for link in (self.target.parent/'.odp-moving', self.source.parent/'.odp-moved',
+                     self.source/'media/linked'):
+            with self.subTest(link=link.name):
+                self.link(link, foreign)
+                try:
+                    with self.assertRaisesRegex(ValueError, 'link or junction'):
+                        self.move()
+                    self.assertFalse(self.target.exists())
+                    self.assertEqual(self.contents(foreign), {'keep': b'untouched'})
+                    self.assertEqual(self.p.capture_path(self.cid), self.source)
+                finally:
+                    link.rmdir() if os.name == 'nt' else link.unlink()
+
+    def test_destination_identity_must_still_match_at_switch(self):
+        before = self.contents(self.source)
+        marker = self.target.parent/MARKER
+        saved = marker.read_bytes()
+        real = storage.verified_copy
+        def replace_marker(source, target):
+            real(source, target)
+            if source.name == 'b.srt':
+                marker.write_text(json.dumps({'id': '0'*32}))
+        with patch.object(storage, 'verified_copy', side_effect=replace_marker), \
+                self.assertRaisesRegex(ValueError, 'storage folder changed'):
+            self.move()
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.contents(self.source), before)
+        marker.write_bytes(saved)
+
+    def test_file_changed_after_readback_is_not_accepted(self):
+        before = self.contents(self.source)
+        real = storage.verified_copy
+        def change_prior_file(source, target):
+            real(source, target)
+            if source.name == 'b.srt':
+                earlier = target.with_name('a.jpg')
+                earlier.write_bytes(b'x'*earlier.stat().st_size)
+                os.utime(earlier, (1_600_000_000, 1_600_000_000))
+        with patch.object(storage, 'verified_copy', side_effect=change_prior_file), \
+                self.assertRaisesRegex(ValueError, 'copy does not match'):
+            self.move()
+        self.unmoved(before)
+
     def test_space_and_activity_are_checked_first(self):
         before = self.contents(self.source)
         with patch.object(storage.shutil, 'disk_usage', return_value=type('Usage', (), dict(free=1024**3))()), \
@@ -338,12 +456,6 @@ class DeleteTests(StorageCase):
         original.chmod(stat.S_IREAD)
         self.assertEqual(self.act('erase'),[])
         self.assertFalse(self.bin.exists())
-
-    def link(self, path, target):
-        if os.name == 'nt':
-            subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(path),str(target)],check=True,capture_output=True)
-        else:
-            path.symlink_to(target,target_is_directory=True)
 
     def test_listing_and_erase_do_not_follow_links(self):
         foreign = self.drive/'synthetic.erasing'

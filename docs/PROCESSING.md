@@ -151,6 +151,8 @@ Captures on a disconnected drive are hidden until it returns. If the chosen fold
 
 To move a capture, open **Media**, choose a folder under **Move this capture to** and select **Move capture**. Between drives, ODP copies each file, reads it back and compares checksums. It removes the earlier copy last. If a file is in use, the space is short or a comparison fails, the original stays where it was. Keep the drive connected until the app reports the new location.
 
+If the app reports that files may remain, the new folder is active. Keep both copies until you verify the originals, maps and project records. A previous move can leave files in `.odp-moving` on the destination or `.odp-moved` on the source. The app identifies the folder and stops before reusing it. Back up the folder outside the library and compare its contents before clearing it.
+
 To delete a capture, open **Media** and select **Delete capture**. This moves the capture to **Deleted captures** on the same drive. It still uses space. Finish any import first. After an abandoned upload, wait 30 seconds. If the app cannot confirm a run has stopped, start the engine and check the run.
 
 Open **Deleted captures** in **Process**. Check the folder, dates and ID. Choose **Restore** to put the capture back or **Erase** to remove it permanently. Back up anything you need first. When the engine is running, the app checks the recorded tasks before removing their Docker copies. Reconnect all listed drives so it can check for shared tasks. If the engine is stopped or the record is unreadable, the confirmation warns that Docker copies may stay behind.

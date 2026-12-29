@@ -105,7 +105,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
     });
     return true;
   };
-  const changed=async(text:string)=>{remember();await refresh();edited=false;message(text);};
+  const changed=async(text:string,warning=false)=>{remember();await refresh();edited=false;message(text,warning);};
   bindStorage(api,job,fn=>void perform(fn),changeStorage,changed);
   bindDeleted(api,job,!!engine?.ready,changeStorage,changed);
   const engineSettings=$('engine-settings');

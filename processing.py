@@ -114,8 +114,10 @@ class Processing:
             if not self.delivery_lock.acquire(False):raise ValueError('Wait for the current export or move to finish.')
             try:
                 def note(text):self.task=text
-                place,copied=self.storage.move(cid,body.get('place'),guard or self.lock,note)
-                return {'id':cid,'folder':str(place.parent),'copied':copied}
+                place,copied,warning=self.storage.move(cid,body.get('place'),guard or self.lock,note)
+                result={'id':cid,'folder':str(place.parent),'copied':copied}
+                if warning:result['warning']=warning
+                return result
             finally:self.task='';self.delivery_lock.release()
         finally:self.submit_lock.release()
     def track_import(self, cid, key, done=False):

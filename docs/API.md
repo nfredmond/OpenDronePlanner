@@ -93,6 +93,10 @@ All paths below start with `/api/processing/`. All calls require authentication.
 
 Download kinds `report` and `packet` contain private processing records. `asset` needs a run and output name. `prepared` uses the private delivery ID. Only `client` uses a reviewed map handoff from `maps/client` with its matching capture and delivery ID.
 
+### Capture moves
+
+After a successful move between volumes, check the result for an optional `warning`. A warning means the new location is active but cleanup of the earlier folder could not be confirmed. Show the warning and its path. Verify the destination before clearing any remaining copy. A retry will never clear an existing `.odp-moving` or `.odp-moved` entry for that move.
+
 ### Deleted captures
 
 An older pre-release folder has `legacy: true`. Confirm `upgrade` with `place` and `entry` to give the folder a unique identifier. This job returns the updated list. It preserves an incomplete erase and leaves the deletion date unknown. If the older record cannot be identified, recover the files by hand.

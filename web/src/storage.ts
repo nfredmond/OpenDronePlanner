@@ -133,7 +133,7 @@ export function bindDeleted(api:Api,job:Job,engineReady:boolean,perform:(fn:()=>
  panel.ontoggle=()=>{binOpen=panel.open;if(panel.open)void show();};
  if(panel.open)void show();
 }
-export function bindMove(id:string,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+export function bindMove(id:string,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string,warning?:boolean)=>Promise<void>){
  const button=document.querySelector<HTMLButtonElement>('#move-capture'),place=document.querySelector<HTMLSelectElement>('#move-place');
  if(!button||!place)return;
  button.onclick=()=>{
@@ -141,8 +141,9 @@ export function bindMove(id:string,job:Job,perform:(fn:()=>Promise<void>)=>void,
    perform(async()=>{
      button.disabled=true;
      try{
-       const moved=await job<{folder:string;copied:boolean}>('storage',{op:'move',id,place:place.value});
-       await done('Capture moved to '+moved.folder+'.'+(moved.copied?' Every file matched before the earlier copy was removed.':''));
+       const moved=await job<{folder:string;copied:boolean;warning?:string}>('storage',{op:'move',id,place:place.value});
+       const detail=moved.warning || (moved.copied?'Every file matched before the earlier copy was removed.':'');
+       await done(('Capture moved to '+moved.folder+'. '+detail).trim(),!!moved.warning);
      }finally{button.disabled=false;}
    });
  };
