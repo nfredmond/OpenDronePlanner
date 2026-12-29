@@ -42,7 +42,7 @@ export function photoEvidence(f:Scannable){
 }
 
 /** Requests are deliberately serial. Store each result with its original, and resume an interrupted check. */
-export function mountCheck(host:HTMLElement,cid:string,files:Scannable[],api:Api,refresh:(problemOnly?:boolean)=>void){
+export function mountCheck(host:HTMLElement,cid:string,files:Scannable[],api:Api,beginCheck:()=>()=>void,refresh:(problemOnly?:boolean)=>void){
  let running=false,live=true,stop=false;
  host.innerHTML=`<div class="photo-scan">
    <div><b id="check-line"></b><small id="check-explain"></small>
@@ -72,6 +72,7 @@ export function mountCheck(host:HTMLElement,cid:string,files:Scannable[],api:Api
    const batch=pending.length?pending:files;
    running=true;stop=false;alert.hidden=true;
    bar.max=batch.length;bar.value=0;update();
+   const finishCheck=beginCheck();
    try{
      for(const f of batch){
        if(!live||stop)break;
@@ -83,6 +84,7 @@ export function mountCheck(host:HTMLElement,cid:string,files:Scannable[],api:Api
      alert.textContent=error instanceof Error?error.message:String(error);alert.hidden=false;
    }finally{
      running=false;
+     finishCheck();
      if(live){update();refresh();}
    }
  };

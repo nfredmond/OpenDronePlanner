@@ -150,12 +150,13 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    $('inspect-check').onclick=async()=>{
      if(locked||!leave())return;
      locked=true;notes.textContent='Checking original…';
+     const finishCheck=spacing.beginCheck();
      try{
        f.inspection=await api<NonNullable<Scannable['inspection']>>('processing/scan-photo',{id:c.id,name:f.name,sha256:f.sha256});
        if(!live)return;
-       scanner.update();spacing.refresh();dirty=false;locked=false;inspect(active);
+       scanner.update();dirty=false;locked=false;inspect(active);
      }catch(e){notes.textContent=e instanceof Error?e.message:String(e);notes.className='map-warning';}
-     finally{locked=false;}
+     finally{locked=false;finishCheck();}
    };
    $('inspect-choice').onclick=async()=>{
      if(locked)return;locked=true;
@@ -193,12 +194,11 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    const index=rows.findIndex(f=>f.name===name);
    if(index>=0)inspect(index);
  });
- const scanner=mountCheck($('scan-box'),c.id,photos,api,issues=>{
+ const scanner=mountCheck($('scan-box'),c.id,photos,api,spacing.beginCheck,issues=>{
    if(issues){
      $<HTMLInputElement>('photo-query').value='';
      $<HTMLSelectElement>('photo-filter').value='warning';page=0;
    }
-   if(!issues)spacing.refresh();
    if(!modal)render();
  });
  render();

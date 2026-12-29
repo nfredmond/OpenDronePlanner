@@ -48,7 +48,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
    id:t?.id||({control:'G',check:'C',scale:'S'}[t?.role]||'Target ')+String(i+1).padStart(2,'0'),
    xy:[t?.lon,t?.lat] as XY
  })).filter(t=>locatable(t.xy));
- let map:L.Map|undefined,seq=0,live=true,current:Review|undefined;
+ let map:L.Map|undefined,seq=0,live=true,current:Review|undefined,checking=0;
  let selected='',estimate:{agl:number;diagonal:number}|undefined;
  let marks:L.LayerGroup|undefined,footprint:L.Layer|undefined,pin:L.Layer|undefined;
  let extent:L.LatLngBounds|undefined;
@@ -332,7 +332,13 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
  };
  async function refresh(){
    const n=++seq;
-   clean();host.innerHTML='<p>Reading camera positions…</p>';
+   clean();
+   if(checking){
+     jump.textContent='Photo spacing';
+     host.innerHTML='<p role="status">Checking originals. Photo spacing and estimated views will refresh when the check pauses or finishes.</p>';
+     return;
+   }
+   host.innerHTML='<p>Reading camera positions…</p>';
    try{
      const result=await api<Review>('processing/spacing',{...body(),model:estimate});
      if(live&&n===seq)render(result);
@@ -342,6 +348,13 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
      clean();host.textContent=e instanceof Error?e.message:'Could not load photo spacing.';
    }
  }
+ // Each inspection can change which photos belong in the map. Invalidate
+ // pending responses too, including when a single check overlaps a batch.
+ function beginCheck(){
+   checking++;
+   void refresh();
+   return ()=>{checking--;if(live&&!checking)void refresh();};
+ }
  void refresh();
- return {refresh:()=>{void refresh();},close:()=>{live=false;seq++;clean();}};
+ return {beginCheck,refresh:()=>{void refresh();},close:()=>{live=false;seq++;clean();}};
 }
