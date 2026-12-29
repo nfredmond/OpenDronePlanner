@@ -6,9 +6,15 @@ Version 2.1.0-beta.2 is released from the `v2.1.0-beta.2` tag as a [prerelease](
 
 The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The release page carries the launch evidence for all four platforms.
 
+## Source checks after beta.2
+
+On 29 December 2026, the Windows browser pass covered capture recovery, a two-date Change measurement, four practice targets, a reviewed client ZIP and synthetic route exports. The [verification record](VERIFICATION.md) separates these checks from installer and flight evidence. The Windows beta was reported to download and open successfully.
+
+Before shipping capture recovery, use a disposable public sample to verify the pinned engine returns the expected project description, task identity and pending action. Check that removal finishes before the app discards the record. Retest the retry path with a slow or interrupted engine. The automated tests use simulated responses.
+
 ## Before a stable 2.1
 
-1. Install the Windows beta and try it by hand, including the native folder picker and a capture on a second drive.
+1. Try the native Windows folder picker and a capture on a second drive. Confirm the library reconnects after the drive returns.
 2. Fly a small Mini 4 Pro site. Compare the planned interval, spacing and coverage with the saved photos.
 3. Collect beta reports from each platform, including a reconstruction on macOS.
 4. Tag the release. Inspect all four launch records and screenshots, then compare checksums before publishing the draft.
@@ -21,6 +27,8 @@ The [verification record](VERIFICATION.md) holds the test counts, public reconst
 
 ## Findings to keep
 
+- Listing deleted captures must never change files. A storage marker and a unique entry identify the selected copy. Keep partial erases visible and require explicit retry.
+- WebODM can accept a removal before the task disappears. A missing action endpoint alone cannot confirm removal.
 - Apple Silicon rounds the last digits of a projection differently. Compare computed distances in tests with a small tolerance instead of an exact zero.
 - Windows refuses to replace a file while another thread has it open. Record reads and saves share a lock for this reason. Use `read_json` and `save_json` for capture records.
 - Truncated JPEGs can keep readable GPS tags and matching import checksums. Only a full decode finds them.

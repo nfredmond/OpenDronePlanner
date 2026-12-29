@@ -4,6 +4,15 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 
 **Try it without a drone.** Open **Analyze** and choose **Open practice site** for a synthetic stockpile yard with two dates. Docker is only needed for reconstruction.
 
+## Changes after beta.2
+
+These changes are in the source build. The published beta.2 installers predate them.
+
+- **Capture recovery.** Delete moves a capture out of the library. Restore brings it back. Erase is permanent. Check the folder, dates and ID before confirming. An interrupted erase stays visible for retry. The app checks for active and shared engine tasks before removing copies.
+- **Measurements.** Volume results show the main quantity first. A height-error scenario is optional. Change explains how to try a threshold on the practice site. The Checks tool points out missing observations.
+- **Reports and maps.** Nearby observation numbers can move apart without moving their outlines. Delivery includes only the reviewed selection.
+- **Planning and export.** The map suggests the next step after drawing a boundary. Export explains when the route exceeds the waypoint limit or battery estimate. Project and route files remain available without a DJI profile.
+
 ## New in 2.1
 
 - **Analyze.** Open a projected GeoTIFF to measure distance, area, profiles, stockpile volume and change between dates. View terrain in 3D. Compare maps with a slider or lay a drawing over the site.

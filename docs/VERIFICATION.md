@@ -2,6 +2,28 @@
 
 The 2.1 beta checks come first. The 2.0 record follows.
 
+## Capture recovery and practice workflow, 29 December 2026
+
+These checks used local source builds, temporary data folders and synthetic files. They do not cover a new installer or a real flight.
+
+### Capture recovery
+
+At `c6a48bd`, 188 tests passed on Windows and the macOS bundle symlink check was skipped. Three modules could not load in that environment because PyQt6, D-Bus and fcntl were unavailable. Linux passed 212 tests including those modules and skipped the Windows-only open-file test. All four mutation suites passed with surviving controls. The frontend build passed.
+
+- Real Windows junctions at the deleted folder, capture and entry boundaries left external files intact. A read-only original was erased. An open original prevented the folder reservation before any request to remove engine data.
+- In the browser, a synthetic original returned after restore. Erasing its second deleted copy left a separate capture with the same name intact. Declining the unsaved-edit prompt preserved the other report. An unreadable record showed an unknown Docker count. A nested junction interrupted erase and left a retry button. After removing the test junction, retry completed. An older folder was identified and restored without inventing a deletion date.
+- Automated tests covered stale confirmations, changed drive markers, uploads between chunks, restart conflicts, shared tasks, unavailable records, failed cleanup and recovery after a service restart. Engine responses were simulated. No physical drive was unplugged.
+- WebODM queues a removal request. The [upstream task API](https://github.com/OpenDroneMap/WebODM/blob/master/app/api/tasks.py) was inspected on 29 December 2026. The app checks the task again before recording removal. Follow-up `2d6d0dd` distinguishes a missing removal endpoint from a missing task. Confirm the complete sequence with a disposable run on the pinned engine before release.
+
+### Practice site and delivery
+
+The browser pass started at the root page of the offline test service. Its reported checkout and process ID matched the listening process. The updated interface and report are in `3276a8e`.
+
+- Drawing around the east pile and applying a 0.12 m threshold to the synthetic April and March surfaces gave a net loss of 496.74 m³. Leaving the height-error scenario blank worked. Leaving the required threshold blank focused that input.
+- All four orange-ringed targets were marked and refined. The April comparison returned 0.049 m horizontal and 0.052 m vertical sample RMSE. The example uses intentionally offset fictional coordinates. These numbers test the calculation and display only.
+- The reviewed ZIP held 11 files. The archive passed its integrity check and all 10 listed SHA-256 values matched. The report preview, date comparison and selected Change result opened. Two nearby labels were readable separately in the report, Analyze and the offline HTML viewer. The project geometry stayed unchanged.
+- A synthetic 72-waypoint plan was saved locally. DJI export stayed unavailable until a synthetic profile was loaded. The KMZ passed structural validation and reopened with 72 waypoints. The project and CSV counts matched. A second 253-waypoint route exceeded the 99-point setting. The split archive contained three structurally valid KMZs with 99, 99 and 57 waypoints and matching shared endpoints. Neither DJI Fly nor an aircraft was tested.
+
 ## Photogrammetry beta, 23 December 2026
 
 These checks cover version 2.1.0-beta.2 before release. The [release page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2) carries the launch record and screenshots from the tagged build on each platform in `native-launch-evidence.zip`.
