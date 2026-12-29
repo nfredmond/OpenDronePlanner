@@ -25,10 +25,11 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  const filters={query:'',client:'',place:0};
  let edited=false;
  const drafts=new Map<string,{preset:string;options:string;choice:string;pair:string;camera:CameraDraft}>();
- function canSwitch(){
+ function canSwitch(clear=true){
    if(busy){message('Wait for the current operation to finish.',true);return false;}
    if(edited&&!window.confirm('Discard the unsaved capture edits? Saved originals and runs will remain.'))return false;
-   edited=false;return true;
+   if(clear)edited=false;
+   return true;
  }
  function remember(){
    if(!selected||!$('custom-options'))return;
@@ -95,8 +96,18 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   if(log!==null&&$('run-log')){$('run-log').textContent=log;$('run-log').classList.remove('hidden');}
   root.querySelector('.capture-main')!.scrollTop=scroll;
   bindLibrary(captures,filters);
-  bindStorage(api,job,fn=>void perform(fn),async text=>{remember();await refresh();message(text);});
-  bindDeleted(api,job,!!engine?.ready,fn=>void perform(fn),async text=>{remember();await refresh();message(text);});
+  const changeStorage=(fn:()=>Promise<void>)=>{
+    if(!canSwitch(false))return false;
+    void perform(async()=>{
+      const main=root.querySelector<HTMLElement>('.capture-main')!;
+      main.inert=true;
+      try{await fn();}finally{main.inert=false;}
+    });
+    return true;
+  };
+  const changed=async(text:string)=>{remember();await refresh();edited=false;message(text);};
+  bindStorage(api,job,fn=>void perform(fn),changeStorage,changed);
+  bindDeleted(api,job,!!engine?.ready,changeStorage,changed);
   const engineSettings=$('engine-settings');
   engineSettings.onclick=()=>{
     settingsOpen=!settingsOpen;
@@ -150,12 +161,12 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   }
   if($('edit-capture'))$('edit-capture').onclick=()=>root.querySelector<HTMLButtonElement>('[data-stage=report]')?.click();
   if($('open-capture-map'))$('open-capture-map').onclick=()=>switchWorkflow('analyze');
-  bindDelete(selected,job,fn=>void perform(fn),async text=>{drafts.delete(selected!.id);selected=null;lastCapture='';await refresh();message(text);});
+  bindDelete(selected,folderOf(selected.id),job,changeStorage,async text=>{drafts.delete(selected!.id);selected=null;lastCapture='';await changed(text);});
   if(practice)return;
   if(stage==='media'&&selected.files.some(f=>f.kind==='photo')){
     cleanup=mountPhotos(selected,api,v=>{if(selected){selected.excludedPhotos=v.excludedPhotos;selected.reviewRevision=v.reviewRevision;}});
   }
-  if(stage==='media')bindMove(selected.id,job,fn=>void perform(fn),async text=>{remember();await refresh();message(text);});
+  if(stage==='media')bindMove(selected.id,job,changeStorage,changed);
   if(stage==='control')cleanup=mountControl($('control-stage'),selected,api);
   if(stage==='control'){
     const node=$('control-stage');

@@ -4,6 +4,9 @@ import json
 import os
 import re
 import shutil
+import stat
+import time
+from datetime import datetime, timezone
 import threading
 import uuid
 from pathlib import Path
@@ -16,6 +19,68 @@ MARGIN = 1024**3
 LATE = 64*1024**2
 BIN = '.odp-deleted'
 CID = re.compile('[0-9a-f]{32}')
+
+
+LEGACY = re.compile(r'([0-9a-f]{32})(\.erasing)?')
+ENTRY = re.compile(r'([0-9a-f]{32})\.([0-9a-f]{8})[0-9a-f]{16}(\.erasing)?')
+
+
+def plain(path):
+    """Never descend into a symbolic link, junction or other reparse point."""
+    info = path.lstat()
+    if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError('This folder contains a link or junction. Check the storage folder before continuing.')
+    return info
+
+
+def directory(path):
+    try:
+        return stat.S_ISDIR(plain(path).st_mode)
+    except FileNotFoundError:
+        return False
+
+
+def tree_size(path):
+    total = 0
+    for child in path.iterdir():
+        info = plain(child)
+        total += tree_size(child) if stat.S_ISDIR(info.st_mode) else info.st_size
+    return total
+
+
+def clear_tree(path):
+    """Keep the record until every original and map has gone. Never change a linked target."""
+    if not directory(path):
+        raise ValueError('The deleted folder is missing.')
+    for child in sorted(path.iterdir(), key=lambda p: p.name == 'capture.json'):
+        info = plain(child)
+        if stat.S_ISDIR(info.st_mode):
+            clear_tree(child)
+        else:
+            if os.name == 'nt' and not info.st_mode & stat.S_IWRITE:
+                if info.st_nlink > 1:
+                    raise ValueError('A read-only file has another hard link.')
+                child.chmod(stat.S_IWRITE)
+            child.unlink()
+    path.rmdir()
+
+
+def bin_record(path, cid):
+    record = path/'capture.json'
+    if not stat.S_ISREG(plain(record).st_mode):
+        raise ValueError('Invalid capture record.')
+    doc = read_json(record)
+    if not isinstance(doc, dict) or doc.get('id') != cid or not isinstance(doc.get('runs'), list):
+        raise ValueError('The capture record does not match its folder.')
+    for run in doc['runs']:
+        if not isinstance(run, dict) or not isinstance(run.get('status'), str):
+            raise ValueError('A run record is damaged.')
+        if 'task' not in run and run['status'] == 'Upload failed':
+            continue
+        if (type(run.get('project')) is not int or run['project'] <= 0
+                or not isinstance(run.get('task'), str) or not re.fullmatch('[A-Za-z0-9_-]+', run['task'])):
+            raise ValueError('A run is missing its engine identifiers.')
+    return doc
 
 
 def free_bytes(path):
@@ -158,7 +223,7 @@ class Storage:
                 raise ValueError('This capture exists in two storage folders. Move one copy out of the library before opening it.')
             if found:
                 return found[0]
-            if any((folder/BIN/cid).is_dir() for folder in self.folders()):
+            if any(path.name.split('.')[0] == cid for path in self.set_aside()):
                 raise ValueError('This capture was deleted. Restore it from Deleted captures to open it.')
             absent = [p['path'] for p in self.load()['places'] if self.state(p) != 'ready']
             if absent:
@@ -320,70 +385,102 @@ class Storage:
         tidy(old.parent)
         return target, True
 
-    def discard(self, cid, guard):
-        """Set a capture aside on its own drive. Nothing is erased and no space is freed."""
-        with guard, self.lock:
-            source = self.path(cid)
-            target = source.parent/BIN/cid
-            if target.exists():
-                raise ValueError('An earlier copy of this capture is already in Deleted captures. Restore or erase that copy first.')
-            target.parent.mkdir(exist_ok=True, mode=0o700)
+    def connected(self):
+        yield 'default', self.default
+        for place in self.load()['places']:
+            if self.state(place) == 'ready':
+                yield place['id'], Path(place['path'])
+
+    def entries(self, strict=False):
+        """Listing is read-only. A bad link on one drive must not hide the others."""
+        for key, folder in self.connected():
             try:
-                shift(source, target)
-            finally:
-                tidy(target.parent)
-
-    def binned(self, cid):
-        found = [folder/BIN/cid for folder in self.folders() if (folder/BIN/cid).is_dir()]
-        if len(found) != 1:
-            raise ValueError('This deleted capture is not on a connected drive.' if not found else
-                             'This deleted capture is in two storage folders. Move one copy out by hand.')
-        return found[0]
-
-    def restore(self, cid, guard):
-        with guard, self.lock:
-            source = self.binned(cid)
-            if any((folder/cid).exists() for folder in self.folders()):
-                raise ValueError('The library already holds a capture with this identifier. Nothing was restored.')
-            shift(source, source.parent.parent/cid)
-            tidy(source.parent)
-
-    def erase(self, cid, guard):
-        """Rename first. A blocked or interrupted erase never leaves a partial capture that looks restorable."""
-        with guard, self.lock:
-            source = self.binned(cid)
-            work = source.with_name(cid+'.erasing')
-            if work.exists():
-                shutil.rmtree(work)
-            shift(source, work)
-        self.sweep(work.parent)
-
-    @staticmethod
-    def sweep(folder):
-        for work in folder.glob('*.erasing'):
-            shutil.rmtree(work, ignore_errors=True)
-        tidy(folder)
+                if not directory(folder) or not directory(folder/BIN):
+                    continue
+                paths = sorted((folder/BIN).iterdir())
+            except (OSError, ValueError):
+                if strict:
+                    raise
+                continue
+            for path in paths:
+                if ENTRY.fullmatch(path.name) or LEGACY.fullmatch(path.name):
+                    try:
+                        if directory(path):
+                            yield key, path
+                    except (OSError, ValueError):
+                        if strict:
+                            raise
 
     def set_aside(self):
         with self.lock:
-            return [path for folder in self.folders() for path in sorted((folder/BIN).glob('*'))
-                    if CID.fullmatch(path.name) and path.is_dir()]
+            return [path for _, path in self.entries()]
+
+    def discard(self, cid):
+        source = self.path(cid)
+        if not directory(source.parent) or not directory(source):
+            raise ValueError('The capture folder is unavailable.')
+        if any(path.name.split('.')[0] == cid for _, path in self.entries(strict=True)):
+            raise ValueError('An earlier copy is already in Deleted captures.')
+        folder = source.parent/BIN
+        folder.mkdir(exist_ok=True, mode=0o700)
+        if not directory(folder):
+            raise ValueError('Check the deleted folder.')
+        generation = f'{int(time.time()):08x}'+uuid.uuid4().hex[:16]
+        shift(source, folder/(cid+'.'+generation))
+
+    def binned(self, place, entry, legacy=False):
+        """Bind consent to one deletion on one marked drive, even after a restore."""
+        match = isinstance(entry, str) and (LEGACY if legacy else ENTRY).fullmatch(entry)
+        if not match:
+            raise ValueError('Select the exact entry in Deleted captures again.')
+        cid = match[1]
+        copies = [(key, path) for key, path in self.entries(strict=True) if path.name.split('.')[0] == cid]
+        if len(copies) != 1 or copies[0][0] != place or copies[0][1].name != entry:
+            raise ValueError('This deleted copy is missing or duplicated. Check the drive and reopen Deleted captures.')
+        if any(os.path.lexists(folder/cid) for folder in self.folders()):
+            raise ValueError('The library already holds a capture with this identifier. Check both copies.')
+        return copies[0][1]
+
+    def upgrade(self, path):
+        """Give a pre-release folder an identity. Never guess the original deletion date."""
+        cid, retry = LEGACY.fullmatch(path.name).groups()
+        try:
+            bin_record(path, cid)
+        except (OSError, ValueError) as error:
+            raise ValueError('Cannot identify this older folder. Check its files and recover it by hand.') from error
+        shift(path, path.with_name(cid+'.00000000'+uuid.uuid4().hex[:16]+(retry or '')))
+
+    def restore(self, path):
+        if path.name.endswith('.erasing'):
+            raise ValueError('An incomplete erase cannot be restored. Retry the erase.')
+        shift(path, path.parent.parent/path.name.split('.')[0])
+        tidy(path.parent)
 
     def deleted(self):
-        """Every capture set aside on a connected drive, with the space it still uses."""
         rows = []
-        for folder in self.folders():
-            self.sweep(folder/BIN)
-        for path in self.set_aside():
-            row = dict(id=path.name, name='Unreadable capture record', files=None, engineRuns=None,
-                       folder=str(path.parent.parent), size=sum(p.stat().st_size for p in path.rglob('*') if p.is_file()))
-            try:
-                doc = read_json(path/'capture.json')
-                row.update(name=str(doc['name']), created=str(doc['created']), files=len(doc['files']),
-                           engineRuns=sum('task' in run and not run.get('engineRemoved') for run in doc['runs']))
-            except (OSError, ValueError, KeyError, TypeError):
-                pass
-            rows.append(row)
+        with self.lock:
+            for key, path in self.entries():
+                legacy = LEGACY.fullmatch(path.name)
+                if legacy:
+                    cid, retry = legacy.groups()
+                    stamp = '00000000'
+                else:
+                    cid, stamp, retry = ENTRY.fullmatch(path.name).groups()
+                row = dict(id=cid, place=key, entry=path.name, erasing=bool(retry), legacy=bool(legacy),
+                           deleted=datetime.fromtimestamp(int(stamp, 16), timezone.utc).isoformat() if int(stamp,16) else None,
+                           name='Unreadable capture record', files=None, engineRuns=None,
+                           folder=str(path.parent.parent), size=None)
+                try:
+                    row['size'] = tree_size(path)
+                except (OSError, ValueError):
+                    pass
+                try:
+                    doc = bin_record(path, cid)
+                    row.update(name=str(doc['name']), created=str(doc['created']), files=len(doc['files']),
+                               engineRuns=sum('task' in run and not run.get('engineRemoved') for run in doc['runs']))
+                except (OSError, ValueError, KeyError, TypeError):
+                    pass
+                rows.append(row)
         return rows
 
     def command(self, body):

@@ -23,3 +23,5 @@
 .capture-storage li button.danger{color:#853914;margin-left:14px}
 #deleted-list li b{font-weight:600;overflow-wrap:anywhere}
 #deleted-list [data-restore]{margin-left:0}
+#deleted-list li{min-width:0;overflow-wrap:anywhere}
+#deleted-list button:first-of-type{margin-left:0}

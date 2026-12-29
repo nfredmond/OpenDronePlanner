@@ -168,6 +168,10 @@ class Atlas:
             return {**doc, 'register':controls, 'alerts':warnings, 'quantities':quantities.schema()}
 
     def start_upload(self, body):
+        with self.custody():
+            return self.begin_locked(body)
+
+    def begin_locked(self, body):
         cid = body['id']
         self.require_project(cid)
         size = body.get('size')
@@ -183,11 +187,12 @@ class Atlas:
         meta = dict(**product_label(body), kind=body['kind'], frame=body.get('frame',{}), size=size)
         save_json(directory/(token+'.json'),meta)
         (directory/(token+'.part')).touch(exist_ok=False)
+        self.owner.track_import(cid,token)
         return dict(upload=token)
 
     def chunk(self,cid,token,offset,stream,length):
-        root = self.folder(cid)/'incoming'/safe_id(token)
-        with self.lock:
+        with self.custody():
+            root = self.folder(cid)/'incoming'/safe_id(token)
             meta = json.loads(root.with_suffix('.json').read_text(encoding='utf8'))
             partial = root.with_suffix('.part')
             if not 0 < length <= 8*BLOCK or offset+length > meta['size'] or partial.stat().st_size != offset:
@@ -196,16 +201,18 @@ class Atlas:
                 raise ValueError('Keep at least 1 GB free during import.')
             with partial.open('ab') as target:
                 stream_copy(stream,target,length,length)
+            self.owner.track_import(cid,token)
             return dict(received=offset+length)
 
     def finish(self,body,cancel=False):
         cid = body['id']
-        root = self.folder(cid)/'incoming'/safe_id(body['upload'])
-        meta,partial = root.with_suffix('.json'),root.with_suffix('.part')
-        with self.lock:
+        with self.custody():
+            root = self.folder(cid)/'incoming'/safe_id(body['upload'])
+            meta,partial = root.with_suffix('.json'),root.with_suffix('.part')
             if cancel:
                 meta.unlink(missing_ok=True)
                 partial.unlink(missing_ok=True)
+                self.owner.track_import(cid,body['upload'],done=True)
                 return dict(canceled=True)
             info = json.loads(meta.read_text(encoding='utf8'))
             if info['size'] != partial.stat().st_size:
@@ -213,10 +220,11 @@ class Atlas:
             work = root.with_suffix('.reading')
             partial.replace(work)
             meta.unlink()
-        try:
-            return self.add(cid,work,info,dict(type='file'))
-        finally:
-            work.unlink(missing_ok=True)
+            try:
+                return self.add(cid,work,info,dict(type='file'))
+            finally:
+                self.owner.track_import(cid,body['upload'],done=True)
+                work.unlink(missing_ok=True)
 
     def require_project(self,cid):
         with self.lock:

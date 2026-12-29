@@ -141,7 +141,13 @@ Captures on a disconnected drive are hidden until it returns. If the chosen fold
 
 To move a capture, open **Media**, choose a folder under **Move this capture to** and select **Move capture**. Between drives, ODP copies each file, reads it back and compares checksums. It removes the earlier copy last. If a file is in use, the space is short or a comparison fails, the original stays where it was. Keep the drive connected until the app reports the new location.
 
-To delete a capture, open **Media** and select **Delete capture**. This moves the whole capture to **Deleted captures** on the same drive. It leaves the library but still uses space. Open **Deleted captures** in **Process** to select **Restore** or **Erase**. Erasing is permanent. If the engine is running, it also removes the capture's runs from Docker. If the engine is stopped, those copies stay in Docker, and the app says so before you confirm. A capture with a queued or active run cannot be deleted.
+To delete a capture, open **Media** and select **Delete capture**. This moves the capture to **Deleted captures** on the same drive. It still uses space. Finish any import first. After an abandoned upload, wait 30 seconds. If the app cannot confirm a run has stopped, start the engine and check the run.
+
+Open **Deleted captures** in **Process**. Check the folder, dates and ID. Choose **Restore** to put the capture back or **Erase** to remove it permanently. Back up anything you need first. When the engine is running, the app checks the recorded tasks before removing their Docker copies. Reconnect all listed drives so it can check for shared tasks. If the engine is stopped or the record is unreadable, the confirmation warns that Docker copies may stay behind.
+
+If the app finds a folder from an older test build, choose **Identify older folder** to give that copy a unique ID. The original deletion date stays unknown. Check the folder by hand if the record cannot be read.
+
+WebODM can take time to remove a run. The app checks the project and task, then waits for the task to disappear. If engine cleanup fails, some outputs may already be gone. Check the runs before trying again. If you see **Erase not finished**, the capture may be incomplete. Close open files and check permissions and links. Choose **Retry erase** to finish. Opening the list never erases files.
 
 If an original is lost or damaged, choose the same file again in **Media**. ODP restores it only when the bytes match the checksum recorded at import.
 

@@ -14,6 +14,7 @@ import secrets
 import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.request
@@ -25,7 +26,7 @@ import camera_positions
 import imagery
 import photo_review
 from fieldbook import FieldBook
-from storage import Storage,MARGIN,engine_space,engine_warning,free_bytes,size_text
+from storage import CID,Storage,bin_record,clear_tree,directory,shift,tidy,MARGIN,engine_space,engine_warning,free_bytes,size_text
 import survey
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
@@ -70,6 +71,7 @@ class Processing:
         self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event();self.task=''
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
         self.scan_lock=threading.Lock()
+        self.imports={}
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
         self.bridge=secrets.token_urlsafe(32);self.compose_path=self.root/'compose.json';self.open_request=None
         self.config_path=self.root/'settings.json'
@@ -116,43 +118,176 @@ class Processing:
                 return {'id':cid,'folder':str(place.parent),'copied':copied}
             finally:self.task='';self.delivery_lock.release()
         finally:self.submit_lock.release()
+    def track_import(self, cid, key, done=False):
+        """Between chunks, protect an import for 30 seconds after its last activity."""
+        stamp = time.monotonic()
+        self.imports = {k:v for k,v in self.imports.items() if stamp-v < 30}
+        if done:
+            self.imports.pop((cid,key),None)
+        else:
+            self.imports[cid,key] = stamp
+
     def bin(self,body,guard=None):
-        """Delete in two steps. The first only sets the capture aside, so it can be restored."""
-        op=body.get('op');guard=guard or self.lock
-        if op=='deleted':return self.storage.deleted()
-        cid=ident(body.get('id'))
-        if op not in ('discard','restore','erase'):raise ValueError('Unknown storage action.')
-        if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload to finish.')
+        """Serialize capture changes with submission, run control, exports and map writes."""
+        op = body.get('op')
+        if op == 'deleted':
+            return self.storage.deleted()
+        if op not in ('discard','restore','erase','upgrade'):
+            raise ValueError('Unknown storage action.')
+        if not self.submit_lock.acquire(False):
+            raise ValueError('Wait for the current upload or run change to finish.')
+        removed = []
         try:
-            if not self.delivery_lock.acquire(False):raise ValueError('Wait for the current export or move to finish.')
+            if not self.delivery_lock.acquire(False):
+                raise ValueError('Wait for the current export or move to finish.')
             try:
-                if op=='discard':self.idle(cid)
-                if op=='erase':
-                    self.task='Erasing the capture';self.drop_engine_copies(cid,body.get('leaveEngineCopies') is True)
-                getattr(self.storage,op)(cid,guard)
-                return self.storage.deleted()
-            finally:self.task='';self.delivery_lock.release()
-        finally:self.submit_lock.release()
-    def idle(self,cid):
-        """A run that is still working would lose the capture its results belong to."""
-        try:runs=(self.refresh(cid) if self.ready else self.read(cid))['runs']
-        except (OSError,KeyError,TypeError,json.JSONDecodeError):return
-        if any(r['status'] in ('Queued','Processing') and not r.get('engineRemoved') for r in runs):
-            raise ValueError('Cancel this capture\'s run or wait for it to finish before deleting.'+('' if self.ready else ' Start the engine to do that.'))
-    def drop_engine_copies(self,cid,leave):
-        """Outputs inside Docker are only reachable through this record. Remove them before it goes."""
-        path=self.storage.binned(cid)/'capture.json'
+                with guard or self.lock, self.storage.lock:
+                    if op == 'discard':
+                        cid = ident(body.get('id'))
+                        if any(k[0] == cid and time.monotonic()-v < 30 for k,v in self.imports.items()):
+                            raise ValueError('Finish the import or wait 30 seconds after the last upload.')
+                        path = self.capture_path(cid)
+                        directory(path.parent)
+                        directory(path)
+                        self.idle(bin_record(path, cid))
+                        self.storage.discard(cid)
+                    else:
+                        path = self.storage.binned(body.get('place'),body.get('entry'),legacy=op == 'upgrade')
+                        if op == 'upgrade':
+                            self.storage.upgrade(path)
+                        elif op == 'restore':
+                            self.storage.restore(path)
+                        else:
+                            self.task = 'Erasing the capture'
+                            self.erase(path, body, removed)
+            finally:
+                self.task = ''
+                self.delivery_lock.release()
+            return self.storage.deleted()
+        finally:
+            self.submit_lock.release()
+            if removed:
+                self.clear_uploads()
+
+    def idle(self,capture):
+        """Check even old completed and interrupted runs. An upstream restart can change either."""
+        copies = []
+        for run in capture['runs']:
+            if run.get('engineRemoved') or 'task' not in run:
+                continue
+            if self.ready:
+                if not self.stopped_task(capture,run):
+                    continue
+            elif run['status'] not in ('Completed','Failed','Canceled','Upload failed'):
+                raise ValueError('Start the engine to check this run before deleting.')
+            copies.append(run)
+        return copies
+
+    def stopped_task(self,capture,run):
+        """Only an exact, settled task can be removed. A 404 means there is nothing left."""
         try:
-            capture=read_json(path);runs=[r for r in capture['runs'] if 'task' in r and not r.get('engineRemoved')]
-        except (OSError,ValueError,KeyError,TypeError):return
-        if not runs or leave:return
-        if not self.ready:raise ValueError('Start the engine first to remove its copies of this capture too.')
-        for run in runs:
-            try:self.api(self.run_path(capture,run)+'remove/',{})
-            except EngineError as error:
-                if error.code!=404:raise
-            self.forget_task(run);save_json(path,capture)
-        self.clear_uploads()
+            task = self.api(self.run_path(capture,run))
+        except EngineError as error:
+            if error.code == 404:
+                return False
+            raise
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            raise ValueError('Could not check the run. Check the engine and try again.') from error
+        if (not isinstance(task,dict) or task.get('id') != run['task']
+                or task.get('project') != run['project']):
+            raise ValueError('The engine task does not match this run. Check the project and task.')
+        if task.get('pending_action',True) is not None or task.get('status') not in (30,40,50):
+            raise ValueError('Wait for the run to finish or cancel it. The engine has not confirmed it stopped.')
+        return True
+
+    def remove_task(self,capture,run):
+        """WebODM queues removal. Keep the local record until the task actually disappears."""
+        if not self.ready:
+            raise ValueError('Start the engine to remove its copy.')
+        project = self.api(f"projects/{run['project']}/")
+        if (not isinstance(project,dict) or project.get('id') != run['project']
+                or project.get('description') != 'OpenDronePlanner capture '+capture['id']):
+            raise ValueError('The engine project does not identify this capture. Check the engine copy.')
+        if not self.stopped_task(capture,run):
+            return
+        path = self.run_path(capture,run)
+        try:
+            answer = self.api(path+'remove/',{})
+            if not isinstance(answer,dict) or answer.get('success') is not True:
+                raise ValueError('The engine did not accept removal. Check the run before retrying.')
+            for delay in (0,.25,.5,1,2,3,3):
+                time.sleep(delay)
+                self.api(path)
+        except EngineError as error:
+            if error.code != 404:
+                raise
+            return
+        raise ValueError('The engine has not confirmed removal. Check the run before retrying.')
+
+    def unique_tasks(self, path, copies):
+        """Do not remove a task needed by any other capture, including a recoverable one."""
+        wanted = {r['task'].lower() for r in copies}
+        if any(self.storage.state(p) != 'ready' for p in self.storage.load()['places']):
+            raise ValueError('Reconnect all capture drives to check who uses the engine copies.')
+        others = [p for _,p in self.storage.entries(strict=True) if p != path]
+        for folder in self.storage.folders():
+            if directory(folder):
+                others.extend(p for p in folder.iterdir() if p != path and CID.fullmatch(p.name) and directory(p))
+        for other in others:
+            try:
+                record = bin_record(other,other.name.split('.')[0])
+            except (OSError,ValueError) as error:
+                raise ValueError('Another capture record cannot be checked. Restore its record before removing engine copies.') from error
+            if any(r.get('task','').lower() in wanted and not r.get('engineRemoved') for r in record['runs']):
+                raise ValueError('Another capture also uses this engine task. Keep its engine copy.')
+
+    def erase(self,path,body,removed):
+        leave = body.get('leaveEngineCopies') is True
+        try:
+            capture = bin_record(path,path.name.split('.')[0])
+        except (OSError,ValueError) as error:
+            if not leave:
+                raise ValueError('Cannot check this capture record. Restore the record or explicitly leave any Docker copies.') from error
+            copies = []
+        else:
+            copies = self.idle(capture)
+            if leave:
+                copies = []
+            if copies:
+                if not self.ready:
+                    raise ValueError('Start the engine first to remove its copies of this capture too.')
+                self.unique_tasks(path,copies)
+
+        # Check the marker again after network calls. Reserve before touching any engine output.
+        self.storage.binned(body['place'],body['entry'])
+        work = path if path.name.endswith('.erasing') else path.with_name(path.name+'.erasing')
+        if work != path:
+            shift(path,work)
+        try:
+            for run in copies:
+                self.remove_task(capture,run)
+                removed.append(run['task'])
+                self.forget_task(run)
+                # Never write through a pre-existing temporary file in an imported folder.
+                with tempfile.NamedTemporaryFile(dir=work,mode='w',delete=False) as temp:
+                    json.dump(capture,temp,indent=2)
+                    temp.flush()
+                    os.fsync(temp.fileno())
+                Path(temp.name).replace(work/'capture.json')
+        except Exception as error:
+            message = f'Engine cleanup stopped. Confirmed removals: {len(removed)}. Check the runs before retrying.'
+            if work != path:
+                try:
+                    shift(work,path)
+                except ValueError:
+                    message += ' The folder remains under Erase not finished.'
+            raise ValueError(message) from error
+        try:
+            clear_tree(work)
+        except (OSError,ValueError) as error:
+            raise ValueError(f'Erase not finished. Confirmed engine removals: {len(removed)}. Check file permissions, links and open files, then retry in Deleted captures.') from error
+        tidy(work.parent)
+
     def notes(self,body):
         with self.lock:
             c=self.read(body['id'])
@@ -220,6 +355,7 @@ class Processing:
                     if not block: raise ValueError('Upload interrupted; retry the file.')
                     dest.write(block);remaining-=len(block)
                 dest.flush();os.fsync(dest.fileno())
+            self.track_import(cid,key,done=offset+length==total)
             if offset+length<total:return {'received':offset+length}
             if Path(name).suffix.lower() in ('.tif','.tiff'):
                 try:photo_review.guard_tiff(part)
@@ -499,6 +635,13 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         run['engineRemoved']=now();run['assets']=[]
         if run['status'] in ('Queued','Processing'):run['status']='Removed'
     def control(self,body):
+        if not self.submit_lock.acquire(False):
+            raise ValueError('Wait for the current upload or run change to finish.')
+        try:
+            return self.control_locked(body)
+        finally:
+            self.submit_lock.release()
+    def control_locked(self,body):
         c=self.read(body['id']);run=next(r for r in c['runs'] if r['id']==body['run'])
         action=body['action']
         if action not in ('cancel','restart','remove'):raise ValueError('Unsupported task action.')
@@ -506,14 +649,21 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if 'task' not in run or run.get('engineRemoved'):raise ValueError('The engine has no copy of this run.')
         if action=='remove' and run['status'] not in ('Completed','Failed','Canceled','Upload failed'):
             raise ValueError('Cancel this run or wait for it to finish before removing its engine copy.')
-        try:self.api(self.run_path(c,run)+action+'/',{})
-        except EngineError as error:
-            if action!='remove' or error.code!=404:raise
         if action=='remove':
-            with self.lock:
-                current=self.read(c['id']);self.forget_task(survey.lookup(current['runs'],run['id']))
+            with self.lock, self.storage.lock:
+                path = self.capture_path(c['id'])
+                directory(path.parent)
+                directory(path)
+                current = bin_record(path,c['id'])
+                target = survey.lookup(current['runs'],run['id'])
+                if target != run or any(r is not target and r.get('task') == run['task'] for r in current['runs']):
+                    raise ValueError('This task changed or is shared. Check the run before retrying.')
+                self.unique_tasks(path,[run])
+                self.remove_task(current,target)
+                self.forget_task(target)
                 self.write(current)
             self.clear_uploads();return current
+        self.api(self.run_path(c,run)+action+'/',{})
         if action=='restart':
             with self.lock:
                 current=self.read(c['id'])

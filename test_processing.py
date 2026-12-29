@@ -80,13 +80,19 @@ class CaptureTests(unittest.TestCase):
   with patch.object(self.p,'api',side_effect=EngineError(500,'Busy.')),self.assertRaisesRegex(ValueError,'500'):self.p.refresh(self.id)
  def test_remove_engine_copy_keeps_the_record(self):
   self.engine_run();calls=[]
-  with patch.object(self.p,'api',side_effect=lambda path,body=None,**kw:calls.append(path)),patch.object(self.p,'clear_uploads') as clear:
+  def api(path,body=None):
+   calls.append(path)
+   if path=='projects/1/':return dict(id=1,description='OpenDronePlanner capture '+self.id)
+   if path.endswith('remove/'):return {'success':True}
+   if len(calls)>3:raise EngineError(404,'gone')
+   return dict(id='a',project=1,status=40,pending_action=None)
+  with patch.object(self.p,'api',side_effect=api),patch.object(self.p,'clear_uploads') as clear:
    run=self.p.control(dict(id=self.id,run='a'*32,action='remove'))['runs'][0];clear.assert_called_once()
-   self.assertEqual(calls,['projects/1/tasks/a/remove/']);self.assertEqual((run['status'],run['assets'],run['processingTime']),('Completed',[],5))
+   self.assertEqual(calls,['projects/1/','projects/1/tasks/a/','projects/1/tasks/a/remove/','projects/1/tasks/a/']);self.assertEqual((run['status'],run['assets'],run['processingTime']),('Completed',[],5))
    with self.assertRaisesRegex(ValueError,'no copy'):self.p.control(dict(id=self.id,run='a'*32,action='restart'))
    c=self.p.read(self.id);c['runs'][1]['status']='Processing';self.p.write(c)
    with self.assertRaisesRegex(ValueError,'Cancel this run'):self.p.control(dict(id=self.id,run='b'*32,action='remove'))
-  self.assertEqual(len(calls),1)
+  self.assertEqual(len(calls),4)
  def test_leftover_uploads_clear_only_when_idle_and_settled(self):
   with patch.object(self.p,'compose',return_value='') as compose,patch.object(self.p,'active',return_value=False) as active:
    self.assertFalse(self.p.clear_uploads());compose.assert_not_called()

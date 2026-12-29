@@ -1,5 +1,9 @@
 """Synthetic captures across storage folders. No external drives, live media or controller access."""
 import io
+import os
+import stat
+import subprocess
+from unittest.mock import call
 import json
 import shutil
 import tempfile
@@ -245,7 +249,12 @@ class DeleteTests(StorageCase):
         self.bin = self.source.parent/BIN
 
     def act(self, op, **more):
-        return self.p.bin(dict(op=op, id=self.cid, **more))
+        if op in ('restore','erase'):
+            return self.p.bin(dict(op=op, place='default', entry=self.entry, **more))
+        rows = self.p.bin(dict(op=op, id=self.cid, **more))
+        if op == 'discard':
+            self.entry = next(r['entry'] for r in rows if r['id'] == self.cid)
+        return rows
 
     def contents(self, folder):
         return {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
@@ -255,13 +264,19 @@ class DeleteTests(StorageCase):
         capture['runs'].append(dict(id='a'*32, status=status, task='synthetic-task', project=7, assets=['dsm.tif']))
         self.p.write(capture)
 
+    def task(self, **more):
+        return dict({'id':'synthetic-task','project':7,'status':40,'pending_action':None},**more)
+
+    def project(self):
+        return dict(id=7,description='OpenDronePlanner capture '+self.cid)
+
     def test_a_deleted_capture_comes_back_unchanged(self):
         before = self.contents(self.source)
         row, = self.act('discard')
         self.assertEqual((row['name'], row['files'], row['size']),
                          ('Synthetic delete', 1, sum(map(len, before.values()))))
         self.assertEqual(self.p.captures(), [])
-        self.assertEqual(self.contents(self.bin/self.cid), before)
+        self.assertEqual(self.contents(self.bin/self.entry), before)
         with self.assertRaisesRegex(ValueError, 'was deleted. Restore it'):
             self.p.read(self.cid)
         self.assertEqual(self.act('restore'), [])
@@ -269,8 +284,8 @@ class DeleteTests(StorageCase):
         self.assertFalse(self.bin.exists())
 
     def test_erase_needs_a_deleted_capture(self):
-        with self.assertRaisesRegex(ValueError, 'not on a connected drive'):
-            self.act('erase')
+        with self.assertRaises(ValueError):
+            self.p.bin(dict(op='erase',id=self.cid))
         self.assertTrue(self.source.is_dir())
         self.act('discard')
         self.assertEqual(self.act('erase'), [])
@@ -286,7 +301,7 @@ class DeleteTests(StorageCase):
         far = self.p.create(dict(name='Synthetic far'))['id']
         self.act('discard')
         self.p.bin(dict(op='discard', id=far))
-        self.assertTrue((self.drive/FOLDER/BIN/far).is_dir())
+        self.assertTrue(any((self.drive/FOLDER/BIN).glob(far+'.*')))
         self.act('erase')
         self.assertEqual([r['id'] for r in self.p.bin(dict(op='deleted'))], [far])
         self.assertEqual(self.contents(self.p.capture_path(other)), kept)
@@ -298,17 +313,212 @@ class DeleteTests(StorageCase):
         with self.assertRaisesRegex(ValueError, 'already holds'):
             self.act('restore')
         self.assertEqual((self.source/'capture.json').read_text(), '{}')
-        self.assertTrue((self.bin/self.cid/'media'/'a.jpg').is_file())
+        self.assertTrue((self.bin/self.entry/'media'/'a.jpg').is_file())
 
-    def test_blocked_erase_is_finished_later(self):
+    def test_failed_erase_survives_restart_and_only_explicit_retry(self):
+        from atlas import Atlas
         self.act('discard')
-        with patch.object(storage.shutil, 'rmtree'):
+        with patch.object(Path,'unlink',side_effect=PermissionError), self.assertRaisesRegex(ValueError,'Erase not finished'):
             self.act('erase')
-        self.assertTrue((self.bin/(self.cid+'.erasing')).is_dir())
+        self.p = Processing(self.base/'data')
+        atlas = Atlas(self.p)
+        self.assertEqual(atlas.index.library(atlas)['deleted'],1)
+        row, = self.act('deleted')
+        self.assertTrue(row['erasing'])
+        self.assertEqual(row['name'],'Synthetic delete')
+        self.assertTrue((self.bin/row['entry']/'media/a.jpg').exists())
+        self.entry = row['entry']
         with self.assertRaises(ValueError):
             self.act('restore')
-        self.assertEqual(self.p.bin(dict(op='deleted')), [])
+        self.assertEqual(self.act('erase'),[])
+
+    def test_readonly_original(self):
+        self.act('discard')
+        original = self.bin/self.entry/'media/a.jpg'
+        original.chmod(stat.S_IREAD)
+        self.assertEqual(self.act('erase'),[])
         self.assertFalse(self.bin.exists())
+
+    def link(self, path, target):
+        if os.name == 'nt':
+            subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(path),str(target)],check=True,capture_output=True)
+        else:
+            path.symlink_to(target,target_is_directory=True)
+
+    def test_listing_and_erase_do_not_follow_links(self):
+        foreign = self.drive/'synthetic.erasing'
+        foreign.mkdir()
+        sentinel = foreign/'keep'
+        sentinel.write_bytes(b'synthetic')
+        self.link(self.bin,self.drive)
+        self.assertEqual(self.act('deleted'),[])
+        with self.assertRaises(ValueError):
+            self.act('discard')
+        self.bin.rmdir() if os.name == 'nt' else self.bin.unlink()
+        self.act('discard')
+        real = self.bin/self.entry
+        real.rename(self.drive/'saved')
+        self.link(real,foreign)
+        self.assertEqual(self.act('deleted'),[])
+        with self.assertRaises(ValueError):
+            self.act('erase',leaveEngineCopies=True)
+        real.rmdir() if os.name == 'nt' else real.unlink()
+        (self.drive/'saved').rename(real)
+        self.link(real/'linked',foreign)
+        self.assertIsNone(self.act('deleted')[0]['size'])
+        with self.assertRaises(ValueError):
+            self.act('erase')
+        self.assertEqual(sentinel.read_bytes(),b'synthetic')
+
+    def test_discard_refuses_link_and_listing_leaves_unrelated_folder(self):
+        self.source.rename(self.drive/'saved')
+        self.link(self.source,self.drive/'saved')
+        with self.assertRaises(ValueError):
+            self.act('discard')
+        unrelated = self.bin/'synthetic.erasing'
+        unrelated.mkdir(parents=True,exist_ok=True)
+        self.assertEqual(self.act('deleted'),[])
+        self.assertTrue(unrelated.exists())
+
+    def test_confirmation_does_not_follow_a_drive_or_reuse_a_generation(self):
+        self.p.storage.add(str(self.drive))
+        first, = self.act('discard')
+        far = self.drive/FOLDER/BIN/first['entry']
+        shutil.copytree(self.bin/self.entry,far)
+        with self.assertRaises(ValueError):
+            self.act('erase')
+        request = dict(op='erase',place=self.p.storage.load()['active'],entry=first['entry'])
+        (self.drive/FOLDER/MARKER).rename(self.drive/'marker')
+        with self.assertRaises(ValueError):
+            self.p.bin(request)
+        self.act('restore')
+        self.upload(self.cid,'new.jpg')
+        self.act('discard')
+        self.assertNotEqual(first['entry'],self.entry)
+        for wrong in (first['entry'],'../'+self.entry,self.cid,self.entry+'.tmp',None):
+            with self.assertRaises(ValueError):
+                self.p.bin(dict(op='erase',place='default',entry=wrong))
+        self.assertTrue((self.bin/self.entry/'media/new.jpg').is_file())
+
+    def test_size_error_is_local(self):
+        self.act('discard')
+        other = self.p.create(dict(name='Synthetic neighbor'))['id']
+        original = storage.tree_size
+        def size(path):
+            if path.name == self.entry:
+                raise PermissionError
+            return original(path)
+        with patch.object(storage,'tree_size',size):
+            rows = self.p.bin(dict(op='discard',id=other))
+            sizes = {r['id']:r['size'] for r in rows}
+            self.assertIsNone(sizes[self.cid])
+            self.assertGreater(sizes[other],0)
+            self.act('restore')
+        self.assertTrue(self.source.is_dir())
+
+    def test_uploads_expire_or_release_after_finish(self):
+        from atlas import Atlas
+        atlas = Atlas(self.p)
+        self.p.upload(self.cid,'synthetic.jpg',0,2,io.BytesIO(b'a'),1)
+        with self.assertRaisesRegex(ValueError,'import'):
+            self.act('discard')
+        self.p.upload(self.cid,'synthetic.jpg',1,2,io.BytesIO(b'b'),1)
+        body = dict(id=self.cid,name='Synthetic map',size=2,kind='ortho')
+        original = Path.mkdir
+        def check(folder,*args,**kwargs):
+            if folder.name == 'incoming':
+                self.assertTrue(self.p.lock._is_owned() and atlas.lock._is_owned())
+            original(folder,*args,**kwargs)
+        with patch.object(Path,'mkdir',check):
+            token = atlas.start_upload(body)['upload']
+        with self.assertRaisesRegex(ValueError,'import'):
+            self.act('discard')
+        atlas.chunk(self.cid,token,0,io.BytesIO(b'a'),1)
+        with self.assertRaisesRegex(ValueError,'import'):
+            self.act('discard')
+        atlas.finish(dict(id=self.cid,upload=token),cancel=True)
+        self.assertFalse(self.p.imports)
+        atlas.start_upload(body)
+        with patch('processing.time.monotonic',return_value=10**12):
+            self.act('discard')
+        with self.assertRaises(ValueError):
+            atlas.start_upload(body)
+        self.assertFalse(self.source.exists())
+
+    def test_check_all_tasks_even_when_local_state_is_stale(self):
+        for status in ('Processing','Uploading','Completed','Upload failed'):
+            c = self.p.read(self.cid)
+            c['runs'] = []
+            self.p.write(c)
+            self.run_record(status)
+            self.p.ready = True
+            for answer in (TimeoutError(),self.task(status=20),self.task(status=None),{},self.task(id='other'),
+                           self.task(project=3),self.task(pending_action=1)):
+                with patch.object(self.p,'api',side_effect=[answer]), self.assertRaises(ValueError):
+                    self.act('discard')
+        self.p.ready = False
+        self.act('discard')
+        self.p.ready = True
+        with patch.object(self.p,'api',return_value=self.task(status=10)) as api, self.assertRaises(ValueError):
+            self.act('erase',leaveEngineCopies=True)
+        self.assertEqual(api.call_count,1)
+        with patch.object(self.p,'api',side_effect=EngineError(404,'gone')):
+            self.assertEqual(self.act('erase'),[])
+
+    def test_restart_serialized_with_discard(self):
+        self.run_record()
+        def restart(*args):
+            with self.assertRaisesRegex(ValueError,'current upload'):
+                self.act('discard')
+        with patch.object(self.p,'api',restart):
+            self.p.control(dict(id=self.cid,run='a'*32,action='restart'))
+        self.assertEqual(self.p.read(self.cid)['runs'][0]['status'],'Queued')
+
+    def test_unknown_record_requires_explicit_consent(self):
+        self.run_record()
+        self.act('discard')
+        file = self.bin/self.entry/'capture.json'
+        record = json.loads(file.read_text())
+        record['id'] = 'b'*32
+        for text in ('{',json.dumps(record),'{"runs":[]}'):
+            file.write_text(text)
+            self.assertIsNone(self.act('deleted')[0]['engineRuns'])
+            with patch.object(self.p,'api') as api, self.assertRaisesRegex(ValueError,'record'):
+                self.act('erase')
+            api.assert_not_called()
+        self.assertEqual(self.act('erase',leaveEngineCopies=True),[])
+
+    def test_shared_task_in_live_or_deleted_capture(self):
+        self.run_record()
+        other = self.p.create(dict(name='Synthetic duplicate'))
+        other['runs'] = self.p.read(self.cid)['runs']
+        self.p.write(other)
+        self.act('discard')
+        self.p.ready = True
+        with patch.object(self.p,'api',return_value=self.task()) as api:
+            for deleted in (False,True):
+                if deleted:
+                    self.p.bin(dict(op='discard',id=other['id']))
+                with self.assertRaisesRegex(ValueError,'Another capture'):
+                    self.act('erase')
+            self.assertTrue(all('remove/' not in x.args[0] for x in api.call_args_list))
+
+    def test_partial_engine_failure_can_be_restored(self):
+        self.run_record()
+        c = self.p.read(self.cid)
+        c['runs'].append(dict(c['runs'][0],task='second',id='b'*32))
+        self.p.write(c)
+        self.act('discard')
+        self.p.ready = True
+        with patch.object(self.p,'api',side_effect=[
+                self.task(),self.task(id='second'),self.project(),self.task(),{'success':True},EngineError(404,'gone'),
+                self.project(),self.task(id='second'),EngineError(500,'fault')]), \
+                patch.object(self.p,'clear_uploads'), self.assertRaisesRegex(ValueError,'removals: 1'):
+            self.act('erase')
+        self.act('restore')
+        first,second = self.p.read(self.cid)['runs']
+        self.assertTrue(first['engineRemoved'])
+        self.assertNotIn('engineRemoved',second)
 
     def test_work_in_progress_blocks_deletion(self):
         self.run_record('Processing')
@@ -329,16 +539,90 @@ class DeleteTests(StorageCase):
         with patch.object(self.p, 'api', side_effect=EngineError(500, 'synthetic fault')), \
                 self.assertRaises(EngineError):
             self.act('erase')
-        self.assertTrue((self.bin/self.cid/'media'/'a.jpg').is_file())
-        with patch.object(self.p, 'api') as api, patch.object(self.p, 'clear_uploads'):
+        self.assertTrue((self.bin/self.entry/'media'/'a.jpg').is_file())
+        with patch.object(self.p,'api',side_effect=[self.task(),self.project(),self.task(),{'success':True},EngineError(404,'gone')]) as api, \
+                patch.object(self.p,'clear_uploads',side_effect=lambda:self.assertFalse(self.p.delivery_lock.locked())) as cleanup:
             self.act('erase')
-        api.assert_called_once_with('projects/7/tasks/synthetic-task/remove/', {})
+        cleanup.assert_called_once()
+        task = 'projects/7/tasks/synthetic-task/'
+        self.assertEqual(api.call_args_list,[call(task),call('projects/7/'),call(task),call(task+'remove/',{}),call(task)])
         self.assertFalse(self.bin.exists())
+
+    def test_legacy_recovery_and_ownership(self):
+        self.run_record()
+        other = self.p.create(dict(name='Synthetic shared task'))
+        other['runs'] = self.p.read(self.cid)['runs']
+        self.p.write(other)
+        self.act('discard')
+        original = self.bin/self.entry
+        for suffix in ('','.erasing'):
+            legacy = self.bin/(self.cid+suffix)
+            original.rename(legacy)
+            row, = self.act('deleted')
+            self.assertTrue(row['legacy'])
+            self.assertEqual(row['erasing'],bool(suffix))
+            self.assertIsNone(row['deleted'])
+            with self.assertRaises(ValueError):
+                self.p.bin(dict(op='erase',place='default',entry=legacy.name))
+            self.p.ready = True
+            with patch.object(self.p,'api') as api, self.assertRaisesRegex(ValueError,'Another capture'):
+                self.p.control(dict(id=other['id'],run='a'*32,action='remove'))
+            api.assert_not_called()
+            row, = self.p.bin(dict(op='upgrade',place='default',entry=legacy.name))
+            self.assertFalse(row['legacy'])
+            self.assertIsNone(row['deleted'])
+            self.assertEqual(row['erasing'],bool(suffix))
+            original = self.bin/row['entry']
+            self.assertTrue((original/'media/a.jpg').exists())
+
+    def test_refuse_wrong_project_restarted_run_and_unconfirmed_removal(self):
+        self.run_record()
+        self.act('discard')
+        self.p.ready = True
+        for tail in ([dict(id=7,description='Different capture')],[self.project(),self.task(pending_action=2)],
+                     [self.project(),self.task(status=20)],[self.project(),self.task(),{'success':False}],
+                     [self.project(),self.task(),{}],[self.project(),self.task(),{'success':True}]+[self.task()]*7):
+            with patch.object(self.p,'api',side_effect=[self.task(),*tail]) as api, \
+                    patch('processing.time.sleep'),self.assertRaisesRegex(ValueError,'removals: 0'):
+                self.act('erase')
+            self.assertEqual(len(api.call_args_list),len(tail)+1)
+            row, = self.act('deleted')
+            self.assertFalse(row['erasing'])
+            self.assertEqual(row['engineRuns'],1)
+            self.assertTrue((self.bin/self.entry/'media/a.jpg').exists())
+
+    def test_direct_removal_rechecks_task(self):
+        self.run_record()
+        self.p.ready = True
+        request = dict(id=self.cid,run='a'*32,action='remove')
+        with patch.object(self.p,'api',side_effect=[self.project(),self.task(status=20)]), self.assertRaises(ValueError):
+            self.p.control(request)
+        with patch.object(self.p,'api',side_effect=[self.project(),self.task(),{'success':False},EngineError(404,'gone')]), \
+                patch.object(self.p,'clear_uploads'), self.assertRaises(ValueError):
+            self.p.control(request)
+        self.assertNotIn('engineRemoved',self.p.read(self.cid)['runs'][0])
 
     def test_engine_copies_can_be_left(self):
         self.run_record()
         self.act('discard')
         self.assertEqual(self.act('erase', leaveEngineCopies=True), [])
+
+
+@unittest.skipUnless(os.name == 'nt','Windows directory rename semantics')
+class WindowsDeleteTests(StorageCase):
+    def test_open_file_blocks_erase_before_engine_removal(self):
+        capture = self.p.create(dict(name='Synthetic locked original'))
+        self.upload(capture['id'])
+        capture = self.p.read(capture['id'])
+        capture['runs'] = [dict(status='Completed',task='synthetic',project=1)]
+        self.p.write(capture)
+        row, = self.p.bin(dict(op='discard',id=capture['id']))
+        self.p.ready = True
+        with (Path(row['folder'])/BIN/row['entry']/'media/synthetic.jpg').open('rb'), \
+                patch.object(self.p,'api',return_value=dict(id='synthetic',project=1,status=40,pending_action=None)) as api, self.assertRaises(ValueError):
+            self.p.bin(dict(op='erase',place=row['place'],entry=row['entry']))
+        self.assertEqual(api.call_args_list,[call('projects/1/tasks/synthetic/')])
+        self.assertFalse(self.p.storage.deleted()[0]['erasing'])
 
 
 class RecordTests(StorageCase):

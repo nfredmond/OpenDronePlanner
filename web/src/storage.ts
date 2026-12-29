@@ -10,7 +10,7 @@ export function engineShortage(space:EngineSpace|undefined,size:number){
  if(!space||space.free>=2*size+5*1024**3)return '';
  return `Docker's data folder ${space.path} is on a drive with ${gb(space.free)} free. This run stores two copies of the selected files there (${need(2*size)}) before working files.`;
 }
-export type Deleted={id:string;name:string;created?:string;files:number|null;engineRuns:number|null;folder:string;size:number};
+export type Deleted={id:string;name:string;created?:string;files:number|null;engineRuns:number|null;folder:string;size:number|null;entry:string;place:string;deleted:string|null;legacy:boolean;erasing:boolean};
 type Api=<T>(path:string,body?:unknown)=>Promise<T>;
 type Job=<T>(path:string,body:unknown)=>Promise<T>;
 
@@ -36,21 +36,20 @@ export function storagePanel(places:Place[]){
   <small>Existing captures stay where they are. To reopen a library after a drive letter changes, add its folder again. Reconstruction needs separate free space on the drive that holds Docker's data.</small>
  </details>`;
 }
-export function bindStorage(api:Api,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+export function bindStorage(api:Api,job:Job,perform:(fn:()=>Promise<void>)=>void,change:(fn:()=>Promise<void>)=>boolean,done:(text:string)=>Promise<void>){
  const panel=document.querySelector<HTMLDetailsElement>('#capture-storage');
  if(!panel)return;
  const input=panel.querySelector<HTMLInputElement>('#storage-path')!;
  panel.ontoggle=()=>{open=panel.open;};
  input.oninput=()=>{typed=input.value;};
- const send=(body:unknown,text:string)=>perform(async()=>{
-   try{await api('processing/storage',body);typed='';open=false;}
-   catch(error){
-     // Put the radio back on the folder that is still in use.
-     panel.querySelectorAll<HTMLInputElement>('[name=storage-place]').forEach(r=>{r.checked=r.defaultChecked;});
-     throw error;
-   }
-   await done(text);
- });
+ const reset=()=>panel.querySelectorAll<HTMLInputElement>('[name=storage-place]').forEach(r=>{r.checked=r.defaultChecked;});
+ const send=(body:unknown,text:string)=>{
+   if(!change(async()=>{
+     try{await api('processing/storage',body);typed='';open=false;}
+     catch(error){reset();throw error;}
+     await done(text);
+   }))reset();
+ };
  const add=()=>{const path=input.value;send({op:'add',path},'New captures will save to the added folder.');};
  panel.querySelector<HTMLButtonElement>('#storage-add')!.onclick=add;
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
@@ -70,11 +69,11 @@ export function moveForm(places:Place[],current:string){
 export function deleteForm(){
  return `<div class="capture-delete"><button id="delete-capture">Delete capture</button><small>You can restore it later from Deleted captures.</small></div>`;
 }
-export function bindDelete(capture:{id:string;name:string},job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
+export function bindDelete(capture:{id:string;name:string;created:string},folder:string,job:Job,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
  const button=document.querySelector<HTMLButtonElement>('#delete-capture');
  if(!button)return;
  button.onclick=()=>{
-   if(!window.confirm(`Delete “${capture.name}”? Its photos, maps and records move to Deleted captures. You can restore them until you erase the capture there.`))return;
+   if(!window.confirm(`Delete “${capture.name}”?\n${folder}\nCreated ${date(capture.created)} · ${capture.id.slice(0,8)}\n\nIts photos, maps and records move to Deleted captures. You can restore them until you erase the capture there.`))return;
    perform(async()=>{
      button.disabled=true;
      try{
@@ -84,10 +83,15 @@ export function bindDelete(capture:{id:string;name:string},job:Job,perform:(fn:(
    });
  };
 }
+const date=(value?:string|null)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():'unknown';
+function identity(row:Deleted){
+ return [row.folder,'Created '+date(row.created),'Deleted '+date(row.deleted),'ID '+row.id.slice(0,8)+' · '+(row.legacy?'older folder':row.entry.split('.')[1].slice(-8))];
+}
+const sizeLabel=(size:number|null)=>size===null?'Size unknown':size<1024**2?'Under 1 MB':need(size);
 let binOpen=false;
 export function deletedPanel(count:number){
  if(!count){binOpen=false;return '';}
- return `<details class="capture-storage" id="capture-deleted" ${binOpen?'open':''}><summary><b>Deleted captures</b><small>${count} can be restored or erased</small></summary><ul id="deleted-list" aria-live="polite"><li><small>Measuring…</small></li></ul></details>`;
+ return `<details class="capture-storage" id="capture-deleted" ${binOpen?'open':''}><summary><b>Deleted captures</b><small>${count} in this list</small></summary><ul id="deleted-list" aria-live="polite"><li><small>Measuring…</small></li></ul></details>`;
 }
 export function bindDeleted(api:Api,job:Job,engineReady:boolean,perform:(fn:()=>Promise<void>)=>void,done:(text:string)=>Promise<void>){
  const panel=document.querySelector<HTMLDetailsElement>('#capture-deleted');
@@ -97,21 +101,31 @@ export function bindDeleted(api:Api,job:Job,engineReady:boolean,perform:(fn:()=>
    const rows=await api<Deleted[]>('processing/storage',{op:'deleted'}).catch(e=>e instanceof Error?e:Error(String(e)));
    if(!list.isConnected)return;
    if(rows instanceof Error){list.innerHTML=`<li><small class="issue">${esc(rows.message)}</small></li>`;return;}
-   list.innerHTML=rows.map((r,i)=>`<li><b>${esc(r.name)}</b><small>${r.files===null?'':count(r.files,'original')+' · '}${need(r.size)}</small>
-     <button data-restore="${i}">Restore</button><button data-erase="${i}" class="danger">Erase…</button></li>`).join('')||'<li><small>Nothing to restore.</small></li>';
+   list.innerHTML=rows.map((r,i)=>`<li><b>${esc(r.name)}</b>
+     ${identity(r).map(line=>`<small>${esc(line)}</small>`).join('')}
+     <small>${r.files===null?'Original count unknown':count(r.files,'original')} · ${sizeLabel(r.size)}</small>
+     ${r.engineRuns===null?'<small class="issue">Docker copies unknown</small>':''}
+     ${r.legacy?`<button data-upgrade="${i}">Identify older folder</button>`:`${r.erasing?'<small class="issue">Erase not finished</small>':`<button data-restore="${i}">Restore</button>`}
+     <button data-erase="${i}" class="danger">${r.erasing?'Retry erase':'Erase'}…</button>`}</li>`).join('')||'<li><small>Nothing to restore.</small></li>';
+   list.querySelectorAll<HTMLButtonElement>('[data-upgrade]').forEach(b=>b.onclick=()=>{
+     const row=rows[Number(b.dataset.upgrade)];
+     if(!window.confirm(`Identify “${row.name}”?\n${identity(row).join('\n')}\n\nThis renames the older folder so the app can track this copy. It does not erase any files.`))return;
+     perform(async()=>{await job('storage',{op:'upgrade',place:row.place,entry:row.entry});await done('Folder identified. Check the entry before continuing.');});
+   });
    list.querySelectorAll<HTMLButtonElement>('[data-restore]').forEach(b=>b.onclick=()=>{
      const row=rows[Number(b.dataset.restore)];
-     perform(async()=>{await job('storage',{op:'restore',id:row.id});await done(`“${row.name}” is back in the library.`);});
+     perform(async()=>{await job('storage',{op:'restore',place:row.place,entry:row.entry});await done(`“${row.name}” is back in the library.`);});
    });
    list.querySelectorAll<HTMLButtonElement>('[data-erase]').forEach(b=>b.onclick=()=>{
-     const row=rows[Number(b.dataset.erase)],copies=row.engineRuns||0;
-     const runs=count(copies,'run');
-     const engine=!copies?'':engineReady?` Its ${runs} inside Docker will be removed too.`
+     const row=rows[Number(b.dataset.erase)],copies=row.engineRuns;
+     const runs=copies===null?'':count(copies,'run');
+     const engine=copies===null?' The capture record could not be checked. Any Docker copies will stay in place.':copies===0?'':engineReady?` Its ${runs} inside Docker will be removed too.`
        :` The engine is stopped, so its copy of ${runs} will stay inside Docker. To remove that as well, cancel and start the engine first.`;
-     if(!window.confirm(`Permanently erase “${row.name}”? This deletes ${row.files===null?'its files':count(row.files,'original')}, saved maps and records (${need(row.size)}). It cannot be undone.${engine}`))return;
+     if(!window.confirm(`Permanently erase “${row.name}”?\n${identity(row).join('\n')}\n\nThis deletes ${row.files===null?'its files':count(row.files,'original')}, saved maps and records (${sizeLabel(row.size)}). It cannot be undone.${engine}`))return;
      perform(async()=>{
        b.disabled=true;
-       try{await job('storage',{op:'erase',id:row.id,leaveEngineCopies:copies>0&&!engineReady});await done(`“${row.name}” was erased.`);}
+       try{await job('storage',{op:'erase',place:row.place,entry:row.entry,leaveEngineCopies:copies===null||(copies>0&&!engineReady)});await done(`“${row.name}” was erased.`);}
+       catch(error){await show();throw error;}
        finally{b.disabled=false;}
      });
    });
