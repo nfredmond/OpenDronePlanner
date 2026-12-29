@@ -37,6 +37,16 @@ Open **Process → Without a plan** for existing imagery or **From current plan*
 - Run the full photo check. A thumbnail or readable EXIF can survive a damaged image. Review missing positions, unreadable frames, suspected duplicates, RAW/JPEG pairs, camera changes, outliers and low texture. Inspect sharpness at full detail. Exclude a bad frame with a reason. Restore it when resolved. A checksum only identifies the bytes.
 - Use **Photo spacing** to inspect time and distance breaks in each camera group. Choose an explicit height **above ground** and diagonal field of view to model footprints from eligible near-nadir photos. Click an area to see possible views and inspect originals. Camera offsets, yaw, tree cover, terrain and actual optics can all change coverage. The display cannot establish image matches or usable overlap.
 
+### Comparison with the flight plan
+
+Use **From current plan** when creating the capture. In **Media → Photo spacing**, choose the camera group and expand **Compare planned photo positions**. Select **Compare positions**. The app uses the plan saved with this capture, including its original waypoint numbers. Timer-only plans have no explicit photo locations to compare.
+
+Review the largest distances first. Select a waypoint to see the planned position and nearest photo GPS on the map. Select a filename to inspect the image. Enter a distance in meters to narrow the list. A photo can be nearest to several waypoints. A large distance can reflect a GPS offset, another flight, a turn or a missing photo. Check timestamps and image content before deciding to refly. Even identical median spacing can hide gaps.
+
+For a plan with target pins, open **Estimate coverage on level ground**, enter the assumed height above the ground and check the lens angle. **Estimate views** lists the pins with the fewest modeled views first. Select a pin to inspect possible photos. A zero means no eligible footprint covers that approximate pin under these assumptions. Verify height, camera angle, location and actual visibility. The comparison does not select photos for processing or create control marks.
+
+### Target inspection
+
 You can inspect a target before you have survey coordinates. Open an unrotated photo in **Media → Inspect originals → Find checkerboards**. Zoom to the pattern. Choose **Measure width on photo** and select opposite edges, excluding the margin. Use the displayed pixel width to search that photo or other photos with similar scale. The ruler measures image pixels only. Search results are temporary. On an orthomosaic, **Analyze → Checks** also offers a visual search without a survey register. Enter the pattern width in centimeters there.
 
 ## Bring in survey records

@@ -2,11 +2,14 @@
 import L from 'leaflet';
 import {captureBackground} from './background_maps';
 import {icon} from './icons';
-import {$,esc,numberText,options,val,type Api,type XY} from './workspace';
+import {$,count,esc,numberText,options,val,type Api,type XY} from './workspace';
 import './capture_spacing.css';
 
 type Photo={name:string;kind:string;gps?:number[];captured?:string};
-type Plan={shapes?:{kind:string;coords:XY[]}[];targets?:{id:string;lon:number;lat:number}[]};
+type Plan={shapes?:{kind:string;coords:XY[]}[];targets?:{id?:string;role:string;lon:number;lat:number}[];
+ points?:{action:string}[]};
+type Nearest={waypoint:number;position:XY;name:string;meters:number;uses:number};
+type Comparison={rows:Nearest[];medianM:number;spacingM:number|null;pairs:number;positioned:number;positions:number;distinct:number};
 type Capture={id:string;files:Photo[];mission?:Plan;reviewRevision?:string;excludedPhotos?:{name:string}[]};
 type Counts=Record<string,number>;
 type Group={key:string;name:string;count:number;diagonal:number|null};
@@ -15,13 +18,13 @@ type Model={bounds:[number,number,number,number];width:number;depth:number;cmPer
  diagonal:number;png:string;footprints:{name:string;corners:XY[]}[]};
 type Review={choices:Group[];skipped:Counts;group:string;names:string[];relative:[number,number,number]|null;
  eligible:number;decoded:number;unusable:Counts;tied:number;unknownTime:number;sessions:number;timed:number;
- located:number;seconds:number|null;meters:number|null;flagged:number;gaps:Gap[];model?:Model};
+ located:number;seconds:number|null;meters:number|null;flagged:number;gaps:Gap[];model?:Model;comparison?:Comparison};
 const reasons:Record<string,string>={duplicate:'byte duplicates',warnings:'file warnings',pairedRaw:'paired RAW files',
  excluded:'manually excluded',angles:'unknown camera angles',position:'no mapped position',
  orientation:'unknown size or rotated',oblique:'tilted'};
 const describe=(t:Counts)=>Object.entries(t).map(([key,count])=>count+' '+reasons[key]).join(' · ');
 const ll=([lon,lat]:number[])=>L.latLng(lat,lon);
-const locatable=(gps?:number[]):gps is XY=>!!gps&&Number.isFinite(gps[0])&&Number.isFinite(gps[1])&&Math.abs(gps[1])<=85&&Math.abs(gps[0])<=180;
+const locatable=(gps?:number[]):gps is XY=>Array.isArray(gps)&&gps.length===2&&Number.isFinite(gps[0])&&Number.isFinite(gps[1])&&Math.abs(gps[1])<=85&&Math.abs(gps[0])<=180;
 const fmt=(n:number|null,u:string)=>n==null?'Unknown':numberText(n)+' '+u;
 const metric=(value:string,label:string)=>`<div><b>${value}</b><span>${label}</span></div>`;
 const legend=[['#e18621','1'],['#f7cb65','2'],['#2ba69c','3–4'],['#146482','5–9'],['#2d396b','10+']];
@@ -39,6 +42,12 @@ function inside(point:L.Point,ring:L.Point[]){
 export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
  const host=$('spacing-review'),jump=$('spacing-jump');
  const records=new Map(c.files.filter(f=>f.kind==='photo').map(f=>[f.name,f]));
+ const points=c.mission?.points;
+ const planned=Array.isArray(points)?points.filter(p=>p?.action==='takePhoto').length:0;
+ const targets=(Array.isArray(c.mission?.targets)?c.mission.targets:[]).map((t,i)=>({
+   id:t?.id||({control:'G',check:'C',scale:'S'}[t?.role]||'Target ')+String(i+1).padStart(2,'0'),
+   xy:[t?.lon,t?.lat] as XY
+ })).filter(t=>locatable(t.xy));
  let map:L.Map|undefined,seq=0,live=true,current:Review|undefined;
  let selected='',estimate:{agl:number;diagonal:number}|undefined;
  let marks:L.LayerGroup|undefined,footprint:L.Layer|undefined,pin:L.Layer|undefined;
@@ -48,6 +57,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
  const inspectButton=(name:string)=>`<button type="button" data-pick-photo="${esc(name)}">${icon('photo',14)}${esc(name)}</button>`;
  jump.onclick=()=>{host.scrollIntoView({block:'start'});host.focus({preventScroll:true});};
  function clean(){
+   current=undefined;
    map?.remove();map=undefined;marks=undefined;pin=undefined;footprint=undefined;rings=[];extent=undefined;
  }
  function clearPoint(){
@@ -78,12 +88,81 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
      const line=shape.coords.map(ll);
      (shape.kind==='corridor'?L.polyline(line,style):L.polygon(line,style)).addTo(map);drawn++;
    }
-   for(const t of Array.isArray(plan.targets)?plan.targets:[]){
-     if(!t||!locatable([t.lon,t.lat]))continue;
-     L.circleMarker([t.lat,t.lon],{radius:5,weight:2,color:'#293d5c',fillColor:'white',fillOpacity:1,interactive:false})
-       .bindTooltip(esc(t.id||'Target'),{permanent:true,direction:'top',className:'spacing-label'}).addTo(map);drawn++;
+   for(const t of targets){
+     L.circleMarker(ll(t.xy),{radius:5,weight:2,color:'#293d5c',fillColor:'white',fillOpacity:1,interactive:false})
+       .bindTooltip(esc(t.id),{permanent:true,direction:'top',className:'spacing-label'}).addTo(map);drawn++;
    }
    if(drawn)$('spacing-plan').textContent='Dashed outlines and labeled targets are from the linked plan.';
+ }
+ function showNearest(row:Nearest){
+   const gps=records.get(row.name)?.gps;
+   if(!map||!locatable(gps))return;
+   clearPoint();
+   const a=ll(row.position),b=ll(gps);
+   // Show the short link even if its endpoints straddle the date line.
+   a.lng+=360*Math.round((b.lng-a.lng)/360);
+   pin=L.layerGroup([
+     L.polyline([a,b],{color:'#173c55',weight:3,dashArray:'5 5',interactive:false}),
+     L.circleMarker(a,{radius:9,weight:3,color:'#244c97',fillOpacity:0,interactive:false}),
+     L.circleMarker(b,{radius:5,weight:1,color:'white',fillColor:'#007466',fillOpacity:1,interactive:false})
+   ]).addTo(map);
+   fits(L.latLngBounds(a,b));
+   $('spacing-pick').innerHTML=`<div class="spacing-tools"><b>Waypoint ${row.waypoint} · ${fmt(row.meters,'m')} to nearest photo</b>
+     <button id="spacing-clear-nearest" aria-label="Clear selection">${icon('close',16)}</button></div>
+     <p>Blue ring = planned position. Green dot = photo GPS.${row.uses>1?' This photo is nearest to '+row.uses+' waypoints.':''}</p>
+     ${inspectButton(row.name)}`;
+   $('spacing-clear-nearest').onclick=()=>{clearPoint();if(extent)fits(extent);};
+   $('capture-map').scrollIntoView({block:'start'});
+ }
+ function renderComparison(plan:Comparison,review:Review){
+   const box=$('spacing-comparison');
+   const shared=plan.rows.filter(r=>r.uses>1).length;
+   box.innerHTML=`<summary>Planned photo positions · ${count(plan.rows.length,'waypoint')}</summary>
+     <p>Median spacing between adjacent photo waypoints <b>${fmt(plan.spacingM,'m')}</b> (${count(plan.pairs,'pair')}).
+       Between recorded photos <b>${fmt(review.meters,'m')}</b> (${count(review.located,'pair')}). Turns and pauses can affect these figures.</p>
+     <p>${count(plan.positioned,'geotagged photo')} · ${count(plan.positions,'GPS position')} · ${count(plan.distinct,'distinct photo')} in the list.
+       ${shared?shared+' waypoints share a nearest photo.':''} GPS alone cannot confirm a shot. For ties, one filename is shown.</p>
+     <div class="spacing-summary">
+       <span>Median <b>${fmt(plan.medianM,'m')}</b></span><span>Farthest <b>${fmt(plan.rows[0].meters,'m')}</b></span>
+       <label>Show distances over <input id="spacing-limit" type="number" step="any" min="0" placeholder="All"> m</label>
+     </div>
+     <p id="spacing-found" aria-live="polite"></p>
+     <div class="spacing-pairs" id="spacing-nearest"></div>
+     <div class="spacing-pages"><button id="spacing-prev">Previous</button><button id="spacing-next">Next</button></div>`;
+   let start=0;
+   const limit=$<HTMLInputElement>('spacing-limit'),prev=$<HTMLButtonElement>('spacing-prev'),next=$<HTMLButtonElement>('spacing-next');
+   function page(){
+     const valid=limit.validity.valid;
+     const rows=!valid?[]:limit.value===''?plan.rows:plan.rows.filter(r=>r.meters>limit.valueAsNumber);
+     const stop=Math.min(rows.length,start+50);
+     $('spacing-found').textContent=!valid?'Enter zero or a positive distance.':!rows.length?'No distances above this value.':
+       `${start+1}–${stop} of ${rows.length} · Farthest first. Select a waypoint to see both positions.`;
+     prev.disabled=!start;next.disabled=stop>=rows.length;
+     prev.parentElement!.hidden=rows.length<=50;
+     const list=$('spacing-nearest');
+     list.innerHTML=rows.slice(start,stop).map((r,i)=>`<div>
+       <button data-nearest="${i}">Waypoint ${r.waypoint} · ${fmt(r.meters,'m')}</button>
+       ${inspectButton(r.name)}${r.uses>1?`<small>Nearest to ${r.uses} waypoints</small>`:''}</div>`).join('');
+     list.scrollTop=0;
+     list.querySelectorAll<HTMLButtonElement>('[data-nearest]').forEach((btn,i)=>btn.onclick=()=>showNearest(rows[start+i]));
+   }
+   prev.onclick=()=>{start-=50;page();};next.onclick=()=>{start+=50;page();};
+   limit.oninput=()=>{start=0;page();};
+   page();
+ }
+ async function compare(){
+   const initial=current,btn=$<HTMLButtonElement>('compare-positions');
+   btn.disabled=true;btn.textContent='Comparing…';
+   try{
+     const result=await api<Review>('processing/spacing',{...body(),comparePlan:true});
+     if(!live||current!==initial)return;
+     if(!result.comparison||result.group!==selected)throw Error('Refresh the capture to compare these positions.');
+     renderComparison(result.comparison,result);
+   }catch(e){
+     if(!live||current!==initial)return;
+     $('spacing-comparison-error').textContent=e instanceof Error?e.message:'Comparison unavailable.';
+     btn.disabled=false;btn.textContent='Compare positions';
+   }
  }
  function drawPositions(review:Review){
    const points=review.names.map(n=>records.get(n)!).filter(f=>locatable(f.gps));
@@ -131,11 +210,18 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
    rings=model.footprints.map(f=>({name:f.name,points:f.corners.map(p=>map!.project(ll(p),18))}));
    marks?.remove();
    $<HTMLInputElement>('spacing-centers').checked=false;
+   const counts=targets.map((t,i)=>{
+     const at=map!.project(ll(t.xy),18);
+     return {i,id:t.id,count:rings.filter(r=>inside(at,r.points)).length};
+   }).sort((a,b)=>a.count-b.count);
    $('spacing-result').innerHTML=`<div class="spacing-legend"><b>Estimated views</b>
      ${legend.map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}
      <button id="spacing-clear">Show positions only</button></div>
      <p>${model.footprints.length} modeled frames · ${numberText(model.width,1)} × ${numberText(model.depth,1)} m each ·
-       ${numberText(model.cmPerPixel)} cm/px at ${model.agl} m. Select a spot to find possible views.</p>`;
+       ${numberText(model.cmPerPixel)} cm/px at ${model.agl} m. Select a spot to find possible views.</p>
+     ${counts.length?`<div class="spacing-targets"><b>Planned targets</b>${counts.map(t=>`<button data-view-target="${t.i}" class="${t.count?'':'spacing-zero'}">
+       ${esc(t.id)} · ${count(t.count,'view')}</button>`).join('')}</div>
+       <p>Fewest estimated views first. Pins are approximate. Inspect the originals for visibility.</p>`:''}`;
    $('spacing-clear').onclick=hideModel;
    fits(extent);
  }
@@ -175,6 +261,11 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
       ${metric(fmt(review.meters,'m'),'Median spacing · '+review.located+' pairs')}
       ${metric(String(review.flagged),'Pairs to inspect')}
       ${metric(positions+' / '+choice.count,'Camera positions')}</div>
+     ${c.mission?planned&&positions?`<details id="spacing-comparison"><summary>Compare ${planned} planned photo ${planned===1?'position':'positions'}</summary>
+       <p>Find the nearest photo GPS position in this group for each photo waypoint. The same photo can appear more than once.
+       This cannot confirm which shots fired.</p>
+       <button id="compare-positions">Compare positions</button><span id="spacing-comparison-error" role="alert"></span></details>`:
+       `<p>${planned?'No GPS positions in this group to compare with the plan.':'The linked plan has no explicit photo waypoints to compare.'}</p>`:''}
      ${positions?`<div class="spacing-tools map-key">
        <label><input type="checkbox" id="spacing-centers" checked> Camera centers</label>
        ${review.flagged?'<span>Orange marks pairs to inspect</span>':''}
@@ -212,6 +303,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
      </details>`;
    $('spacing-group').onchange=()=>{estimate=undefined;selected=val('spacing-group');void refresh();};
    if(positions)drawPositions(review);
+   if($('compare-positions'))$('compare-positions').onclick=()=>void compare();
    if(review.eligible){
      $('spacing-height').oninput=$('spacing-angle').oninput=hideModel;
      $('spacing-build').onclick=()=>void build().then(()=>{if(live&&rings.length)$('spacing-result').scrollIntoView({block:'nearest'});});
@@ -220,6 +312,11 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
  }
  host.onclick=e=>{
    const btn=(e.target as Element).closest('button');
+   if(btn?.dataset.viewTarget!=null&&map&&rings.length){
+     const pos=ll(targets[Number(btn.dataset.viewTarget)].xy);
+     map.panTo(pos,{animate:false});pointReview(pos);
+     $('capture-map').scrollIntoView({block:'start'});
+   }
    if(btn?.dataset.pickPhoto)inspect(btn.dataset.pickPhoto);
    if(btn?.dataset.gap!=null&&map&&current){
      const g=current.gaps[Number(btn.dataset.gap)];

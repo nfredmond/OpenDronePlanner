@@ -78,7 +78,7 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `scan-photo` | `{id, name, sha256}` checks a single original. Read the stored scan status. Serialize requests. Unsupported formats can remain unverified. |
 | `thumbnail` and `inspect-photo` | `{id, name, window?}` returns JPEG pixels for review. For inspection, use integer `[left, top, right, bottom]` edges in the orientation-corrected image. Use `field/photo` for control. |
 | `photo-review` | `{id, name, sha256, reviewRevision?, action, reason?}`. Use `exclude` with a reason or `include` to restore. Remove active control marks before exclusion. Preserve the returned selection revision. |
-| `spacing` | `{id, files, reviewRevision?, group?, model?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `{agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. |
+| `spacing` | `{id, files, reviewRevision?, group?, model?, comparePlan?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `model: {agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. Set `comparePlan: true` to compare the selected group's GPS positions with the capture's saved photo waypoints. |
 | `find-targets` | `{id, photo, targetPx, window?}` or `{id, product, revision, targetPx, window?}`. Estimate a 10 to 500 pixel checkerboard. Returns up to 24 `candidates` with a navigation center and JPEG thumbnail. `clearerCount` gives the number of cleaner patterns at the start of the list. `limited` indicates the final list was truncated. No survey register is required. The search neither assigns identities nor records marks. |
 | GET `status` | Ready state, CPU/CUDA mode, threads, presets, `storage` folders with their state and free bytes, and `engineSpace` for the drive that holds Docker's data. A null `engineSpace` means unknown. |
 | `start` and `stop` | `{mode, threads}` with `cpu` or `cuda`, or `{}` to stop. Both return jobs. Active work prevents shutdown. |
@@ -102,6 +102,14 @@ Refresh the list after an error. Never substitute another drive or entry. An `er
 Discard waits for imports, including up to 30 seconds between chunks. Discard and erase check recorded tasks with the running engine. An unanswered check or unknown status blocks the operation. A missing task (HTTP 404) is treated as gone. With the engine stopped, queued, processing and uploading records block deletion.
 
 Permanent erase normally removes engine copies first. Both `erase` and `control` with `action: "remove"` verify the project description, task identity and pending actions. WebODM queues the removal. The app waits for the task to disappear before recording `engineRemoved`. If that check times out, inspect the run before retrying. Reconnect all listed drives and resolve shared task references before removing engine copies. With the engine stopped and copies recorded, or if the record cannot be verified, erase requires explicit `leaveEngineCopies: true` to erase only local files. This option never authorizes removing a Docker task.
+
+### Photo position comparison
+
+`spacing` returns `comparison` only on request. It needs a linked plan with explicit `takePhoto` waypoints and at least one eligible geotagged photo in the group. The limit is 5,000 photo waypoints and 5,000 geotagged photos. Coordinates use longitude, latitude. All distances use WGS 84 surface geodesics in meters.
+
+- `rows` lists each photo waypoint by one-based route number, farthest first. Each row gives the planned `position`, closest photo `name`, distance `meters` and number of waypoints using that same nearest photo (`uses`). Ties use the first filename in lexical order. `medianM` is the median nearest distance.
+- `positioned` counts geotagged photos, `positions` counts distinct coordinate pairs and `distinct` counts filenames selected at least once. One photo can be closest to several waypoints. This is a proximity review, with no assignment of actual exposures.
+- `spacingM` and `pairs` describe consecutive photo waypoints. A transit waypoint breaks the sequence. Top-level `meters` and `located` describe consecutive recorded photos with positions and comparable timestamps. A median with no pairs is null.
 
 ### Reconstruction inputs
 

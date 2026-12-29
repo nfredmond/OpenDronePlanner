@@ -38,7 +38,62 @@ def camera_time(f):
 
 def position(f):
     pair = f.get('gps')
-    return pair if pair and abs(pair[0]) <= 180 and abs(pair[1]) <= 85 else None
+    if (isinstance(pair, (tuple, list)) and len(pair) == 2
+            and all(type(v) in (int, float) for v in pair)
+            and abs(pair[0]) <= 180 and abs(pair[1]) <= 85):
+        return pair
+    return None
+
+
+def plan_comparison(mission, frames):
+    """Inspect proximity to explicit photo waypoints, without assigning exposures."""
+    waypoints = mission.get('points') if isinstance(mission, dict) else None
+    if not isinstance(waypoints, list):
+        raise ValueError('Link a plan with photo waypoints to make this comparison.')
+    shots = []
+    for number, p in enumerate(waypoints, 1):
+        if isinstance(p, dict) and p.get('action') == 'takePhoto':
+            xy = position({'gps': [p.get('lon'), p.get('lat')]})
+            if not xy:
+                raise ValueError(f'Check the planned position at waypoint {number}.')
+            shots.append((number, xy))
+    if not shots:
+        raise ValueError('The linked plan has no explicit photo waypoints. Timed shots have no saved positions.')
+    located = [f for f in frames if position(f)]
+    if not located:
+        raise ValueError('No photo positions are available in this camera group.')
+    if len(shots) > 5000 or len(located) > 5000:
+        raise ValueError('Compare up to 5,000 photo waypoints and 5,000 recorded positions at a time.')
+
+    # Straight chords between points on the ellipsoid cannot exceed surface
+    # distance. Use them only to prune candidates, then compare WGS 84 geodesics.
+    to_xyz = Transformer.from_crs(4979, 4978, always_xy=True)
+    # Repeated GPS fixes are common in stopped sequences. Give tied locations
+    # a stable representative and keep their exposure count in the summary.
+    unique = {}
+    for f in located:
+        xy = tuple(f['gps'])
+        unique[xy] = min(f['name'], unique.get(xy, f['name']))
+    locations = list(unique)
+    lons, lats = zip(*locations)
+    xyz = np.column_stack(to_xyz.transform(lons, lats, [0.] * len(locations)))
+    rows = []
+    for number, point in shots:
+        delta = xyz - to_xyz.transform(*point, 0.)
+        squared = np.einsum('ij,ij->i', delta, delta)
+        first = locations[int(squared.argmin())]
+        upper = GEOD.inv(*point, *first)[2]
+        candidates = np.flatnonzero(squared <= (upper + 1e-6) ** 2)
+        distance, name = min((GEOD.inv(*point, *locations[i])[2], unique[locations[i]]) for i in candidates)
+        rows.append(dict(waypoint=number, position=point, name=name, meters=distance))
+    uses = Counter(r['name'] for r in rows)
+    for row in rows:
+        row['uses'] = uses[row['name']]
+    rows.sort(key=lambda r: -r['meters'])
+    steps = [GEOD.inv(*a, *b)[2] for (i, a), (j, b) in zip(shots, shots[1:]) if j == i + 1]
+    return dict(rows=rows, medianM=median(r['meters'] for r in rows),
+                spacingM=median(steps) if steps else None, pairs=len(steps),
+                positioned=len(located), positions=len(locations), distinct=len(uses))
 
 
 def valid_frames(c):
@@ -223,4 +278,6 @@ def review(c, body):
                   decoded=sum((f.get('inspection') or {}).get('state') == 'decoded' for f in frames))
     if body.get('model') is not None:
         result['model'] = coverage(frames, body['model'])
+    if body.get('comparePlan') is True:
+        result['comparison'] = plan_comparison(c.get('mission'), frames)
     return result

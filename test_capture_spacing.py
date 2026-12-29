@@ -34,6 +34,60 @@ def pixels(model):
 
 
 class CameraReview(unittest.TestCase):
+    def test_plan_locations_are_nearest_not_assigned_exposures(self):
+        files = [frame(0), frame(2), frame(3, gps=None), frame(4, camera='other'),
+                 frame(5), frame(6, sha256='0')]
+        points = [dict(lon=f['gps'][0], lat=f['gps'][1], action='takePhoto')
+                  for f in map(frame, (0, 1, 2, 4, 6))]
+        points[1]['action'] = 'none'
+        c = dict(files=files, mission=dict(points=points),
+                 excludedPhotos=[dict(name=files[4]['name'])])
+        body = dict(files=len(files))
+        self.assertNotIn('comparison', review.review(c, body))
+        result = review.review(c, body | dict(comparePlan=True))
+        plan = result['comparison']
+        self.assertEqual((plan['positioned'], plan['distinct']), (2, 2))
+        self.assertAlmostEqual(plan['medianM'], 6, places=5)
+        self.assertEqual(plan['pairs'], 2)
+        self.assertAlmostEqual(plan['spacingM'], 12, places=5)
+        rows = plan['rows']
+        self.assertEqual([r['waypoint'] for r in rows], [5, 4, 1, 3])
+        self.assertAlmostEqual(rows[0]['meters'], 24, places=5)
+        self.assertEqual(rows[0]['name'], files[1]['name'])
+        self.assertEqual(rows[0]['position'], frame(6)['gps'])
+        self.assertEqual([r['uses'] for r in rows], [3, 3, 1, 3])
+        self.assertEqual(rows[-1]['meters'], 0)
+        other = review.review(c, body | dict(group=result['choices'][1]['key'], comparePlan=True))
+        self.assertEqual(other['comparison']['positioned'], 1)
+        self.assertEqual(other['comparison']['rows'][0]['name'], files[3]['name'])
+
+    def test_nearest_across_dateline_and_invalid_comparisons(self):
+        origin = [179.99998, 80]
+        plan = dict(points=[dict(lon=origin[0], lat=origin[1], action='takePhoto')])
+        a, b = frame(1, gps=[-179.99999, 80]), frame(2, gps=[179.9997, 80])
+        row = review.plan_comparison(plan, [a, b])['rows'][0]
+        self.assertEqual(row['name'], a['name'])
+        self.assertAlmostEqual(row['meters'], GEOD.inv(*origin, *a['gps'])[2], places=7)
+        for bad in (None, [0], [True, 0], [float('nan'), 34], [120, 90], ['1', '2']):
+            with self.assertRaisesRegex(ValueError, 'No photo positions'):
+                review.plan_comparison(plan, [frame(0, gps=bad)])
+        for bad in (None, {}, dict(points=[dict(action='none')]),
+                    dict(points=[dict(action='takePhoto', lon=200, lat=0)])):
+            with self.assertRaises(ValueError):
+                review.plan_comparison(bad, [a])
+        with self.assertRaisesRegex(ValueError, '5,000'):
+            review.plan_comparison(plan, [a] * 5001)
+
+    def test_repeated_fixes_and_transit_breaks(self):
+        first, second = frame(0), frame(1, gps=frame(0)['gps'])
+        pt = dict(action='takePhoto', lon=-121, lat=39)
+        plan = dict(points=[pt, dict(action='none'), pt])
+        result = review.plan_comparison(plan, [second, first])
+        self.assertEqual((result['positioned'], result['positions'], result['distinct']), (2, 1, 1))
+        self.assertEqual([row['name'] for row in result['rows']], [first['name']] * 2)
+        self.assertEqual(result['pairs'], 0)
+        self.assertIsNone(result['spacingM'])
+
     def test_observed_fields_and_private_labels(self):
         exif = Image.Exif()
         exif[271] = 'DJI'
@@ -151,13 +205,15 @@ class ReviewApi(unittest.TestCase):
         owner = self.service.processing
         c = owner.create(dict(name='Synthetic camera timing'))
         c['files'] = [frame(i) for i in range(6)]
+        c['mission'] = dict(points=[dict(action='takePhoto', lon=-121, lat=39)])
         owner.write(c)
         path = '/api/processing/spacing'
-        body = dict(id=c['id'], files=6, model=dict(agl=30, diagonal=82.1))
+        body = dict(id=c['id'], files=6, model=dict(agl=30, diagonal=82.1), comparePlan=True)
         self.assertEqual(self.request(path,body=body)[0],403)
         auth = {'X-ODP-Token':self.service.token}
         code,payload = self.request(path,auth,body)
         self.assertEqual(code,200)
         self.assertEqual(len(json.loads(payload)['model']['footprints']),6)
+        self.assertEqual(json.loads(payload)['comparison']['rows'][0]['name'], 'synthetic-0.jpg')
         self.assertEqual(self.request(path,auth,body|dict(files=5))[0],400)
         self.assertEqual(owner.read(c['id']),c)

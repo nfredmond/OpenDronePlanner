@@ -32,7 +32,25 @@
 .spacing-legend{font-size:12px}
 .spacing-legend span{display:inline-flex;align-items:center;gap:5px}
 .spacing-legend i{width:17px;height:12px;border-radius:2px}
+#spacing-review .spacing-summary,.spacing-targets,.spacing-pages:not([hidden]){
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:12px
+}
+.spacing-summary b{font-size:15px;font-variant-numeric:tabular-nums}
+.spacing-summary label{margin-left:auto;display:flex;align-items:center;gap:5px}
+#spacing-review #spacing-limit{min-width:0;width:75px;padding:6px}
+.spacing-pages{justify-content:end;margin-top:8px}
+#spacing-comparison-error{display:block;color:#963917}
+#spacing-comparison .spacing-pairs button:first-child{color:#153f64;background:#f2f7fa;flex-basis:205px;font-variant-numeric:tabular-nums}
+.spacing-targets{max-height:135px;overflow:auto;padding:3px;gap:5px}
+.spacing-targets b{margin-right:6px}
+.spacing-targets button{padding:5px 8px;font-variant-numeric:tabular-nums}
+.spacing-targets .spacing-zero{color:#84400f;background:#fff4e4;border-color:#c87c36}
+#spacing-review #capture-map{scroll-margin-top:10px}
+#spacing-comparison small{font-size:11px;color:#6b471c}
+#spacing-comparison[open]{padding-bottom:6px}
 @container (max-width:590px){
+ .spacing-summary label{margin-left:0}
+ #spacing-comparison .spacing-pairs button:first-child{flex:1 0 100%}
  .spacing-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
  .spacing-stats b{font-size:16px}
  .spacing-tools select,.spacing-form label{width:100%;max-width:none}
