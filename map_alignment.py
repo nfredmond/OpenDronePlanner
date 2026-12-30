@@ -4,8 +4,6 @@ import math
 from statistics import median
 import uuid
 
-from rasterio.windows import Window
-
 import checkerboard
 import measurements
 import rasters
@@ -25,16 +23,14 @@ def observe(ds, product, side, label, pick, prior):
     if not (0 <= x < product['width'] and 0 <= y < product['height']):
         raise ValueError(f'Mark {label} inside map {side}.')
     pixel = [float(x), float(y)]
-    window = Window(math.floor(x), math.floor(y), 1, 1)
-    _, valid = rasters.image_pixels(ds, product, window, 1, 1)
-    if not valid[0, 0]:
+    method = checkerboard.method(pick, pixel, .5, product)
+    if not rasters.visible_mark(ds,product,pixel,method):
         raise ValueError(f'{label} falls on missing data in map {side}. Choose a visible feature.')
     for other, pos in prior:
         if math.dist(pos, pixel) < 1:
             raise ValueError(f'{label} and {other} are less than one pixel apart on map {side}. Use distinct features.')
     prior.append((label, pixel))
-    return dict(pixel=pixel, grid=rasters.to_grid(product, pixel),
-                **checkerboard.method(pick, pixel, .5, product))
+    return dict(pixel=pixel, grid=rasters.to_grid(product, pixel), **method)
 
 
 def summarize(pairs, factor):
@@ -72,7 +68,7 @@ def compare(body, a, b, path):
     pairs, names = [], set()
     first, second = [], []
     factor = survey.UNITS[a['frame']['unit']]
-    with rasters.open_grid(path(a)) as left, rasters.open_grid(path(b)) as right:
+    with rasters.open_grid(path(a),a) as left, rasters.open_grid(path(b),b) as right:
         for choice in choices:
             if not isinstance(choice, dict):
                 raise ValueError('Each feature needs a name and a mark on both maps.')

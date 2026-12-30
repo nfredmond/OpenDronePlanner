@@ -21,7 +21,7 @@ export type Check={id:string;kind?:'reference';product:ProductRef;surface:Produc
   reference:Frame;rows:(Pick&{dx?:number;dy?:number;dz?:number;horizontalError?:number;omitted?:string;noHeight?:string})[];
   created:string;reviewer:string;scope:string;warnings:string[];register:string};
 export type AlignmentMark={pixel:XY;initialPixel?:XY;pattern?:'checkerboard'|'ring';shiftPx?:number;pickMethod?:string};
-export type Alignment={id:string;kind:'alignment';title:string;created:string;product:ProductRef;comparison:ProductRef;
+export type Alignment={id:string;kind:'alignment';title:string;created:string;product:ProductRef;comparison:ProductRef;requestId?:string;
   pairs:{label:string;a:AlignmentMark&{grid:XY};b:AlignmentMark&{grid:XY};eastM:number;northM:number;distanceM:number}[];
   spans:{start:string;end:string;aM:number;bM:number;differenceM:number;differencePct:number}[];
   summary:{count:number;spanCount:number;meanEastM:number;meanNorthM:number;rmsM:number;maxM:number;

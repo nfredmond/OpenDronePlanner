@@ -512,9 +512,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      bindAlignments(panel);
      act('compare-align',()=>{
        const state=doc!,button=$<HTMLButtonElement>('compare-align');
-       alignmentDialog(api,state,p,q,button,({observation,revision})=>{
+       alignmentDialog(api,state,p,q,button,({observation,revision,catalog})=>{
          if(doc!==state)return;
-         (state.alignments??=[]).push(observation);
+         if(catalog&&catalog!==state)Object.assign(state,catalog);
+         if(!state.alignments?.some(r=>r.id===observation.id))(state.alignments??=[]).push(observation);
          state.revision=revision;
          if(tool==='compare'&&button.isConnected){
            $('alignment-links').innerHTML=alignmentLinks(matches());

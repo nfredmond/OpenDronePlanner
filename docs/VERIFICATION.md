@@ -39,6 +39,10 @@ At 1,366, 830, 390 and 320 pixels, the local interface opened the saved comparis
 
 Synthetic tests covered unequal origins and resolutions, US survey feet, missing pixels, duplicate marks, sign reversal, span denominators, changed map bytes and private records passed to client delivery. The frontend built successfully. Windows ran 295 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 319 with one Windows-only skip. The four mutation suites caught 229 deliberate faults and retained all 46 unchanged controls.
 
+An independent review found that changing a GeoTIFF between hashing and decoding could supply different pixels. It also found that an alpha mask could hide a target from the viewer while leaving it visible to refinement. The corrected reader checks the bytes it passes to the decoder against block digests derived from the verified file. A test replaced both map roles in turn, keeping the same length and modification time. Neither comparison was saved. Both refinement methods rejected a hidden target. On seven public GeoTIFFs, values and masks in 35 windows agreed with separate reads.
+
+A second interface test saved another measurement during a comparison. The app checked both map records, kept the picks and accepted the next save with the current revision. When the response was dropped after a successful save, the app found the private receipt and opened the result without duplicating it. The four-width test passed again. Windows ran 301 tests with one skip and the same three exclusions. The analysis suite caught 74 faults and retained 22 unchanged controls.
+
 ## Control fit and delivered maps, 29 December 2026
 
 ### Wards Hill Quarry

@@ -13,6 +13,7 @@ VIEWER = 'test_client_viewer.ViewerTests.'
 SPACING = 'test_capture_spacing.CameraReview.'
 TIMING = 'test_exposure_log.TimingTests.'
 ALIGN = 'test_map_alignment.AlignmentTests.'
+RASTER = 'test_raster_bytes.VerifiedRasterTests.'
 
 
 def group(file, baseline, cases):
@@ -131,6 +132,8 @@ if __name__ == '__main__':
              'test_target_search.SearchTests.test_clean_sector_pairs_are_shown_first'),
         ]),
         *group('checkerboard.py','test_checkerboard', [
+            ('use transparent sectors to refine a target', 'if not valid.all():', 'if False:',
+             RASTER+'test_transparent_checkerboards_rings_and_initial_clicks'),
             ('half pixel map error', 'return result(gray,x,y,box,.5,ring)', 'return result(gray,x,y,box,0,ring)',
              'test_checkerboard.CheckerTests.test_no_reference_input_and_distinct_pixel_conventions'),
             ('mislabel a ring as a crossing', "label='ring-assisted'", "label='checkerboard-assisted'",
@@ -147,7 +150,21 @@ if __name__ == '__main__':
             ('omit ring preview half pixel', '(x+.5-center)*half/center', '(x-center)*half/center',
              'test_ring_target.RingTests.test_search_only_navigates_and_refinement_respects_pixel_conventions'),
         ]),
+        *group('raster_bytes.py','test_raster_bytes', [
+            ('trust a different file with unchanged timestamps', 'if hashlib.sha256(data).digest() == digest:', 'if True:',
+             RASTER+'test_unchanged_stamp_does_not_authorize_replacement'),
+            ('replace the expected whole-file identity', "or digest.hexdigest() != product['sha256']", "or False",
+             RASTER+'test_unchanged_stamp_does_not_authorize_replacement'),
+        ]),
+        *group('atlas.py', ALIGN+'test_private_save_receipts_are_single_use', [
+            ('accept duplicate alignment receipts', 'if request_id and any(', 'if False and any(',
+             ALIGN+'test_private_save_receipts_are_single_use'),
+            ('skip post-observation map validation', 'for layer in (a,b):', 'for layer in ():',
+             RASTER+'test_change_outside_the_read_window_stops_save'),
+        ]),
         *group('rasters.py', MAP+'test_visual_relief_window_units_mask_and_bound', [
+            ('accept a hidden initial click', "method.get('initialPixel',pixel)", 'pixel',
+             RASTER+'test_transparent_checkerboards_rings_and_initial_clicks'),
             ('copy reference details across datums', "str(frame['epsg'])!=str(code)",'False',
              MAP+'test_reference_copy_requires_embedded_epsg'),
             ('invent missing terrain', ' | ~np.isfinite(raw)] = np.nan', ' | ~np.isfinite(raw)] = 0',
@@ -162,7 +179,7 @@ if __name__ == '__main__':
              "factor = .3048", ALIGN+'test_us_feet_unknown_frame_and_even_median'),
             ('report a fictitious span for one point', 'median(pct) if pct else None', 'median(pct) if pct else 0',
              ALIGN+'test_translation_and_one_mark'),
-            ('accept invisible map picks', 'if not valid[0, 0]:', 'if False:',
+            ('accept invisible map picks', 'if not rasters.visible_mark(ds,product,pixel,method):', 'if False:',
              ALIGN+'test_missing_or_invisible_points'),
             ('compare matching map bytes', "or a['sha256'] == b['sha256']", "or False",
              ALIGN+'test_distinct_compatible_originals_only'),

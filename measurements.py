@@ -372,8 +372,8 @@ def _differences(body,product,surface,book,path,history,checks):
         raise ValueError('Select a surface for height checks.')
     output=[]
     with ExitStack() as stack:
-        image=stack.enter_context(maps.open_grid(path(product))) if product['kind']=='ortho' else None
-        heights=stack.enter_context(maps.open_grid(path(surface))) if surface else None
+        image=stack.enter_context(maps.open_grid(path(product),product)) if product['kind']=='ortho' else None
+        heights=stack.enter_context(maps.open_grid(path(surface),surface)) if surface else None
         for obs in rows:
             p=checks[obs['id']]
             coord=[p['x'],p['y']]
@@ -384,12 +384,12 @@ def _differences(body,product,surface,book,path,history,checks):
                 x,y=grid_input(product,[obs['pixel']])[0]
                 if not maps.contains(product,[x,y]):
                     raise ValueError('Choose a visible target inside the orthomosaic.')
-                col,r=map(math.floor,obs['pixel'])
-                if not image.dataset_mask(window=((r,r+1),(col,col+1)))[0,0]:
+                method=checkerboard.method(obs,list(map(float,obs['pixel'])),.5,product)
+                if not maps.visible_mark(image,product,obs['pixel'],method):
                     raise ValueError(f"{p['id']} lies in an empty pixel. Mark a visible target or omit it.")
                 f=UNITS[product['frame']['unit']]
                 row.update(pixel=obs['pixel'],observedE=x,observedN=y,dx=(x-p['x'])*f,dy=(y-p['y'])*f)
-                row.update(checkerboard.method(obs,list(map(float,obs['pixel'])),.5,product))
+                row.update(method)
                 row['horizontalError']=math.hypot(row['dx'],row['dy'])
             elif image:
                 row['omitted']=clean(obs.get('reason'),f"why {p['id']} could not be located",160,True)

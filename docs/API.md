@@ -247,6 +247,8 @@ Send `{id, revision, product, comparison, title, pairs}`. The active orthomosaic
 
 The result appears in `read.alignments`. Each mark retains its native grid coordinates. Each pair reports `eastM`, `northM` and `distanceM` from B to A. The `summary` includes mean signed offsets, horizontal RMS and the largest distance. The `spans` array lists each pair of features in descending order of B length with `aM`, `bM`, `differenceM` and `differencePct` equal to 100 × (A − B) / B. With one feature the array is empty and all three percentage statistics are null. The operation does not fit a transformation. Alignment IDs cannot substitute for measurements or checkpoints in client delivery.
 
+An optional `requestId` of 32 lowercase hexadecimal characters identifies one save attempt. After a lost response, read the catalog and check the private alignments for that receipt. A repeat with the same ID cannot create a second record. After another edit, review the latest product identities before resubmitting with the new revision.
+
 ### Survey evidence
 
 Both refinement routes default to `pattern: "checkerboard"`. Use `pattern: "ring"` for a bright ring with a dark center. A successful response contains `pixel` and `shiftPx` and leaves the record unchanged. To accept it, include the same `pattern` and the original `initialPixel` in the photo mark or map pick. The server derives the shift, rejects a displacement over six pixels (with 0.001 pixel tolerance), and records `checkerboard-assisted` or `ring-assisted`. Omit `initialPixel` for a manual pick. These are operator-reported methods. The original pick stays private. The method and shift can appear in a reviewed checkpoint export.

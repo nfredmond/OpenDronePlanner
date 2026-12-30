@@ -8,7 +8,7 @@ import './map_alignment.css';
 const sides=['a','b'] as const;
 type Side=typeof sides[number];
 type Feature={label:string;a?:AlignmentMark;b?:AlignmentMark};
-type Saved={observation:Alignment;revision:string};
+type Saved={observation:Alignment;revision:string;catalog?:Catalog};
 const message=(e:unknown)=>e instanceof Error?e.message:String(e);
 const complete=(r:Feature)=>!!(r.a&&r.b&&r.label.trim());
 const color={a:'#61f5e7',b:'#ffd261'};
@@ -32,7 +32,8 @@ export function alignmentDialog(api:Api,doc:Catalog,a:Product,b:Product,trigger:
  const find=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!;
  const button=(s:string)=>find<HTMLButtonElement>(s);
  const products={a,b};
- const {id,revision}=doc;
+ const {id}=doc;
+ let catalog=doc;
  const views=new Map<Side,PixelView>();
  let saving=false,dirty=false,index=0;
  let pairs:Feature[]=saved?.pairs||[{label:'Feature 1'}];
@@ -92,6 +93,7 @@ export function alignmentDialog(api:Api,doc:Catalog,a:Product,b:Product,trigger:
      ${reading?'':'<small>Optional refinement uses nearby image contrast. Check each suggested center before saving.</small>'}`,
      reading?`<small>Saved picks · read only</small><button data-back>Back to results</button>`:
       `<label>Comparison title<input maxlength="100" data-title value="Map alignment"></label>
+       <button data-draft hidden>Private draft JSON</button>
        <div><small data-progress></small><small>Private · excluded from client reports</small></div>
        <button data-save class="primary">Save comparison</button>`);
    const select=find<HTMLSelectElement>('[data-feature]'),name=find<HTMLInputElement>('[data-name]');
@@ -172,7 +174,7 @@ export function alignmentDialog(api:Api,doc:Catalog,a:Product,b:Product,trigger:
      const active=()=>dialog.open&&pending.get(side)===ticket&&current()[side]===pick;
      try{
        const result=await api<{pixel:XY;shiftPx:number}>('processing/maps/refine',
-         {id,revision,product:products[side].id,pixel:pick.pixel,pattern});
+         {id,revision:catalog.revision,product:products[side].id,pixel:pick.pixel,pattern});
        if(active())setMark(side,{pixel:result.pixel,initialPixel:pick.pixel,pattern,shiftPx:result.shiftPx});
      }catch(e){
        if(active()){pending.delete(side);markStatus(side);error.textContent=message(e);}
@@ -251,22 +253,57 @@ export function alignmentDialog(api:Api,doc:Catalog,a:Product,b:Product,trigger:
      if(!window.confirm('Remove this feature and both of its marks?'))return;
      pairs.splice(index,1);dirty=true;switchFeature(Math.min(index,pairs.length-1));
    };
+   const draft=()=>({id,product:a.id,comparison:b.id,title:title.value,pairs});
+   const backup=button('[data-draft]');
+   backup.onclick=()=>download('private-alignment-draft.json',JSON.stringify({
+     ...draft(),status:'Unsaved picks only',maps:[a,b].map(p=>({id:p.id,name:p.name,sha256:p.sha256}))
+   },null,2),'application/json');
+   let attempt:{requestId:string;content:string}|undefined;
+   function finish(response:Saved){
+     dirty=false;saving=false;
+     saved=response.observation;pairs=saved.pairs;
+     onSaved({...response,catalog});results();
+   }
    button('[data-save]').onclick=async()=>{
      if(saving||pending.size||!pairs.every(complete))return;
+     const content=JSON.stringify(draft());
+     if(attempt?.content!==content)attempt={content,requestId:crypto.randomUUID().replaceAll('-','')};
+     const {requestId}=attempt;
      saving=true;update();
-     find('.align-body').inert=true;title.disabled=button('[data-close]').disabled=true;
+     find('.align-body').inert=true;backup.disabled=title.disabled=button('[data-close]').disabled=true;
      const status=find('[data-progress]');
      status.textContent='Verifying both maps…';
+     let response:Saved;
      try{
-       const response=await api<Saved>('processing/maps/alignment',
-         {id,revision,product:a.id,comparison:b.id,title:title.value,pairs});
-       dirty=false;saving=false;
-       saved=response.observation;pairs=saved.pairs;
-       onSaved(response);results();
+       response=await api<Saved>('processing/maps/alignment',{...draft(),requestId,revision:catalog.revision});
      }catch(e){
-       saving=false;find('.align-body').inert=false;title.disabled=button('[data-close]').disabled=false;
-       update();note(message(e),true);help.scrollIntoView({block:'nearest'});
+       // A lost response can arrive after the write. Reconcile the receipt before
+       // allowing another save. Never rebase image coordinates on a different grid.
+       status.textContent='Checking saved records…';
+       let reason=message(e);
+       const latest=await api<Catalog>('processing/maps/read',{id}).catch(()=>null);
+       if(!latest||latest.id!==id){
+         reason+=' Save status unknown. Keep the draft open and retry when the library is available.';
+       }else if([a,b].some(p=>JSON.stringify(latest.products.find(q=>q.id===p.id))!==JSON.stringify(p))){
+         reason='A source map changed. Keep a private copy of your picks. Restore the original maps before retrying.';
+       }else{
+         const receipt=latest.alignments?.find(r=>r.requestId===requestId&&r.product.id===a.id&&r.comparison.id===b.id);
+         if(receipt){
+           catalog=latest;
+           finish({observation:receipt,revision:latest.revision});
+           return;
+         }
+         if(latest.revision!==catalog.revision){
+           catalog=latest;
+           reason='Other observations changed. Both map records still match. Your picks are intact. Review and save again.';
+         }
+       }
+       saving=false;find('.align-body').inert=false;backup.disabled=title.disabled=button('[data-close]').disabled=false;
+       backup.hidden=false;
+       update();note(reason,true);help.scrollIntoView({block:'nearest'});
+       return;
      }
+     finish(response);
    };
  }
  if(saved)results();else inspect();

@@ -84,6 +84,16 @@ class AlignmentTests(MapCase):
         self.assertEqual(shifted['maxPct'], 0)
         self.assertEqual(shifted['minPct'], 0)
 
+    def test_private_save_receipts_are_single_use(self):
+        with self.assertRaisesRegex(ValueError,'identifier'):
+            self.compare(requestId='not valid')
+        first = self.compare(requestId='a'*32)
+        with self.assertRaisesRegex(ValueError,'already saved'):
+            self.compare(requestId='a'*32)
+        latest = self.op('read')
+        self.assertEqual(latest['revision'],first['revision'])
+        self.assertEqual([r['requestId'] for r in latest['alignments']],['a'*32])
+
     def test_us_feet_unknown_frame_and_even_median(self):
         foot = 1200/3937
         a = self.upload(tif(crs=2227), frame={})

@@ -7,7 +7,7 @@ from functools import lru_cache
 
 import numpy as np
 from PIL import Image, ImageFilter
-from rasterio.enums import ColorInterp, Resampling
+from rasterio.enums import Resampling
 from rasterio.windows import Window
 
 from acquisition import finite
@@ -263,20 +263,15 @@ def orthomosaic(atlas, body):
         path = atlas.path(body['id'],p)
     _, (x,y,r,b), (w,h) = plan
     gray, valid = np.empty((h,w),'uint8'), np.empty((h,w),bool)
-    with rasters.open_grid(path) as ds:
+    with rasters.open_grid(path,p) as ds:
         # Limit peak memory even for multiband float rasters.
         block = max(1,512_000//w)
         for row in range(0,h,block):
             n = min(h-row,block)
             window = Window(x,y+(b-y)*row/h,r-x,(b-y)*n/h)
-            part = ds.read(p['bands'],window=window,out_shape=(len(p['bands']),n,w),
-                           masked=True,resampling=Resampling.bilinear)
-            rendered = ~np.ma.getmaskarray(part).any(axis=0) & np.isfinite(part.data).all(axis=0)
-            if ColorInterp.alpha in ds.colorinterp:
-                rendered &= ds.read(ds.colorinterp.index(ColorInterp.alpha)+1,window=window,
-                                    out_shape=(n,w),resampling=Resampling.nearest)>0
+            part, rendered = rasters.image_pixels(ds,p,window,w,n,Resampling.bilinear)
             valid[row:row+n] = rendered
-            gray[row:row+n] = np.asarray(rasters.colorize(part.data,rendered,p).convert('L'))
+            gray[row:row+n] = np.asarray(rasters.colorize(part,rendered,p).convert('L'))
     return result(plan,gray,valid,lambda box:rasters.preview_image(path,p,box,128),rings)
 
 

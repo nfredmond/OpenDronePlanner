@@ -1,5 +1,5 @@
 """Local GeoTIFFs. Image coordinates refer to pixel edges, grid coordinates to the native CRS."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import io
 import math
 import struct
@@ -13,6 +13,7 @@ from rasterio.errors import NotGeoreferencedWarning
 from rasterio.windows import Window
 from pyproj import CRS
 
+import raster_bytes
 from survey import grid, reference, same_frame, frame_details, UNITS, window_bounds
 
 KINDS = ('ortho','dsm','dtm','plan')
@@ -24,15 +25,16 @@ PALETTE = [(28,53,88),(27,105,136),(41,147,141),(122,184,126),(214,211,116),(254
 
 
 @contextmanager
-def open_grid(path):
+def open_grid(path, product=None):
     with path.open('rb') as stream:
         if stream.read(4) not in (b'II*\x00',b'MM\x00*',b'II+\x00',b'MM\x00+'):
             raise ValueError('Choose a self-contained GeoTIFF. Sidecars and virtual datasets are not supported.')
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_PAM_ENABLED='NO',
+    verified = raster_bytes.verified(path,product) if product is not None else nullcontext()
+    with verified as source, rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_PAM_ENABLED='NO',
                       GDAL_NUM_THREADS='1', GDAL_CACHEMAX=96*1024**2), warnings.catch_warnings():
         warnings.filterwarnings('ignore',category=NotGeoreferencedWarning)
         try:
-            ds=rasterio.open(path,driver='GTiff',sharing=False)
+            ds=rasterio.open(source.name if source else path,driver='GTiff',sharing=False,opener=source)
         except rasterio.errors.RasterioIOError:
             raise ValueError('Unable to read this GeoTIFF. Check for truncation or unsupported compression.') from None
         with ds:
@@ -143,10 +145,10 @@ def preview_size(w,h,limit=MAX_VIEW):
     return max(1,round(w*scale)),max(1,round(h*scale))
 
 
-def image_pixels(ds,p,window,w,h):
+def image_pixels(ds,p,window,w,h,resampling=Resampling.nearest):
     """Use the same band, finite value and alpha masks for display and point selection."""
     result=ds.read(p['bands'],window=window,out_shape=(len(p['bands']),h,w),
-                   masked=True,resampling=Resampling.nearest)
+                   masked=True,resampling=resampling)
     valid=~np.ma.getmaskarray(result).any(axis=0)&np.isfinite(result.data).all(axis=0)
     if ColorInterp.alpha in ds.colorinterp:
         alpha=ds.read(ds.colorinterp.index(ColorInterp.alpha)+1,window=window,
@@ -155,10 +157,16 @@ def image_pixels(ds,p,window,w,h):
     return result.data,valid
 
 
+def visible_mark(ds,product,pixel,method):
+    """Both the manual mark and any assisted center must be visible in the stored map."""
+    cells = {tuple(map(math.floor,p)) for p in (pixel,method.get('initialPixel',pixel))}
+    return all(image_pixels(ds,product,Window(x,y,1,1),1,1)[1][0,0] for x,y in cells)
+
+
 def preview_image(path,p,window=None,limit=MAX_VIEW):
     x,y,r,b=window if window else (0,0,p['width'],p['height'])
     w,h=preview_size(r-x,b-y,limit)
-    with open_grid(path) as ds:
+    with open_grid(path,p) as ds:
         data,valid=image_pixels(ds,p,Window(x,y,r-x,b-y),w,h)
     return colorize(data,valid,p)
 

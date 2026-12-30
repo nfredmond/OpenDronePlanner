@@ -198,6 +198,8 @@ In the source build, use **Compare → Check alignment** before interpreting a s
 
 An east offset of +0.30 m means the feature lies 30 cm farther east in A. A single pair gives one local offset. Horizontal RMS combines the squared east and north differences across all pairs. Equal offsets can coexist with identical lengths.
 
+If someone saves another observation while you are marking, the app checks whether the source records still match. Review the retained picks before saving again. If the maps changed or the library is unavailable, keep a copy with **Private draft JSON**. It records both map identities and the picks for manual recovery.
+
 Two or more features also give distances between marks. A 10.20 m span in A and a 10.00 m span in B give a +2% change. Reversing the layers changes the denominator. Short spans amplify picking errors. Spans that share a point also share its errors. The app reports the observed differences without shifting, rotating or rescaling either map.
 
 Both maps can agree and still lie in the wrong place. To evaluate position on the ground, use independent checkpoints with a documented survey reference. The [Mini 4 Pro example](VERIFICATION.md#two-mini-4-pro-maps-30-december-2026) shows both comparisons and their limits.

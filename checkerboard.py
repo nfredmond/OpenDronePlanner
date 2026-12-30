@@ -110,16 +110,14 @@ def orthomosaic(p,path,pixel,ring=False):
     if p['kind']!='ortho':
         raise ValueError('Open an orthomosaic to inspect a target.')
     x,y,box=coordinates(pixel,p['width'],p['height'],.5,ring_target.HALF if ring else HALF)
-    with rasters.open_grid(path) as ds:
+    with rasters.open_grid(path,p) as ds:
         window=Window(box[0],box[1],box[2]-box[0],box[3]-box[1])
-        source=ds.read(p['bands'],window=window,masked=True)
-        if (np.ma.getmaskarray(source).any() or not np.isfinite(source.data).all()
-                or not ds.dataset_mask(window=window).all()):
+        source,valid=rasters.image_pixels(ds,p,window,window.width,window.height)
+        if not valid.all():
             raise ValueError('Target is close to missing cells. Review manually.')
         # Match the displayed map and the search thumbnail, including the
         # luminance of colored targets after the product stretch.
-        valid=np.ones(source.shape[1:],dtype=bool)
-        gray=np.asarray(rasters.colorize(source.data,valid,p).convert('L'))
+        gray=np.asarray(rasters.colorize(source,valid,p).convert('L'))
     return result(gray,x,y,box,.5,ring)
 
 

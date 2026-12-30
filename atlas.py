@@ -13,6 +13,7 @@ import engine_review
 import imagery
 import measurements
 import map_alignment
+import raster_bytes
 from difference import Difference
 import checkerboard
 import ring_target
@@ -336,8 +337,17 @@ class Atlas:
                 obs['archived'] = survey.timestamp()
                 return self.save(doc)
             if action=='alignment':
+                request_id = safe_id(body['requestId']) if 'requestId' in body else None
+                if request_id and any(r.get('requestId') == request_id for r in doc.get('alignments',[])):
+                    raise ValueError('This comparison was already saved. Reopen the private record.')
                 a,b=(survey.lookup(doc['products'],body.get(k)) for k in ('product','comparison'))
-                obs=map_alignment.compare(body,a,b,lambda p:self.path(cid,p))
+                obs=map_alignment.compare(body,a,b,lambda p:self.path(cid,p,False))
+                # Reads used verified blocks. Also reject a replaced or truncated
+                # file even if the changed bytes were outside the selected cells.
+                for layer in (a,b):
+                    self.path(cid,layer)
+                if request_id:
+                    obs['requestId'] = request_id
                 doc.setdefault('alignments',[]).append(obs)
                 self.save(doc)
                 return dict(observation=obs,revision=doc['revision'])
@@ -459,6 +469,6 @@ class Atlas:
         if action=='verify':
             doc = self.read(body['id'])
             p = survey.lookup(doc['products'],body.get('product'))
-            self.path(body['id'],p)
+            raster_bytes.index(self.path(body['id'],p,False),p,refresh=True)
             return dict(sha256=p['sha256'],size=p['size'])
         return self.record(action,body)
