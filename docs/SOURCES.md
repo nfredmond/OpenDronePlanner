@@ -23,6 +23,7 @@ The [Bowers Drones walkthrough](https://www.youtube.com/watch?v=F6MuOdLmFS0) of 
 
 | Public source | Purpose |
 |---|---|
+| [EuroSDR RPAS benchmark datasets](https://doi.org/10.5281/zenodo.10059050), J. P. Mills, M. V. Peppa, A. Alma'Amari, L. Davidson, J. Goodyear and N. T. Penna, 19 October 2023, CC BY 4.0. Accessed 29 December 2026. | Wards Hill Quarry, UK. Phase 2 Phantom 4 RTK imagery, exposure logs and flight notes from 25 August 2021, the published coordinate workbook and Phase 3 control list. See [Verification](VERIFICATION.md) for selection, checks and exclusions. |
 | [Iuvanum](https://doi.org/10.5281/zenodo.16902954), Massimiliano Pepe, Ahmed Dewedar and Donato Palombo, 19 August 2025, CC BY 4.0 | DJI Mini 4 Pro originals and a separate GNSS record. Preserve uncertainty about target identities, heights and control history. |
 | [Helenenschacht](https://github.com/OpenDroneMap/odm_data_helenenschacht), OpenDroneMap public repository, GPL-3.0 | Autel EVO II Pro RTK originals and Emlid Reach RS2 NTRIP targets. Used for reader, reconstruction and private comparison tests. |
 | [COPR](https://github.com/OpenDroneMap/odm_data_copr), Michele M. Tobias and Alex Mandel, CC BY-SA 4.0 | Guided ground control, withheld points and incomplete camera reconstruction. |

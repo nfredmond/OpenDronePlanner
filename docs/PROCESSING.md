@@ -83,6 +83,8 @@ The guided exporter requires at least five distributed controls with a nondegene
 
 Start Docker with Linux containers. In **Process**, start the local engine. First use downloads several GB. Use CPU first. CUDA requires a working NVIDIA device in Docker. The app checks device access and only supported stages use it. Apple Silicon uses the x64 Linux images through emulation. See [distribution](DISTRIBUTION.md) for prerequisites and limitations.
 
+Choose a CPU budget that leaves room for your other work. The setting limits the processing node's CPU time and the size of its OpenMP worker groups. Other services and helper threads still run. Reconnecting keeps the existing engine settings. To apply a new budget, finish or cancel active work, stop the engine and start it again.
+
 1. In **Reconstruction**, choose the active images and whether to keep both files in a RAW/JPEG pair. Verify every exclusion.
 2. Choose the ground control source, including an explicit choice to use none. Inspect camera positions separately. **Embedded** is the normal Mini 4 Pro path.
 3. For a corrected aircraft, review the solution history and camera center reference. An optional `geo.txt` or camera CSV replaces camera position inputs. Match each selected still once by exact filename. Verify time synchronization, lever arms, datum, reference height and uncertainty. Keep the original receiver record.

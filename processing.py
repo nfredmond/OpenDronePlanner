@@ -390,6 +390,9 @@ class Processing:
         env={'WO_BROKER':'redis://broker:6379','WO_SECRET_KEY':self.config['secret'],'WO_HOST':'127.0.0.1','WO_PORT':str(port),'WO_DEFAULT_NODES':'1','WEB_CONCURRENCY':'2'}
         web={'platform':'linux/amd64','image':WEB_IMAGE,'restart':'no','volumes':['media:/webodm/app/media'],'environment':env}
         node={'platform':'linux/amd64','image':GPU_IMAGE if mode!='cpu' else CPU_IMAGE,'restart':'no','volumes':['node-data:/var/www/data'],'command':['--parallel_queue_processing','1','--max_concurrency',str(self.config['threads'])],'mem_limit':'16g','cpus':float(self.config['threads'])}
+        # A Docker quota limits CPU time, but the mesher can still see every
+        # host CPU. Limit OpenMP teams and let waiting workers yield their time.
+        node['environment']={'OMP_THREAD_LIMIT':str(self.config['threads']),'OMP_WAIT_POLICY':'PASSIVE'}
         if mode=='cuda':node['gpus']='all'
         if mode=='cdi':node['devices']=['nvidia.com/gpu=all']
         return {'services':{'db':{'platform':'linux/amd64','image':DB_IMAGE,'restart':'no','volumes':['db:/var/lib/postgresql/data']},'broker':{'image':'redis:7.0.10','restart':'no'},'node-odx-1':node,
@@ -402,7 +405,6 @@ class Processing:
             if self.ready: return self.status()
             mode=body.get('mode','cpu')
             if mode not in ('cpu','cuda'):raise ValueError('Choose CPU or CUDA.')
-            self.config['threads']=max(1,min(os.cpu_count() or 2,int(body.get('threads',self.config['threads']))));save_json(self.config_path,self.config)
             self.message='Checking Docker and preparing the processing engine. First download can take several minutes.'
             self.command(['info','--format','{{.ServerVersion}}'])
             if self.compose_path.exists():
@@ -410,7 +412,12 @@ class Processing:
                 if running.strip():
                     previous=json.loads(self.compose_path.read_text());self.port=int(previous['services']['webapp']['ports'][0].split(':')[1])
                     node=previous['services']['node-odx-1'];self.mode='cdi' if node.get('devices') else 'cuda' if node.get('gpus') else 'cpu'
-                    self.authenticate();self.ready=True;self.message='Reconnected to the existing processing session. Finish its runs before changing acceleration.';self.clear_uploads();return self.status()
+                    self.authenticate()
+                    # Reconnecting does not recreate the node. Keep submissions
+                    # and the displayed thread count aligned with its quota.
+                    self.config['threads']=int(node.get('cpus',self.config['threads']))
+                    self.ready=True;self.message='Reconnected to the existing processing session. Finish its runs and stop the engine before changing acceleration or CPU threads.';self.clear_uploads();return self.status()
+            self.config['threads']=max(1,min(os.cpu_count() or 2,int(body.get('threads',self.config['threads']))));save_json(self.config_path,self.config)
             if mode=='cuda':
                 tool=self.config.get('cdiTool')
                 if tool and platform.system()=='Linux':

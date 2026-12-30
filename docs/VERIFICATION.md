@@ -4,7 +4,7 @@ The 2.1 beta checks come first. The 2.0 record follows.
 
 ## Capture recovery and practice workflow, 29 December 2026
 
-These checks used local source builds, temporary data folders and synthetic files. They do not cover a new installer or a real flight.
+These checks used local source builds, temporary data folders and synthetic files or identified public samples. They do not cover a new installer or a new flight.
 
 ### Capture recovery
 
@@ -13,7 +13,16 @@ At `c6a48bd`, 188 tests passed on Windows and the macOS bundle symlink check was
 - Real Windows junctions at the deleted folder, capture and entry boundaries left external files intact. A read-only original was erased. An open original prevented the folder reservation before any request to remove engine data.
 - In the browser, a synthetic original returned after restore. Erasing its second deleted copy left a separate capture with the same name intact. Declining the unsaved-edit prompt preserved the other report. An unreadable record showed an unknown Docker count. A nested junction interrupted erase and left a retry button. After removing the test junction, retry completed. An older folder was identified and restored without inventing a deletion date.
 - Automated tests covered stale confirmations, changed drive markers, uploads between chunks, restart conflicts, shared tasks, unavailable records, failed cleanup and recovery after a service restart. Engine responses were simulated. No physical drive was unplugged.
-- WebODM queues a removal request. The [upstream task API](https://github.com/OpenDroneMap/WebODM/blob/master/app/api/tasks.py) was inspected on 29 December 2026. The app checks the task again before recording removal. Follow-up `2d6d0dd` distinguishes a missing removal endpoint from a missing task. Confirm the complete sequence with a disposable run on the pinned engine before release.
+- WebODM queues a removal request. The [upstream task API](https://github.com/OpenDroneMap/WebODM/blob/master/app/api/tasks.py) was inspected on 29 December 2026. Follow-up `2d6d0dd` distinguishes a missing removal endpoint from a missing task.
+
+### Live removal and CPU limits
+
+The pinned CPU engine ran three disposable previews of the same ten [Wards Hill Quarry photos](https://doi.org/10.5281/zenodo.10059050) on Windows with Docker Desktop. These tests used the authenticated local API. The first run was canceled during meshing. Two later runs completed with all ten cameras.
+
+- The app checked the project description, task ID, project ID and pending status for a canceled task and a completed task. Each removal returned success, followed by a still-readable task with pending action 2. Only a later HTTP 404 on that task confirmed removal. All ten original hashes still matched after each removal.
+- During permanent erase of the disposable capture, a test hook simulated a lost response after the engine accepted removal of the last completed task. The app stopped the erase. The capture was restorable, with all ten hashes intact. A refresh confirmed the engine task was gone. A new deletion and permanent erase then completed. A physical network outage was not tested.
+- With a quota of three CPUs, the original mesher used 26 threads on this 24-logical-processor machine. It was still meshing after seven minutes. The revised node limits OpenMP teams and requests passive waiting. Two complete previews then took 120 and 111 seconds including upload. The comparison used a busy machine and one small sample.
+- In an isolated test on a synthetic surface of 25,600 oriented points, the original mesher exceeded a 75-second test limit. The thread limit alone, passive waiting alone and both settings together finished in 4.4, 7.4 and 4.2 seconds respectively. Each completed result had 70,000 vertices and 139,714 faces. Interior vertical RMSE against the test surface was 0.00212 m in all three. This checks the mesher on known geometry only.
 
 ### Practice site and delivery
 

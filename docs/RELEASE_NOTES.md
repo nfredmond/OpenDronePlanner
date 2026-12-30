@@ -9,6 +9,7 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 These changes are in the source build. The published beta.2 installers predate them.
 
 - **Capture recovery.** Delete moves a capture out of the library. Restore brings it back. Erase is permanent. Check the folder, dates and ID before confirming. An interrupted erase stays visible for retry. The app checks for active and shared engine tasks before removing copies.
+- **Processing.** The mesh step now respects the selected CPU budget on machines where Docker can see many more processors. Reconnecting keeps the running engine's budget. Restart the engine after active work finishes to apply the change.
 - **Measurements.** Volume results show the main quantity first. A height-error scenario is optional. Change explains how to try a threshold on the practice site. The Checks tool points out missing observations.
 - **Reports and maps.** Nearby observation numbers can move apart without moving their outlines. Delivery includes only the reviewed selection.
 - **Planning and export.** The map suggests the next step after drawing a boundary. Export explains when the route exceeds the waypoint limit or battery estimate. Project and route files remain available without a DJI profile.

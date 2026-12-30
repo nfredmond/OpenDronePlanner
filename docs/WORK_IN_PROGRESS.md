@@ -10,7 +10,7 @@ The [verification record](VERIFICATION.md) holds the test counts, public reconst
 
 On 29 December 2026, the Windows browser pass covered capture recovery, a two-date Change measurement, four practice targets, a reviewed client ZIP and synthetic route exports. The [verification record](VERIFICATION.md) separates these checks from installer and flight evidence. The Windows beta was reported to download and open successfully.
 
-Before shipping capture recovery, use a disposable public sample to verify the pinned engine returns the expected project description, task identity and pending action. Check that removal finishes before the app discards the record. Retest the retry path with a slow or interrupted engine. The automated tests use simulated responses.
+The pinned CPU engine confirmed removal of canceled and completed tasks on a disposable public sample. A simulated lost confirmation after a real removal left the local originals restorable. The same trial exposed a mesh slowdown on low CPU budgets. See [live removal and CPU limits](VERIFICATION.md#live-removal-and-cpu-limits).
 
 ## Before a stable 2.1
 

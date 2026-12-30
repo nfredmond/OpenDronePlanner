@@ -48,6 +48,28 @@ class CaptureTests(unittest.TestCase):
   self.assertNotIn('gpus',cpu['services']['node-odx-1']);self.assertEqual(gpu['services']['node-odx-1']['gpus'],'all')
   self.assertEqual(cpu['services']['webapp']['ports'],['127.0.0.1:8888:8000'])
   self.assertTrue(all(v['restart']=='no' for v in cpu['services'].values()))
+ def test_mesh_uses_the_selected_cpu_budget(self):
+  for threads in (1,3,8):
+   self.p.config['threads']=threads
+   for mode in ('cpu','cuda','cdi'):
+    with self.subTest(threads=threads,mode=mode):
+     services=self.p.compose_config(mode,8888)['services']
+     node=services['node-odx-1']
+     self.assertEqual(node['cpus'],threads)
+     self.assertEqual(node['command'][-1],str(threads))
+     env=node.get('environment',{})
+     self.assertEqual(env.get('OMP_THREAD_LIMIT'),str(threads))
+     self.assertEqual(env.get('OMP_WAIT_POLICY'),'PASSIVE')
+     self.assertNotIn('OMP_THREAD_LIMIT',services['webapp']['environment'])
+ def test_reconnection_keeps_the_running_node_budget(self):
+  self.p.config['threads']=3
+  self.p.compose_path.write_text(json.dumps(self.p.compose_config('cpu',8888)))
+  self.p.config['threads']=6  # A prior reconnect could save a request that was never applied.
+  with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value='running'),patch.object(self.p,'authenticate'),patch.object(self.p,'clear_uploads'):
+   status=self.p.start({'mode':'cuda','threads':1})
+  self.assertEqual(status['mode'],'cpu')
+  self.assertEqual(status['threads'],3)
+  self.assertEqual(self.p.config['threads'],3)
  def test_failed_gpu_probe_does_not_claim_ready(self):
   def command(args,*a,**kw):
    if args[0]=='run':raise ValueError('No GPU runtime')
