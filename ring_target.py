@@ -107,7 +107,9 @@ def search(gray,x,y,diameter=None):
     if weights.sum()<=0:
         return None
     rx,ry = (float((coord*weights).sum()/weights.sum()) for coord in (cols,rows))
-    if math.hypot(rx-cx,ry-cy)>max(.75,.075*radius):
+    # The dark disk and bright annulus must agree even on a large target.
+    # Scaling this tolerance with radius accepts off-center holes.
+    if math.hypot(rx-cx,ry-cy)>.75:
         return None
     return cx,cy,float(strength.mean()/255)
 

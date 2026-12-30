@@ -183,7 +183,7 @@ export function checkDetail(check:Check){
  <h2>${privateOnly?'Private reference differences':'Checkpoint differences'}</h2>
  ${privateOnly?'<button id="reference-record">Save private record · JSON</button><small>Includes point locations, map identity and omissions.</small>':''}
  <p>${s.nHorizontal} horizontal · ${s.nVertical} vertical · ${s.total} registered</p>
- ${refinements.length?`<small>${refinements.join(' · ')}. Pixel shifts are listed in the ${privateOnly?'private record':'exported checkpoint table'}.</small>`:''}
+ ${refinements.length?`<small>Operator-reported methods · ${refinements.join(' · ')}. Pixel shifts are listed in the ${privateOnly?'private record':'exported checkpoint table'}.</small>`:''}
  ${warning(check.warnings.join(' '))}
  <dl class="metric-rows">${([['rmseH','Sample RMSE · horizontal'],['maxH','Worst horizontal'],['rmseZ','Sample RMSE · vertical'],
  ['maxZ','Largest vertical offset'],['biasX','Mean east'],['biasY','Mean north'],['biasZ','Mean height']]).map(([k,l])=>item(l,s[k]==null?'Unknown':n(s[k],3)+' m')).join('')}</dl>

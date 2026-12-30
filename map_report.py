@@ -261,7 +261,7 @@ def checkpoint_section(check):
         assisted=sum(r.get('pickMethod')==pattern+'-assisted' for r in check['rows'])
         if assisted:
             noun='pick' if assisted==1 else 'picks'
-            summary+=f"<p>{assisted} horizontal {noun} used local {pattern} refinement. See checkpoints.csv for pixel shifts. This does not establish survey accuracy.</p>"
+            summary+=f"<p>The operator reported using local {pattern} refinement for {assisted} horizontal {noun}. See checkpoints.csv for pixel shifts. This does not establish survey accuracy.</p>"
     rows=[]
     for i,r in enumerate(check['rows'],1):
         notes=[r[k] for k in ('omitted','noHeight') if k in r]

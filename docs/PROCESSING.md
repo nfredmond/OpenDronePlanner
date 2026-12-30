@@ -92,7 +92,7 @@ Selecting a thumbnail only moves the view. Confirm the ID from field notes and i
 
 **Refine checkerboard** and **Refine ring** can suggest a center within six original pixels of your pick. Inspect it at high zoom. Choose **Restore manual pick** to undo it. The ring tests covered outside diameters from 10 to 90 pixels. Use a manual mark when the target is larger, distorted, incomplete or near missing cells. The private record retains the initial pixel and the shift for an assisted pick.
 
-Use the same process for withheld points in **Analyze → Checks**. Never move a mark toward the surveyed position. The client checkpoint table identifies the method and shift. A small shift describes image selection only and cannot establish ground accuracy.
+Use the same process for withheld points in **Analyze → Checks**. Never move a mark toward the surveyed position. The client checkpoint table identifies the method reported by the operator and the shift calculated from the two picks. A small shift describes image selection only and cannot establish ground accuracy.
 
 The guided exporter requires at least five distributed controls with a nondegenerate footprint, measured heights and three distinct image hashes per control. This is an input check. The right number and distribution for the job depend on terrain, accuracy needs and geometry. Export the generated `gcp_list.txt` for review or select the register for a new run. The app snapshots the input list, roles and marks. An uploaded `gcp_list.txt` is a separate path and requires its own review.
 

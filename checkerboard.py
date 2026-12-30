@@ -119,10 +119,10 @@ def orthomosaic(p,path,pixel,ring=False):
         if (np.ma.getmaskarray(source).any() or not np.isfinite(source.data).all()
                 or not ds.dataset_mask(window=window).all()):
             raise ValueError('Target is close to missing cells. Review manually.')
-        gray=np.zeros(source.shape[1:],dtype=float)
-        for band,(lo,hi) in zip(source.data,p['stretch']):
-            if hi>lo:
-                gray+=np.clip((band.astype(float)-lo)/(hi-lo),0,1)*255/len(source)
+        # Match the displayed map and the search thumbnail, including the
+        # luminance of colored targets after the product stretch.
+        valid=np.ones(source.shape[1:],dtype=bool)
+        gray=np.asarray(rasters.colorize(source.data,valid,p).convert('L'))
     return result(gray,x,y,box,.5,ring)
 
 

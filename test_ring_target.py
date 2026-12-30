@@ -76,6 +76,31 @@ class RingTests(MapCase):
             self.op('refine', product=p['id'], pixel=[81, 77], pattern='ring')
         self.assertFalse(self.search(product=p['id'])['candidates'])
 
+    def test_large_eccentric_target_does_not_move_a_correct_mark(self):
+        frame = annulus(90, offset=3)
+        self.add_photo(frame)
+        p = self.upload(tif(np.asarray(frame), nodata=None))
+        with self.assertRaisesRegex(ValueError, 'No clear bright ring'):
+            self.processing.field.command('refine', dict(id=self.cid, photo='synthetic.png',
+                                          pixel=list(CENTER), pattern='ring'))
+        with self.assertRaisesRegex(ValueError, 'No clear bright ring'):
+            self.op('refine', product=p['id'], pixel=[v+.5 for v in CENTER], pattern='ring')
+
+    def test_color_contrast_agrees_between_map_photo_and_search(self):
+        ink = (np.asarray(annulus(), dtype=float)-50)/179
+        background, rim = np.array([40, 40, 200]), np.array([60, 255, 0])
+        rgb = (background + ink[:, :, None]*(rim-background)).round().astype('uint8')
+        self.add_photo(Image.fromarray(rgb))
+        p = self.upload(tif(rgb.transpose(2, 0, 1), nodata=None))
+        for src in (dict(photo='synthetic.png'), dict(product=p['id'])):
+            self.assertEqual(self.search(**src)['clearerCount'], 1)
+        photo = self.processing.field.command('refine', dict(id=self.cid, photo='synthetic.png',
+                                               pixel=[82, 75], pattern='ring'))
+        ortho = self.op('refine', product=p['id'], pixel=[82.5, 75.5], pattern='ring')
+        self.assertLess(math.dist(photo['pixel'], CENTER), .1)
+        for a, b in zip(photo['pixel'], ortho['pixel']):
+            self.assertAlmostEqual(a+.5, b)
+
     def test_search_only_navigates_and_refinement_respects_pixel_conventions(self):
         frame = annulus()
         data = self.add_photo(frame)
@@ -190,6 +215,7 @@ class RingTests(MapCase):
         files = self.op('client', review=self.op('contents', **body)['review'], **body)
         with zipfile.ZipFile(self.atlas.handoff(self.cid, files['id'])) as z:
             html = z.read('report.html').decode()
+            self.assertIn('The operator reported using local ring refinement for 1 horizontal pick.', html)
             self.assertIn('local ring refinement', html)
             self.assertIn('local checkerboard refinement', html)
             rows = list(csv.DictReader(io.StringIO(z.read('checkpoints.csv').decode('utf-8-sig'))))

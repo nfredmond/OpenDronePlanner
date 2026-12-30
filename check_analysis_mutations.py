@@ -130,8 +130,11 @@ if __name__ == '__main__':
         *group('ring_target.py','test_ring_target', [
             ('drift from an image pick', 'math.hypot(x-cx,y-cy)>6', 'False',
              'test_ring_target.RingTests.test_subpixel_centers_and_six_pixel_bound'),
-            ('ignore ring centroid disagreement', 'math.hypot(rx-cx,ry-cy)>max(.75,.075*radius)', 'False',
+            ('ignore ring centroid disagreement', 'math.hypot(rx-cx,ry-cy)>.75', 'False',
              'test_ring_target.RingTests.test_reject_offsets_arcs_edges_low_contrast_and_missing_cells'),
+            ('allow multi-pixel eccentricity on a large ring', 'math.hypot(rx-cx,ry-cy)>.75',
+             'math.hypot(rx-cx,ry-cy)>max(.75,.075*radius)',
+             'test_ring_target.RingTests.test_large_eccentric_target_does_not_move_a_correct_mark'),
             ('omit ring preview half pixel', '(x+.5-center)*half/center', '(x-center)*half/center',
              'test_ring_target.RingTests.test_search_only_navigates_and_refinement_respects_pixel_conventions'),
         ]),

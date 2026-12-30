@@ -530,8 +530,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      if(!pick)return;
      if(observation.initialPixel)picks[i]={id:point.id,pixel:observation.initialPixel};
      else{
-       const refined=await post<{pixel:XY;shiftPx:number}>('refine',{product:current!.id,revision:doc!.revision,pixel:pick,pattern});
-       if(i!==activeCheck||picks[i]!==observation)return;
+       const samePick=()=>i===activeCheck&&picks[i]===observation;
+       const refined=await post<{pixel:XY;shiftPx:number}>('refine',{product:current!.id,revision:doc!.revision,pixel:pick,pattern})
+         .catch(error=>{if(samePick())throw error;});
+       if(!refined||!samePick())return;
        picks[i]={id:point.id,pixel:refined.pixel,shiftPx:refined.shiftPx,initialPixel:pick,pattern};
      }
      dirty=true;showPick();view?.focus(picks[i].pixel!,Math.max(10,view.zoom));say('');
