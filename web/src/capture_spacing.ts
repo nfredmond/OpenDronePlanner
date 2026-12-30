@@ -11,7 +11,7 @@ type Plan={shapes?:{kind:string;coords:XY[]}[];targets?:{id?:string;role:string;
  points?:{action:string}[]};
 type Nearest={waypoint:number;position:XY;name:string;meters:number;uses:number};
 type Comparison={rows:Nearest[];medianM:number;spacingM:number|null;pairs:number;positioned:number;positions:number;distinct:number};
-type Capture={id:string;files:Photo[];mission?:Plan;reviewRevision?:string;excludedPhotos?:{name:string}[]};
+type Capture={id:string;files:Photo[];mission?:Plan;reviewRevision?:string;excludedPhotos?:{name:string}[];studyProduct?:string};
 type Counts=Record<string,number>;
 type Group={key:string;name:string;count:number;diagonal:number|null};
 type Gap={first:string;second:string;seconds:number;meters:number|null;timeGap:boolean;distanceGap:boolean};
@@ -229,7 +229,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
    fits(extent);
  }
  function body(){
-   return {id:c.id,reviewRevision:c.reviewRevision,files:c.files.length,group:selected||undefined};
+   return {id:c.id,reviewRevision:c.reviewRevision,files:c.files.length,group:selected||undefined,studyProduct:c.studyProduct};
  }
  async function build(){
    const params={agl:Number(val('spacing-height')),diagonal:Number(val('spacing-angle'))};
@@ -268,7 +268,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
       ${metric(positions+' / '+choice.count,'Camera positions')}</div>
      ${review.wholeSeconds?`<p>${count(review.wholeSeconds,'timestamp')} at whole seconds only. Rounding can shift the median.
        ${review.meanSeconds!=null?'Mean interval including pauses · '+fmt(review.meanSeconds,'s')+'.':''}</p>`:''}
-     ${timingPanel(logs)}
+     ${canScan?timingPanel(logs):''}
      ${c.mission?planned&&positions?`<details id="spacing-comparison"><summary>Compare ${planned} planned photo ${planned===1?'position':'positions'}</summary>
        <p>Find the nearest photo GPS position in this group for each photo waypoint. The same photo can appear more than once.
        This cannot confirm which shots fired.</p>
@@ -310,7 +310,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
        ${missing?'Outside the model · '+missing+'. ':''}Untagged and tilted frames may still be useful for reconstruction.</p>
      </details>`;
    $('spacing-group').onchange=()=>{estimate=undefined;selected=val('spacing-group');void refresh();};
-   bindTiming(api,body(),inspectButton);
+   if(canScan)bindTiming(api,body(),inspectButton);
    if(positions)drawPositions(review);
    if($('compare-positions'))$('compare-positions').onclick=()=>void compare();
    if(review.eligible){

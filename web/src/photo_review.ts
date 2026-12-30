@@ -22,7 +22,7 @@ export function reviewSelection(c:Capture){
 }
 
 /** Page through photos without generating thumbnails for an entire survey at once. */
-export function mountPhotos(c:Capture,api:Api,updated?: (v:Reviewed)=>void){
+export function mountPhotos(c:Capture,api:Api,updated?:(v:Reviewed)=>void){
  const photos=c.files.filter(f=>f.kind==='photo');
  const host=document.createElement('section');host.className='photo-browser';
  document.querySelector('.capture-main .capture-metrics')!.after(host);
@@ -59,7 +59,7 @@ export function mountPhotos(c:Capture,api:Api,updated?: (v:Reviewed)=>void){
  }
  function selection(){
    $('photo-count').textContent=count(photos.length,'original')+' · '+(c.excludedPhotos?.length||0)+
-     (updated?' excluded from the next run':' excluded from the reconstruction');
+     (updated?' excluded from the next run':' outside this submission');
  }
  function render(){
    clear();selection();
@@ -136,7 +136,7 @@ export function mountPhotos(c:Capture,api:Api,updated?: (v:Reviewed)=>void){
      ${updated?`<h3>${excluded?'Excluded from next run':'Included in photo selection'}</h3>
      ${excluded?`<p>${esc(excluded.reason)}</p>`:'<label>Reason for exclusion<input id="inspect-reason" maxlength="180" placeholder="Motion blur, duplicate, obstruction"></label>'}
      <button id="inspect-choice" class="wide ${excluded?'primary':''}">${excluded?'Restore to selection':'Exclude from next run'}</button>`:
-       `<h3>${excluded?'Excluded from the reconstruction':'Included in the reconstruction'}</h3>${excluded?`<p>${esc(excluded.reason)}</p>`:''}`}
+       `<h3>${excluded?'Outside this submission':'Submitted with this run'}</h3>${excluded?`<p>${esc(excluded.reason)}</p>`:''}`}
      <div id="inspect-info" role="status"></div>
      <small>Inspect sharpness at 1:1. ${updated?'Review nearby coverage before excluding a frame. Originals and earlier runs stay unchanged.':'Use Page Up and Page Down to compare neighboring frames.'}</small></aside></div>`;
    const previous=()=>$('inspect-prev').click(),next=()=>$('inspect-next').click();

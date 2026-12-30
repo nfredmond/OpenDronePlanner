@@ -6,6 +6,8 @@ import re
 import stat
 
 from storage import CID, Storage, directory, plain
+import survey
+from transfer import read_json
 
 MARKER = 'study.json'
 NOTICE = 'Study library. Only local example maps, original photos and saved reviews are available.'
@@ -37,6 +39,47 @@ class StudyStorage(Storage):
         if not directory(self.default.parent) or not directory(self.default) or not directory(path):
             raise ValueError('This example is missing. Restore the complete study folder.')
         return path
+
+
+def for_product(atlas, cid, product):
+    """Identify the submitted photos for this layer, independent of the editable capture selection."""
+    with atlas.lock, atlas.owner.lock:
+        capture = atlas.owner.read(cid)
+        layers = atlas.read(cid)['products']
+        layer = survey.lookup(layers,product)
+        source = layer['source']
+        rid = source.get('run')
+        if (source.get('type') != 'run' or source.get('copyOf') or source.get('changed')
+                or not isinstance(rid,str) or not CID.fullmatch(rid)):
+            raise ValueError('This layer has no original study submission.')
+        run = survey.lookup(capture['runs'],rid)
+        path = atlas.owner.capture_path(cid)/'run-inputs'/rid/'submission.json'
+        frozen = read_json(path)
+        if (run['status'] != 'Completed' or source.get('control') != run['control']['source']
+                or source.get('time') != run.get('processingTime')
+                or source.get('engineImage') != run.get('engineImage')
+                or source.get('restarts',0) != len(run.get('restarts',[])) or run.get('upstreamChanged')
+                or any(frozen.get(k) != run.get(k) for k in ('id','control','inputs','omittedPhotos'))):
+            raise ValueError('The selected layer and its saved submission disagree.')
+        photos = [f for f in capture['files'] if f['kind']=='photo']
+        originals = {f['name']:f for f in photos}
+        inputs = [f for f in frozen['inputs'] if f['kind']=='photo']
+        submitted = {f['name'] for f in inputs}
+        omitted = frozen.get('omittedPhotos',[])
+        reasons = {f['name']:f for f in omitted}
+        if (not inputs or len(originals)!=len(photos) or len(submitted)!=len(inputs)
+                or len(reasons)!=len(omitted) or submitted.intersection(reasons)
+                or any(f['name'] not in originals or originals[f['name']]['sha256']!=f['sha256']
+                       for f in inputs+omitted)
+                or any(f['size']!=originals[f['name']]['size'] for f in inputs)):
+            raise ValueError('Cannot match these originals to the selected submission.')
+        excluded = [reasons.get(f['name'],dict(name=f['name'],sha256=f['sha256'],
+                            reason='This photo is absent from the saved submission.'))
+                    for f in photos if f['name'] not in submitted]
+        choices = [dict(id=p['id'],name=p['name']) for p in layers
+                   if p['source'].get('type')=='run' and not p['source'].get('copyOf')]
+        return dict(capture,runs=[run],studyProduct=product,studyLayers=choices,excludedPhotos=excluded,
+                    reviewRevision=survey.digest([product,rid,inputs,excluded]))
 
 
 def valid_step(step):

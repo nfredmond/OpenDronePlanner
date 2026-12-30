@@ -59,6 +59,8 @@ A separate data directory with a valid `study.json` opens in study mode. Setting
 
 In this mode, `GET /api/status` includes `study.sites`. The service forces offline controller mode and local backgrounds. The root page still obtains its session token in the usual way. The only other available API reads are `GET /api/processing/library` and `GET /api/processing/capture?id=…`. Both use the capture IDs in the manifest. The service ignores added drives.
 
+For a study's photo or control view, use `GET /api/processing/capture?id=…&product=…`. The returned `studyProduct` identifies the selected layer. `studyLayers` lists the available choices. The response contains one completed run and the photo selection derived from its original submission. It checks the submitted names, sizes and digests against the original records and keeps recorded omission reasons. An original outside the input list stays excluded. A product without a matching submission cannot supply this view. For `spacing`, send `studyProduct` and the corresponding `reviewRevision` along with the usual file count. A request for a different layer requires a fresh selection.
+
 POST requests under `/api/processing/` are limited to the following operations.
 
 | Purpose | Operations |

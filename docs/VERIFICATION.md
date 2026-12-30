@@ -10,7 +10,9 @@ The service verified each copied product and reopened both control reviews. At a
 
 At widths of 1,366, 830, 390 and 320 pixels, browser checks opened both 3D surfaces, the saved alignment, map targets at native resolution, control photos and images excluded from the quarry run. A 240-pixel horizontal line on the 1 cm Iuvanum grid measured 2.40 m and reopened after changing workspaces. No external requests or page errors were observed. The original photo, control, product and reference records stayed unchanged. The test ports closed.
 
-Windows ran 307 tests with one skip and the three platform exclusions described under [capture recovery](#capture-recovery). The analysis mutation suite caught 81 faults and retained all 24 controls. These results cover software and the saved examples. No new flight or independent field survey took place.
+An independent review identified two ways to mix records between runs. The original view used the capture's current photo selection and showed all control fits for the site. The updated view requires the selected map's saved submission, labels its run and checks the original photo records. In the Mini study, map A showed no control fit and map B showed five controls. Opening the site again selected map A. A synthetic three-run test also distinguished a paired RAW omission from the current selection and rejected a mismatched input size, hash, omission list or run time.
+
+Windows ran 310 tests with one skip and the three platform exclusions described under [capture recovery](#capture-recovery). The analysis mutation suite caught 84 faults and retained all 24 controls. These results cover software and the saved examples. No new flight or independent field survey took place.
 
 ## Two Mini 4 Pro maps, 30 December 2026
 

@@ -16,7 +16,9 @@ type Site={
  description:string;note:string;photos:number;crop:Rect;credit:string;doi:string;steps:StudyStep[]
 };
 export type Study={sites:Site[]};
-type Capture=Parameters<typeof mountPhotos>[0]&{runs:Parameters<typeof controlFit>[0][]};
+type Capture=Parameters<typeof mountPhotos>[0]&{
+ runs:Parameters<typeof controlFit>[0][];studyProduct:string;studyLayers:{id:string;name:string}[]
+};
 const pages:[Page,string,string][]=[
  ['guide','book','Study guide'],['map','analyze','Analyze'],['photos','photo','Photos'],['fit','checks','Control fit']
 ];
@@ -83,11 +85,11 @@ export function mountStudy(api:Api,study:Study){
  </div>`;
  app.append(guide,detail);
  const controls=controlPhotos(api);
- let current=study.sites[0],page:Page='guide',generation=0;
+ let current=study.sites[0],currentLayer=current.product,page:Page='guide',generation=0;
  let closePhotos:(()=>void)|undefined;
- const analysis=mountAnalysis(api,()=>{},id=>{
+ const analysis=mountAnalysis(api,()=>{},(id,layer)=>{
    const site=study.sites.find(s=>s.id===id);
-   if(site)current=site;
+   if(site){current=site;currentLayer=layer||site.product;}
  },study);
  const nav=Array.from(top.querySelectorAll<HTMLButtonElement>('[data-page]'));
  function highlight(){
@@ -97,7 +99,7 @@ export function mountStudy(api:Api,study:Study){
      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
    }
  }
- async function show(next:Page,site:Site,step?:StudyStep){
+ async function show(next:Page,site:Site,step?:StudyStep,layer=step?.product||site.product){
    if(page==='map'&&!analysis.canLeave())return;
    const ticket=++generation;
    page=next;current=site;
@@ -108,9 +110,10 @@ export function mountStudy(api:Api,study:Study){
    app.dataset.workflow=page==='map'?'analyze':'process';
    highlight();
    if(page==='guide')return;
+   currentLayer=layer;
    if(page==='map'){
      analysis.root.classList.remove('hidden');
-     await analysis.open(site.id,undefined,step?.product,step);
+     await analysis.open(site.id,undefined,layer,step);
      return;
    }
    detail.innerHTML=`<main class="capture-main">
@@ -121,38 +124,48 @@ export function mountStudy(api:Api,study:Study){
    const select=$<HTMLSelectElement>('study-site'),content=$('study-content');
    select.onchange=()=>void show(next,study.sites[select.selectedIndex]);
    try{
-     const capture=await api<Capture>('processing/capture?id='+site.id);
+     const capture=await api<Capture>('processing/capture?id='+site.id+'&product='+layer);
      if(ticket!==generation)return;
-     if(capture.id!==site.id||capture.files.filter(f=>f.kind==='photo').length!==site.photos)
+     if(capture.id!==site.id||capture.files.filter(f=>f.kind==='photo').length!==site.photos||
+        capture.runs.length!==1||capture.studyProduct!==layer||!capture.studyLayers.some(p=>p.id===layer))
        throw Error('The original photo list differs from this study. Restore the complete library.');
+     const run=capture.runs[0];
+     content.insertAdjacentHTML('beforebegin',`<div class="study-run">
+       <label>Map or surface<select id="study-layer">${options(capture.studyLayers.map(p=>[p.id,p.name]),layer)}</select></label>
+       <span>Run ${esc(run.id.slice(0,8))} · ${count(site.photos-(capture.excludedPhotos?.length||0),'submitted photo')}</span>
+     </div>`);
+     const picker=$<HTMLSelectElement>('study-layer');
+     picker.onchange=()=>void show(next,site,undefined,picker.value);
      content.removeAttribute('role');
      if(next==='photos'){
        content.innerHTML=`<div class="capture-metrics"></div>
          <section class="capture-map-section" id="spacing-review" tabindex="-1" aria-label="Photo spacing"></section>`;
        closePhotos=mountPhotos(capture,api);
      }else{
-       const fits=capture.runs.filter(run=>run.controlFit?.state==='matched'&&run.controlFit.inspection);
-       if(!fits.length)throw Error('This study has no saved control photo review.');
+       const fit=run.controlFit?.state==='matched'&&run.controlFit.inspection?controlFit(run,true):'';
+       const reason=run.control?.source==='none'?'No ground control was submitted for this map.':
+         'This run has no verified control photo review.';
        content.innerHTML=`<p class="study-note">${esc(site.note)}</p>
-        ${fits.map(run=>`<article class="run-card">${controlFit(run,true)}</article>`).join('')}
-        <div class="study-open">${site.steps.map((s,i)=>s.view==='reference'?
-          `<button data-review="${i}">${icon('point',17)}${esc(s.title)}</button>`:'').join('')}</div>`;
+        <article class="run-card">${fit||`<h3>${reason}</h3><p>Choose another map above to review a different run.</p>`}</article>
+        <div class="study-open">${site.steps.map((s,i)=>(s.view==='reference'&&s.product===layer)||(s.view==='fit'&&s.product!==layer&&!fit)?
+          `<button data-review="${i}">${icon(s.view==='fit'?'checks':'point',17)}${esc(s.title)}</button>`:'').join('')}</div>`;
        content.querySelectorAll('details').forEach(el=>el.open=true);
        controls.bind(content,site.id);
        content.querySelectorAll<HTMLButtonElement>('[data-review]').forEach(b=>{
-         b.onclick=()=>void show('map',site,site.steps[Number(b.dataset.review)]);
+         const target=site.steps[Number(b.dataset.review)];
+         b.onclick=()=>void show(target.view==='fit'?'fit':'map',site,target);
        });
      }
    }catch(e){
      if(ticket!==generation)return;
      content.textContent=e instanceof Error?e.message:'This study could not be opened.';
      const retry=document.createElement('button');retry.textContent='Try again';
-     retry.onclick=()=>void show(next,site,step);content.append(' ',retry);
+     retry.onclick=()=>void show(next,site,step,layer);content.append(' ',retry);
    }
  }
  nav.forEach(b=>b.onclick=()=>{
    const next=b.dataset.page as Page;
-   if(next!==page)void show(next,current);
+   if(next!==page)void show(next,current,undefined,currentLayer);
  });
  guide.querySelectorAll<HTMLElement>('[data-site]').forEach((el,i)=>{
    const site=study.sites[i];

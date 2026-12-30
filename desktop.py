@@ -89,8 +89,19 @@ if __name__=='__main__':
     lock=QLockFile(str(DATA/'desktop.lock'))
     if not lock.tryLock(100):
         QMessageBox.information(None,'OpenDronePlanner','OpenDronePlanner is already open. Select it on the taskbar.'); sys.exit(0)
-    service=start(offline='--offline' in sys.argv); window=Window(service); window.show()
-    if '--self-test' in sys.argv:
-        from launch_check import LaunchCheck
-        check=LaunchCheck(app,window,service,ROOT,DATA,Path(sys.argv[sys.argv.index('--self-test')+1]))
-    sys.exit(app.exec())
+    try:
+        try:
+            service=start(offline='--offline' in sys.argv)
+        except (ValueError,OSError) as error:
+            if os.environ.get('ODP_STUDY')!='1' and not (DATA/'study.json').exists():
+                raise
+            QMessageBox.warning(None,'Study library unavailable',
+                f'{error}\n\nKeep Application and Library together in a writable folder. Restore the complete study copy before reopening.')
+            sys.exit(1)
+        window=Window(service); window.show()
+        if '--self-test' in sys.argv:
+            from launch_check import LaunchCheck
+            check=LaunchCheck(app,window,service,ROOT,DATA,Path(sys.argv[sys.argv.index('--self-test')+1]))
+        sys.exit(app.exec())
+    finally:
+        lock.unlock()

@@ -26,7 +26,7 @@ const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' ·
 const viewFrame=(p:Product)=>`EPSG:${p.frame.epsg} · ${projectUnit(p)}`;
 
 /** Independent of the engine poller. All durable edits carry the catalog revision. */
-export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(cid:string)=>void,study?:Study){
+export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(cid:string,layer?:string)=>void,study?:Study){
  const root=document.createElement('section');root.id='analysis';root.className='studio analysis hidden';
  root.setAttribute('aria-label','Local map analysis');$('app').append(root);
  let projects:Project[]=[],doc:Catalog|undefined,cid='',current:Product|undefined;
@@ -153,6 +153,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  }
  function render(){
    const p=current;
+   if(study&&p)onCapture(cid,p.id);
    root.innerHTML=header()+(p?workspace(p):welcome());
    root.scrollTop=0;
    $('map-project').onchange=()=>{
@@ -223,9 +224,9 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      if(ticket!==epoch)return;
      doc=next;
      const layers=doc?.products.filter(p=>p.kind!=='plan')||[];
-     current=layers.find(p=>p.id===(productId||preserve||site()?.product))||layers.find(p=>p.kind==='ortho')||layers[0];
-     if(study&&productId&&current?.id!==productId)current=undefined;
-     onCapture(cid);
+     current=study?layers.find(p=>p.id===(productId||site()?.product)):
+       layers.find(p=>p.id===(productId||preserve))||layers.find(p=>p.kind==='ortho')||layers[0];
+     if(!study)onCapture(cid);
      render();
      if(unavailable)say(count(unavailable,'unreadable capture or map record')+'. Check the original data before restoring.',true);
      if(request&&cid!==request){say('This capture is unavailable. Check its saved records or choose another capture.',true);return;}

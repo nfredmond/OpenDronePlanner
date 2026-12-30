@@ -173,7 +173,11 @@ class Handler(BaseHTTPRequestHandler):
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/library': result=self.server.atlas.index.library(self.server.atlas)
                 elif path=='/api/processing/capture':
-                    result=self.server.processing.read(parse_qs(urlsplit(self.path).query)['id'][0])
+                    q=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                    if self.server.study and 'product' in q:
+                        result=study.for_product(self.server.atlas,q['id'][0],q['product'][0])
+                    else:
+                        result=self.server.processing.read(q['id'][0])
                 elif path=='/api/processing/options': result=self.server.processing.options()
                 elif path=='/api/processing/activity':
                     q=parse_qs(urlsplit(self.path).query);result=self.server.processing.activity(q['id'][0],q['run'][0])
@@ -252,7 +256,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path=='/api/processing/scan-photo':
                 result=photo_review.scan(self.server.processing,body)
             elif path=='/api/processing/spacing':
-                result=capture_spacing.review(self.server.processing.read(body['id']),body)
+                capture=(study.for_product(self.server.atlas,body['id'],body.get('studyProduct'))
+                         if self.server.study else self.server.processing.read(body['id']))
+                result=capture_spacing.review(capture,body)
             elif path=='/api/processing/exposure-log':
                 result=exposure_log.review(self.server.processing,body)
             elif path in ('/api/processing/camera-preview','/api/processing/camera-export'):

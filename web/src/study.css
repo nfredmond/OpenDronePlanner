@@ -35,6 +35,10 @@
 .study-source{margin:20px 0 0}
 .study-guide a{color:#00695e;text-underline-offset:3px}
 .study-selector label{min-width:180px}
+.study-run{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-bottom:18px;padding:8px 17px;background:white;border:1px solid var(--line);border-radius:8px}
+.study-detail .study-run label:not(.check){margin:0;flex:1 1 320px;max-width:520px}
+.study-run select{padding:8px;text-overflow:ellipsis}
+.study-run span{color:var(--muted);font-size:13px;margin:7px 0}
 .study-detail .capture-metrics{display:none}
 .study-detail .run-card .control-fit{margin:0;padding:0;border:0}
 .study-detail .run-card .control-fit h3{font-size:19px}

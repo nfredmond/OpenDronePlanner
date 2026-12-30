@@ -139,6 +139,76 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(doc['checks'],[])
         self.assertFalse((self.root/'processing/settings.json').exists())
 
+    def related_layers(self):
+        # The editable capture excludes one JPEG. Run A omitted its paired RAW instead.
+        docs = self.app.atlas.read(self.cid)
+        photos = [dict(kind='photo',name=name,size=i+10,sha256=str(i)*64,camera='Synthetic',
+                       width=100,height=80) for i,name in enumerate(('a.jpg','a.dng','b.jpg','c.jpg'),1)]
+        def omit(i,reason):
+            return dict(name=photos[i]['name'],sha256=photos[i]['sha256'],reason=reason)
+        self.capture.update(files=photos,excludedPhotos=[omit(0,'Next run')])
+        for i,key in enumerate(('a','b','c')):
+            rid = str(i+3)*32
+            control = dict(source='none' if i==0 else 'register')
+            inputs = [{k:v for k,v in v.items() if k in ('name','kind','size','sha256')}
+                      for j,v in enumerate(photos) if j!=i+1]
+            omitted = [omit(i+1,'Paired RAW' if i==0 else 'Different run')]
+            record = dict(id=rid,control=control,inputs=inputs,omittedPhotos=omitted)
+            (self.folder/'run-inputs'/rid).mkdir(parents=True)
+            save_json(self.folder/'run-inputs'/rid/'submission.json',record)
+            run = dict(record,status='Completed',processingTime=10+i)
+            if i:
+                run['controlFit'] = dict(state='matched',inspection='synthetic-'+key)
+            self.capture['runs'].append(run)
+            source = dict(type='run',run=rid,control=control['source'],time=10+i)
+            docs['products'].append(dict(id=key*32,kind='ortho',name='Synthetic '+key,source=source))
+        self.app.atlas.save(docs)
+        save_json(self.folder/'capture.json',self.capture)
+        return 'processing/capture?id='+self.cid+'&product='
+
+    def test_selected_map_uses_its_frozen_inputs_and_fit(self):
+        self.start()
+        endpoint = self.related_layers()
+        for i,key in enumerate(('a','b','c')):
+            code,view = self.request(endpoint+key*32)
+            self.assertEqual(code,200)
+            self.assertEqual(view['studyProduct'],key*32)
+            self.assertEqual(view['runs'],[self.capture['runs'][i]])
+            self.assertEqual(view['excludedPhotos'],self.capture['runs'][i]['omittedPhotos'])
+            self.assertEqual(len(view['studyLayers']),3)
+            req = dict(id=self.cid,studyProduct=key*32,files=4,reviewRevision=view['reviewRevision'])
+            code,result = self.request('processing/spacing',req)
+            self.assertEqual(code,200)
+            self.assertEqual(result['skipped']['excluded'],1)
+            self.assertEqual(result['choices'][0]['count'],3 if i==0 else 2)
+            if i:
+                self.assertEqual(self.request('processing/spacing',dict(req,studyProduct='a'*32))[0],400)
+        self.assertEqual(self.request(endpoint+'d'*32)[0],400)
+        self.assertEqual(self.request(endpoint+'a'*32)[1]['excludedPhotos'][0]['name'],'a.dng')
+        self.assertEqual(self.request('processing/capture?id='+self.cid)[1],self.capture)
+
+    def test_reject_mismatched_frozen_inputs(self):
+        self.start()
+        endpoint = self.related_layers()+'a'*32
+        run = self.capture['runs'][0]
+        path = self.folder/'run-inputs'/run['id']/'submission.json'
+        self.assertEqual(self.request(endpoint)[0],200)
+        original = json.loads(path.read_bytes())
+        save_json(path,dict(original,omittedPhotos=[]))
+        self.assertEqual(self.request(endpoint)[0],400)
+        save_json(path,original)
+        self.capture['files'][1]['sha256']='9'*64
+        save_json(self.folder/'capture.json',self.capture)
+        self.assertEqual(self.request(endpoint)[0],400)
+        self.capture['files'][1]['sha256']='2'*64
+        self.capture['files'][0]['size']+=1
+        save_json(self.folder/'capture.json',self.capture)
+        self.assertEqual(self.request(endpoint)[0],400)
+        self.capture['files'][0]['size']-=1
+        run['processingTime']+=1
+        save_json(self.folder/'capture.json',self.capture)
+        self.assertEqual(self.request(endpoint)[0],400)
+
     def test_invalid_manifest_and_settings(self):
         os.environ['ODP_STUDY']='1'
         with self.assertRaisesRegex(ValueError,'unavailable'):
