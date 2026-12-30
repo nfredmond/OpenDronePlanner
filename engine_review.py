@@ -1,5 +1,7 @@
 """Summarize selected processing failures without copying private log messages into reports."""
 import http.client
+import hashlib
+import json
 import re
 
 # Codes are portable. File names, local paths and log text stay in WebODM.
@@ -140,6 +142,13 @@ def codes(values):
 
 def messages(values):
     return [MESSAGES[code] for code in codes(values)]
+
+
+def output_revision(run):
+    """Compare private evidence within a transfer. Never add this digest to a saved map."""
+    keys=('id','project','task','status','processingTime','restarts','upstreamChanged',
+          'engineRemoved','shotRecord','controlFit','engineReview','control','positions')
+    return hashlib.sha256(json.dumps({key:run.get(key) for key in keys},sort_keys=True).encode()).digest()
 
 
 def review(run, read_log):

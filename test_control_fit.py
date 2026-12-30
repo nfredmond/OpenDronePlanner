@@ -5,6 +5,9 @@ import http.client
 import io
 import json
 import math
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import threading
 from unittest.mock import patch
 
 import control_fit
@@ -54,7 +57,7 @@ class FitTests(MapCase):
         c['runs']=[self.run]
         p.write(c)
         p.ready=True
-        self.task=dict(status=40,processing_time=50,available_assets=[control_fit.ASSET,'orthophoto.tif'])
+        self.task=dict(status=40,pending_action=None,processing_time=50,available_assets=[control_fit.ASSET,'orthophoto.tif'])
         self.events=[]
 
     def api(self,path,*args,**kwargs):
@@ -239,6 +242,142 @@ class FitTests(MapCase):
         self.assertEqual(layer['source']['engineFindings'],['controlMismatch'])
         self.assertEqual(self.events,[control_fit.ASSET,control_fit.ASSET,'orthophoto.tif',control_fit.ASSET])
         self.assertFalse(p.delivery_lock.locked())
+
+    def test_pending_restart_and_partial_tasks_never_restore_old_outputs(self):
+        p=self.processing
+        before=self.refresh()
+        self.assertEqual(before['controlFit']['state'],'matched')
+        args=dict(id=self.cid,run=self.run['id'],action='restart')
+        self.task.update(pending_action=3,statistics=dict(area=500))
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'clear_uploads'), \
+                patch.object(p,'asset_response',side_effect=self.asset):
+            run=p.control(args)['runs'][0]
+            self.assertEqual(run['status'],'Updating')
+            self.assertFalse(run['assets'])
+            self.assertIsNone(run['statistics'])
+            self.assertIsNone(run['processingTime'])
+            self.assertNotIn('controlFit',run)
+            self.assertNotIn('engineReview',run)
+            self.assertNotIn('Horizontal RMSE',p.report(self.cid).decode())
+            with self.assertRaisesRegex(ValueError,'unavailable'):
+                self.op('cache',run=run['id'],asset='orthophoto.tif',name='Forbidden old map')
+            with self.assertRaisesRegex(ValueError,'Wait for processing'):
+                p.build_delivery(dict(id=self.cid,run=run['id'],assets=['orthophoto.tif']))
+            with self.assertRaisesRegex(ValueError,'engine action'):
+                p.control(args)
+        for pending in (1,2,3,4,5,6,0,'unknown'):
+            self.task['pending_action']=pending
+            self.assertEqual(self.refresh(poll=True)['status'],'Updating')
+        self.task.pop('pending_action')
+        self.assertEqual(self.refresh()['status'],'Updating')
+        self.task.update(pending_action=None,partial=True)
+        self.assertEqual(self.refresh()['status'],'Updating')
+        self.task.update(partial=False,status=20)
+        running=self.refresh()
+        self.assertEqual(running['status'],'Processing')
+        self.assertEqual(running['assets'],[])
+        self.assertEqual(self.events,[control_fit.ASSET])
+        self.task['status']=40
+        self.output['features'].pop()
+        self.assertEqual(self.refresh(poll=True)['controlFit']['state'],'mismatch')
+        self.assertFalse(p.submit_lock.locked() or p.delivery_lock.locked())
+
+    def test_live_download_needs_current_completed_task(self):
+        run=self.refresh()
+        p=self.processing
+        for diff in (dict(pending_action=3),dict(status=20),dict(available_assets=[]),
+                     dict(partial=True),dict(processing_time=51)):
+            with self.subTest(change=diff),patch.object(p,'api',return_value=self.task|diff), \
+                    patch('processing.urllib.request.urlopen') as readable:
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    p.asset_response(self.cid,run['id'],control_fit.ASSET)
+                readable.assert_not_called()
+
+    def test_download_contention_defers_poll_instead_of_erasing_review(self):
+        p=self.processing
+        before=self.refresh()
+        p.fit_reads.clear()
+        started=threading.Event()
+        resume=threading.Event()
+        def pause_transfer():
+            with p.delivery():
+                started.set()
+                if not resume.wait(5):raise TimeoutError('Paused synthetic download')
+        with ThreadPoolExecutor(1) as pool:
+            transfer=pool.submit(pause_transfer)
+            try:
+                self.assertTrue(started.wait(3))
+                with patch.object(p,'api',side_effect=self.api) as status,patch.object(p,'asset_response') as asset:
+                    self.assertEqual(p.refresh(self.cid,poll=True)['runs'][0],before)
+                    status.assert_not_called()
+                    self.assertEqual(p.refresh(self.cid)['runs'][0],before)
+                    asset.assert_not_called()
+                    self.assertEqual(p.fit_reads,{})
+            finally:resume.set()
+            transfer.result(timeout=3)
+        self.output['features'].pop()
+        self.assertEqual(self.refresh(poll=True)['controlFit']['state'],'mismatch')
+        self.assertEqual(self.events,[control_fit.ASSET]*2)
+
+    def test_many_runs_share_a_bounded_fair_poll_budget_including_failures(self):
+        p=self.processing
+        c=p.read(self.cid)
+        for i in range(1,33):
+            run=dict(self.run,id=f'{i:032x}',task=f'synthetic-{i}')
+            p.field.freeze(c,run,None,self.frozen.read_bytes())
+            c['runs'].append(run)
+        p.write(c)
+        reads=Counter()
+        def retrieve(cid,rid,asset):
+            reads[rid]+=1
+            if int(rid,16)%2:raise OSError('Synthetic missing asset')
+            return response(json.dumps(self.output).encode())
+        with patch('control_fit.time.monotonic',return_value=1000):
+            for _ in range(12):
+                old=reads.total()
+                self.refresh(retrieve,poll=True)
+                self.assertLessEqual(reads.total()-old,4)
+        self.assertEqual(reads,Counter(r['id'] for r in c['runs']))
+        self.assertEqual(Counter(r['controlFit']['state'] for r in p.read(self.cid)['runs']),
+                         Counter(matched=17,unavailable=16))
+        with patch('control_fit.time.monotonic',return_value=1061):
+            self.refresh(retrieve,poll=True)
+        self.assertEqual(reads.total(),37)
+
+    def test_changed_evidence_blocks_map_and_archive_without_exposing_digest(self):
+        p=self.processing
+        def changed(cid,rid,name):
+            if name=='orthophoto.tif':
+                self.output['features'][0]['properties']['error'][0]+=5
+            return self.asset(cid,rid,name)
+        body=dict(id=self.cid,run=self.run['id'],assets=['orthophoto.tif'])
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'asset_response',side_effect=changed):
+            with self.assertRaisesRegex(ValueError,'changed'):
+                self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic layer')
+            self.assertFalse(self.op('read')['products'])
+            self.assertFalse(list((self.atlas.folder(self.cid)/'incoming').glob('*.part')))
+            with self.assertRaisesRegex(ValueError,'changed'):
+                p.build_delivery(body)
+            self.assertFalse(list((p.capture_path(self.cid)/'deliveries').iterdir()))
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'asset_response',side_effect=self.asset):
+            layer=self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic layer')
+        fit=p.read(self.cid)['runs'][0]['controlFit']
+        self.assertEqual(fit['state'],'matched')
+        self.assertNotIn(fit['sha256'],json.dumps(layer))
+        self.assertNotIn('synthetic0.png',json.dumps(layer))
+        self.assertFalse(p.delivery_lock.locked())
+
+    def test_archived_control_bytes_must_match_both_review_reads(self):
+        p=self.processing
+        def changed(*args):
+            original=self.asset(*args)
+            if len(self.events)==2:
+                with original as stream:return response(stream.read()+b' ')
+            return original
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'asset_response',side_effect=changed):
+            with self.assertRaisesRegex(ValueError,'control result changed'):
+                p.build_delivery(dict(id=self.cid,run=self.run['id'],assets=[control_fit.ASSET]))
+        self.assertFalse(list((p.capture_path(self.cid)/'deliveries').iterdir()))
 
     def test_recheck_after_input_or_response_change_and_restart(self):
         self.assertEqual(self.refresh()['controlFit']['state'],'matched')

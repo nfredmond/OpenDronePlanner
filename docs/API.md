@@ -97,6 +97,8 @@ Download kinds `report` and `packet` contain private processing records. `asset`
 
 An `asset` stream, `maps/cache` or new `delivery` needs a connected engine. Existing `prepared` and `client` files are available offline. Wait for each transfer to finish before starting another, moving a capture or stopping the engine. A failure after headers closes the connection. Discard the partial download and retry if the declared length or chunked response is incomplete.
 
+When WebODM reports a pending action, a partial task or omits the pending-action field, `refresh` shows `Updating` and withholds prior outputs and statistics. Wait for a settled state and a new asset list. Each live download checks that the task is still complete and the requested asset remains available. Map and private archive transfers compare the run and its control review before and after download. A change discards the partial copy. Selecting the reviewed control GeoJSON for an archive also checks the actual downloaded bytes against the review.
+
 On startup the app checks that Compose lists `broker`, `db`, `node-odx-1`, `webapp` and `worker` as running. A partial existing stack blocks reconnect. It stays untouched. If a new start fails, a stop requires an authenticated idle check. Retained volumes can resume work even on a new start. The check reports service presence and successful authentication at connection time. It cannot guarantee that later requests will succeed.
 
 ### Worker memory
@@ -156,7 +158,9 @@ For camera overrides, call `camera-preview` with the capture ID, selection field
 
 ### Reported control fit
 
-A completed guided run can contain `controlFit`. The reader verifies the saved submission, generated `gcp_list.txt` and input hashes against the capture's photo records. It uses the original dimensions and requires unrotated images. It matches the engine's `ground_control_points.geojson` by point ID, exact photo name and marked position within 0.01 native pixel. The control file and result each have a 16 MiB read limit. An explicit `refresh` and map snapshot recheck the result even when the task duration is unchanged. Automatic polls can reuse a read for up to 60 seconds in the same session. A restart clears the assessment. The last recorded review stays available offline and after engine copy removal.
+A completed guided run can contain `controlFit`. The reader verifies the saved submission, generated `gcp_list.txt` and input hashes against the capture's photo records. It uses the original dimensions and requires unrotated images. It matches the engine's `ground_control_points.geojson` by point ID, exact photo name and marked position within 0.01 native pixel. The control file and result each have a 16 MiB read limit.
+
+An explicit `refresh` and a map or archive transfer recheck the result even when the task duration is unchanged. Automatic polls read at most four control assets per request, prioritizing unchecked runs and then older reads. A result or failed read can be reused for 60 seconds. During a transfer, polling preserves the saved assessment and retries afterward. A restart clears the assessment. The last recorded review stays available offline and after engine copy removal.
 
 | `controlFit.state` | Meaning |
 |---|---|

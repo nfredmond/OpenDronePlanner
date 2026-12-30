@@ -16,6 +16,7 @@ export function progressText(value?:number|null){
 }
 
 export function runProgress(r:Run){
+ if(r.status==='Updating')return '<p role="status">Waiting for the engine to confirm the task state. Outputs are unavailable until it finishes.</p>';
  const active=r.status==='Processing'&&r.task&&!r.engineRemoved;
  const pct=r.status==='Completed'?100:
    typeof r.progress==='number'&&r.progress>=0&&r.progress<=1?r.progress*100:null;
@@ -82,9 +83,23 @@ export function activityMonitor(api:Api){
  return {update,clear:()=>records.clear()};
 }
 
+export function runControls(r:Run,ready:boolean){
+ const id=esc(r.id);
+ const available=!!r.task&&!r.engineRemoved;
+ const disabled=!ready||!available||r.status==='Updating';
+ const active=r.status==='Processing'||r.status==='Queued';
+ const canRestart=['Failed','Canceled','Completed'].includes(r.status);
+ const canRemove=canRestart||r.status==='Upload failed';
+ return `<div class="run-actions">
+   <button data-log="${id}" ${disabled?'disabled':''}>Processing log</button>
+   <button data-control="cancel" data-run="${id}" ${disabled||!active?'disabled':''}>Cancel run</button>
+   <button data-control="restart" data-run="${id}" ${disabled||!canRestart?'disabled':''}>Restart run</button>
+   ${available?`<button data-control="remove" data-run="${id}" ${disabled||!canRemove?'disabled':''}>Remove engine copy</button>`:''}
+ </div>${disabled?'':logPanel(r)}${r.engineRemoved?'<p class="notice">The engine copy of this run was removed. Originals, settings and maps saved in Analyze are still here.</p>':''}`;
+}
+
 /** Keep private snapshots inside the run that supplied them. */
-export function logPanel(r:Run){
- if(r.engineRemoved||!r.task)return '';
+function logPanel(r:Run){
  return `<div class="log-panel hidden" data-log-panel="${esc(r.id)}" data-attempt="${esc(r.task)}-${r.restarts?.length||0}">
   <div class="log-heading"><small></small><button type="button" data-hide-log>Hide log</button></div>
   <pre tabindex="0" aria-label="Private processing log" class="run-log"></pre></div>`;

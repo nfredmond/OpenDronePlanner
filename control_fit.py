@@ -14,6 +14,7 @@ MAX_BYTES = 16 * 1024**2
 MAX_SUBMISSION = 16 * 1024**2
 PIXEL_TOLERANCE = .01
 POLL_CACHE_SECONDS = 60
+POLL_READS = 4
 
 
 def submitted(path, files, run):
@@ -182,9 +183,6 @@ def review(run,files,path,open_asset,*,recent=None,poll=False):
     if recent is not None:
         # Bound even failed reads so an unavailable 16 MiB output is not
         # downloaded again on every five-second status poll.
-        recent.pop(path,None)
-        if len(recent)>=32:
-            recent.pop(next(iter(recent)))
         recent[path] = (time.monotonic()+POLL_CACHE_SECONDS,stamp,fingerprint(result))
     return result
 

@@ -108,7 +108,7 @@ class EngineReviewTests(MapCase):
             '[WARNING] Shots and/or GCPs are aligned on a single-line. Using vertical prior',
         ]
         self.events=[]
-        self.task={'status':40,'processing_time':100,'available_assets':['orthophoto.tif','shots.geojson']}
+        self.task={'status':40,'pending_action':None,'processing_time':100,'available_assets':['orthophoto.tif','shots.geojson']}
 
     def api(self,path,**kw):
         self.events.append(path)

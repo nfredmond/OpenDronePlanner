@@ -145,6 +145,8 @@ If **Results** reports insufficient memory, open **Review memory settings**. Che
 
 **Restart run** keeps the existing task settings and may replace outputs. Save the products you need first. Keep the originals and the previous run while checking a new result.
 
+**Updating** means the engine has not confirmed a settled task state. A restart can still show old files in WebODM. Wait for a fresh list in Results before downloading. If the task or control review changes during a map or archive transfer, the app discards the unfinished copy. Refresh the run and check it again.
+
 Finish one download before starting another. A map snapshot, private archive or output download can take several minutes. Wait for the transfer to finish before moving the capture or closing the app. If a transfer fails, discard the partial file and retry. You can still open saved maps in **Analyze** when the engine is off.
 
 ## Analyze a saved map

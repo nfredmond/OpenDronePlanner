@@ -24,10 +24,10 @@ export function library(entries:Entry[],current:string,state:State,places:Place[
    <div class="capture-list">
    ${entries.map((c,i)=>{
      const run=c.runs.find(r=>r.status==='Processing')||c.runs.find(r=>r.status==='Uploading')||
-       c.runs.find(r=>r.status==='Queued')||c.runs.at(-1);
+       c.runs.find(r=>r.status==='Updating')||c.runs.find(r=>r.status==='Queued')||c.runs.at(-1);
      const phase=c.mapCount===null?'Check map record':run?.status||(c.mapCount?'Ready to analyze':c.fileCount?'Media imported':'No originals');
      const percent=phase==='Processing'?progressText(run?.progress):'';
-     const status=phase==='Processing'||phase==='Uploading'?'live':phase==='Completed'||phase==='Ready to analyze'?'complete':phase.includes('ailed')||c.mapCount===null?'issue':'idle';
+     const status=['Processing','Uploading','Updating'].includes(phase)?'live':phase==='Completed'||phase==='Ready to analyze'?'complete':phase.includes('ailed')||c.mapCount===null?'issue':'idle';
      const selected=c.id===current;
      return `<button class="capture-card ${selected?'active':''}" data-capture="${c.id}" aria-pressed="${selected}">
        <b>${esc(c.name+labels[i].suffix)}</b>${c.client?`<small class="card-client">${esc(c.client)}</small>`:''}

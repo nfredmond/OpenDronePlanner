@@ -264,7 +264,7 @@ class Atlas:
             raise ValueError('Choose a finished orthomosaic, DSM or DTM.')
         info = dict(**product_label(body),kind=rasters.ASSETS[asset],frame=body.get('frame',{}))
         def run_info():
-            run = survey.lookup(self.owner.refresh(cid,in_delivery=True)['runs'],rid)
+            run = survey.lookup(self.owner.refresh(cid,delivery_run=rid)['runs'],rid)
             if run['status']!='Completed' or asset not in run.get('assets',[]):
                 raise ValueError('This output is unavailable or still processing.')
             return dict(type='run', run=rid, asset=asset, time=run.get('processingTime'),
@@ -272,9 +272,9 @@ class Atlas:
                         control=run.get('control',{}).get('source','unknown'),
                         camera=imagery.position_source(run),
                         engineFindings=engine_review.codes((run.get('engineReview') or {}).get('codes')),
-                        engineImage=run.get('engineImage'))
+                        engineImage=run.get('engineImage')),engine_review.output_revision(run)
         with self.owner.delivery():
-            source = run_info()
+            source,revision = run_info()
             directory = self.folder(cid)/'incoming'
             directory.mkdir(parents=True,exist_ok=True)
             temp = directory/(key()+'.part')
@@ -286,7 +286,7 @@ class Atlas:
                     if size is not None and not 0<size<=limit:
                         raise ValueError('Insufficient disk space or unsupported product size.')
                     stream_copy(response,target,limit,size)
-                if source != run_info():
+                if (source,revision) != run_info():
                     raise ValueError('The engine task changed during download. Try again after it finishes.')
                 return self.add(cid,temp,info,source)
             finally:

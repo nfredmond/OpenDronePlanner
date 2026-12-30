@@ -195,7 +195,7 @@ class RegisterTests(unittest.TestCase):
             if path.endswith('output/?line=0'):
                 self.assertIsNotNone(limit)
                 return ['[INFO] Synthetic reconstruction completed']
-            return {'id': 'synthetic', 'status': 40, 'available_assets':['dsm.tif']}
+            return {'id': 'synthetic', 'status': 40, 'pending_action':None, 'available_assets':['dsm.tif']}
         args=dict(id=self.cid,preset='custom',revision=self.current['revision'])
         with patch.object(p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(p,'api',side_effect=api),patch.object(p,'send_file',side_effect=send):
             with self.assertRaisesRegex(ValueError,'control source'):

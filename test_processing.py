@@ -186,7 +186,7 @@ class CaptureTests(unittest.TestCase):
   self.engine_run()
   def api(path,body=None,**kw):
    if path.endswith('/a/'):raise EngineError(404,'Not found.')
-   return {'status':40,'processing_time':5,'available_assets':['orthophoto.tif','dsm.tif']}
+   return {'status':40,'pending_action':None,'processing_time':5,'available_assets':['orthophoto.tif','dsm.tif']}
   with patch.object(self.p,'api',side_effect=api):
    try:first,second=self.p.refresh(self.id)['runs']
    except EngineError as error:self.fail('One deleted task blocked the capture: '+str(error))
@@ -219,8 +219,8 @@ class CaptureTests(unittest.TestCase):
    active.return_value=False;compose.side_effect=ValueError('Synthetic engine failure');self.assertFalse(self.p.clear_uploads())
  def test_uploads_clear_once_when_a_run_finishes_and_before_the_stack_stops(self):
   self.engine_run();c=self.p.read(self.id);c['runs'][0]['status']='Processing';c['runs'][1]['status']='Completed';self.p.write(c)
-  state={'status':20,'processing_time':5,'available_assets':[]}
-  with patch.object(self.p,'clear_uploads') as clear,patch.object(self.p,'api',side_effect=lambda path,*a,**kw:dict(state) if path.endswith('/a/') else {'status':40,'processing_time':5,'available_assets':[]} if path.endswith('/b/') else ''):
+  state={'status':20,'pending_action':None,'processing_time':5,'available_assets':[]}
+  with patch.object(self.p,'clear_uploads') as clear,patch.object(self.p,'api',side_effect=lambda path,*a,**kw:dict(state) if path.endswith('/a/') else {'status':40,'pending_action':None,'processing_time':5,'available_assets':[]} if path.endswith('/b/') else ''):
    self.p.refresh(self.id);self.assertEqual(clear.call_count,0)
    state['status']=40;self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
    self.p.refresh(self.id);self.assertEqual(clear.call_count,1)

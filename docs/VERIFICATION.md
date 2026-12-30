@@ -36,6 +36,22 @@ The production frontend built successfully. A local Windows bundle launched offs
 
 After a print layout adjustment, the private report kept the seven control rows, explanation and summary together on Letter and A4. Windows ran 258 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 282 with one Windows-only skip. All four mutation suites detected 189 deliberate faults and retained 37 unchanged controls.
 
+### Pending engine actions and transfers
+
+The pinned WebODM task API records a pending restart before its worker resets the completion state. A synthetic replay returned the previous completed status and assets with that flag still set. The app showed **Updating**, hid the old outputs, cleared the fit and refused a map snapshot and private archive. When a control result changed during transfer but retained the same duration and warning codes, the new checks rejected both copies. A separate test changed only the bytes inside an archive. No partial archive remained.
+
+A 33-run synthetic capture mixed successful and failed reads. Twelve consecutive automatic polls made exactly 33 control file requests, with at most four per poll. The next poll after expiry retried four. The browser replay at 1,366, 390 and 320 pixels also checked that an updating run did not expose the previous metrics or active controls.
+
+On the completed Wards Hill task, the live CPU engine returned the same 69 observations and seven controls. The control file, camera records and quality PDF in a new private archive matched earlier downloads. A poll during a paused orthomosaic download preserved the previous control review. A new read followed the download. The map matched its earlier hash. Original submission inputs, field revision and map catalog revision stayed unchanged. The five dedicated services stopped after the idle check. No live restart was requested.
+
+After these changes the frontend built successfully. Windows ran 264 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 288 tests with one Windows-only skip. All 39 unchanged controls passed. Assertions caught 108 deliberate faults in processing, 58 in analysis, 19 in planning and 11 in transfer, for a total of 196.
+
+### Native Windows checks
+
+On an isolated Windows desktop, the source app opened the Windows shell folder chooser twice. Cancel left the path empty. Selecting a temporary folder with spaces returned it to the app. The new storage marker and first synthetic capture were verified under that folder. No physical drive was removed.
+
+The local Windows bundle from the first control fit check also ran on the native Windows graphics backend. All six recorded views were inspected, including the WebGL 2 terrain view. The synthetic mission, field guide, practice measurement, reopened map, offline viewer and export checks passed and the service port closed.
+
 ## Capture recovery and practice workflow, 29 December 2026
 
 These checks used local source builds, temporary data folders and synthetic files or identified public samples. They do not cover a new installer or a new flight.

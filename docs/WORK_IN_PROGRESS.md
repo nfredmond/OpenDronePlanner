@@ -18,7 +18,7 @@ The [Wards Hill Quarry trial](VERIFICATION.md#wards-hill-quarry) completed with 
 
 ## Before a stable 2.1
 
-1. Try the native Windows shell folder picker. Confirm the library reconnects after physically removing and returning an idle removable drive.
+1. The [native Windows folder picker passed](VERIFICATION.md#native-windows-checks). Confirm the library reconnects after physically removing and returning an idle removable drive.
 2. Fly a small Mini 4 Pro site. Compare the planned interval, spacing and coverage with the saved photos.
 3. Collect beta reports from each platform, including a reconstruction on macOS.
 4. Tag the release. Inspect all four launch records and screenshots, then compare checksums before publishing the draft.
