@@ -135,7 +135,9 @@ This is a private, read-only review of one run. It uses the original files and t
 
 The review works offline once the app saves a matching control result. For an older run, connect to the engine and choose **Refresh status** before removing its engine copy. If a photo cannot be verified, restore the original file. A missing or damaged local review can be rebuilt from the engine while that task is available.
 
-An interrupted status check closes the open photo. Check the run in **Results** before reopening it. To review a photo larger than 64 MiB, keep space for a temporary copy plus 1 GiB free on the system temporary drive. The app releases the copy when it finishes reading the image.
+An interrupted status check closes the open photo. Check the run in **Results** before reopening it. To review a photo larger than 64 MiB, keep space for a temporary copy plus 1 GiB free on the system temporary drive. The app releases the copy when it finishes reading the image. If the app cannot prepare this copy, check free space and folder access before retrying. A temporary storage error leaves the previous photo check in place.
+
+Keep the entire capture folder with your backup. The app uses the survey register saved at submission to verify the marked photos and reproduce the control file. If those records disagree, restore the complete submitted records from a trusted backup. Editing the current register cannot repair a past submission.
 
 The engine does not identify every observation it kept in the fit. Even a close fit can coexist with errors on the map. At [Wards Hill](VERIFICATION.md#wards-hill-quarry), the seven controls fit within 1 mm horizontal RMSE in the reconstruction. Positions read from the finished orthomosaic at those same controls differed by about 5 cm. The coordinate transformation also had a larger stated uncertainty.
 

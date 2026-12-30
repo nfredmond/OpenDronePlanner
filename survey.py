@@ -43,6 +43,13 @@ def digest(obj):
                                      allow_nan=False).encode()).hexdigest()
 
 
+def matches_register(book, identity, revision):
+    """Verify both the imported survey and its separate list of photo marks."""
+    basis = {k:v for k,v in book.items() if k not in ('revision','id','marks')}
+    return (book['id'] == identity == digest(basis)
+            and book['revision'] == revision == digest([identity, book['marks']]))
+
+
 def timestamp():
     return datetime.now(timezone.utc).isoformat()
 

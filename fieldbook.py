@@ -20,10 +20,7 @@ class FieldBook:
         if not meta:
             return None
         book = read_json(self.folder(c) / (meta['id'] + '.json'))
-        basis = {k:v for k,v in book.items() if k not in ('revision','id','marks')}
-        if (survey.digest(basis) != meta['id'] or book['id'] != meta['id']
-                or survey.digest([book['id'], book['marks']]) != meta['revision']
-                or book['revision'] != meta['revision']):
+        if not survey.matches_register(book,meta['id'],meta['revision']):
             raise ValueError('Control record mismatch. Restore the original field record before continuing.')
         return book
 
@@ -164,9 +161,7 @@ class FieldBook:
             if control['source']=='register':
                 path=self.owner.capture_path(c['id'])/'run-inputs'/run['id']/'register.json'
                 saved=read_json(path)
-                basis={k:v for k,v in saved.items() if k not in ('id','marks','revision')}
-                if (control['register']!=survey.digest(basis) or
-                        control['revision']!=survey.digest([control['register'],saved['marks']])):
+                if not survey.matches_register(saved,control['register'],control['revision']):
                     raise ValueError('Submitted control history changed on disk.')
                 same=survey.same_frame(book['frame'],saved['frame'])
                 if not same:

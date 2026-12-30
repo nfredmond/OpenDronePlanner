@@ -94,13 +94,15 @@ if __name__ == '__main__':
         *group('photo_review.py', 'test_photo_review', [
             ('ignore incomplete photo review', "body.get('acceptReadWarnings') is not True",
              "False", PHOTO+'test_readable_header_is_not_a_full_image_check'),
+            ('blame an original for a temporary storage failure','except photo_bytes.TemporaryPhotoError:',
+             'except EOFError:', 'test_control_photos.PhotoTests.test_temporary_space_errors_preserve_scan_and_do_not_request_restoration'),
         ]),
         *group('photo_bytes.py', 'test_control_photos.PhotoTests', [
             ('skip original identity', "digest.hexdigest()!=record['sha256']", 'False',
              'test_control_photos.PhotoTests.test_pixels_are_decoded_from_the_verified_bytes_for_overview_and_window'),
             ('decode a second copy', 'yield snapshot', "with path.open('rb') as fresh:yield fresh",
              'test_control_photos.PhotoTests.test_pixels_are_decoded_from_the_verified_bytes_for_overview_and_window'),
-            ('skip temporary storage reserve', 'if size+MARGIN>free_bytes(Path(tempfile.gettempdir())):',
+            ('skip temporary storage reserve', 'if size+MARGIN>free_bytes(folder):',
              'if False:', 'test_control_photos.PhotoTests.test_private_spool_closes_and_rejects_insufficient_space'),
         ]),
         *group('camera_positions.py', 'test_camera_positions', [

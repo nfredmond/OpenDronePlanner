@@ -66,6 +66,10 @@ A simulated log replacement kept the task duration unchanged but added a warning
 
 The Wards Hill browser replay passed again at 1,366, 830, 390 and 320 pixels. At 320 pixels a simulated failed poll removed the open image and the reviewer could reopen it. Windows ran 283 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 307 with one Windows-only skip. All 45 unchanged controls passed. The four mutation suites caught 218 deliberate faults.
 
+A follow-up found that a refresh could accept changed photo hashes when the capture, run and submission had all been edited together. The new check reproduced the control file from the separately frozen register on all four guided submissions in the two public studies. It matched all 35 reported marks on the completed Iuvanum run and all 69 at Wards Hill. Synthetic changes to the frozen register, original identity or generated control file prevented a new review. Both review endpoints accepted an intact earlier inspection after simulated engine removal and refused it after a mark changed.
+
+Tests also simulated low space and unavailable temporary storage without changing a valid inspection. A small compressed TIFF remained in memory even when the decoder requested a file descriptor. The four-width browser replay passed with the frozen quarry register. Windows ran 288 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 312 with one Windows-only skip. The four mutation suites detected 222 deliberate faults and retained 45 unchanged controls.
+
 ### Native Windows checks
 
 On an isolated Windows desktop, the source app opened the Windows shell folder chooser twice. Cancel left the path empty. Selecting a temporary folder with spaces returned it to the app. The new storage marker and first synthetic capture were verified under that folder. No physical drive was removed.

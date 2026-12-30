@@ -16,9 +16,11 @@ def review_path(folder,run):
     return folder/'control-reviews'/(rid+'.geojson')
 
 
-def revision(folder,run,fit,marks):
+def revision(folder,run,fit,marks,*,legacy=False):
     """Bind each request to the capture, task attempt, exact inputs and reviewed output."""
     task={k:run.get(k) for k in ('id','project','task','processingTime','restarts','control','inputs')}
+    if legacy:
+        task.pop('inputs')
     return control_fit.fingerprint([folder.name,task,fit,marks]).hex()
 
 
@@ -76,7 +78,10 @@ def observations(folder,run,files,point,expected):
     try:
         marks=control_fit.submitted(folder/'run-inputs'/run['id']/'gcp_list.txt',files,run)
         summary={k:v for k,v in fit.items() if k!='inspection'}
-        if revision(folder,run,summary,marks)!=expected:
+        # Older offline reviews predate the input list in the revision. The
+        # frozen register and the original hashes must still pass submitted().
+        if (revision(folder,run,summary,marks)!=expected and
+                revision(folder,run,summary,marks,legacy=True)!=expected):
             raise ValueError
         data=read_copy(path)
         if hashlib.sha256(data).hexdigest()!=fit['sha256']:

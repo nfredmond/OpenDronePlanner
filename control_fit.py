@@ -8,11 +8,13 @@ import math
 import re
 import time
 from engine_review import TaskChanged
+import survey
 
 
 ASSET = 'ground_control_points.geojson'
 MAX_BYTES = 16 * 1024**2
 MAX_SUBMISSION = 16 * 1024**2
+MAX_REGISTER = 32 * 1024**2
 PIXEL_TOLERANCE = .01
 POLL_CACHE_SECONDS = 60
 POLL_READS = 4
@@ -41,6 +43,17 @@ def submitted(path, files, run):
     if (len(images)!=sum(f['kind']=='photo' for f in files) or
             len(selected)!=sum(f['kind']=='photo' for f in inputs)):
         raise ValueError('Ambiguous photo records.')
+    # The submitted control text has filenames but no image hashes. The frozen
+    # marks supply the independent link to the photos used when picking them.
+    with path.with_name('register.json').open('rb') as source:
+        record = source.read(MAX_REGISTER+1)
+    if len(record)>MAX_REGISTER:
+        raise ValueError('Oversized submitted register.')
+    frozen = json.loads(record,object_pairs_hook=unique_fields)
+    if not survey.matches_register(frozen,control['register'],control['revision']):
+        raise ValueError('The submitted register or marks changed.')
+    if survey.control_bytes(frozen,images.values())!=data:
+        raise ValueError('The submitted register and control file disagree.')
     marks = defaultdict(dict)
     header, *rows = data.decode('utf8').splitlines()
     if not re.fullmatch(r'EPSG:[0-9]+',header):

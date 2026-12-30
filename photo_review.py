@@ -45,6 +45,9 @@ def decode(path,record):
         return dict(state='missing')
     except photo_bytes.ChangedPhoto:
         return dict(state='changed')
+    except photo_bytes.TemporaryPhotoError:
+        # A temporary storage failure says nothing about the original.
+        raise
     except Image.DecompressionBombError:
         return dict(state='unsupported')
     except (OSError,ValueError,SyntaxError,OverflowError):

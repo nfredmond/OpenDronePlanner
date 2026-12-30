@@ -9,6 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 import photo_review
+import photo_bytes
 from processing import Processing
 from test_atlas import tif
 
@@ -39,6 +40,17 @@ class ReviewTests(unittest.TestCase):
             self.add('bad.tiff',b'not a photo')
         self.assertEqual(self.owner.read(self.cid)['files'],[])
         self.assertEqual(self.add('camera.tif')['kind'],'photo')
+
+    def test_small_compressed_tiff_cannot_roll_onto_disk(self):
+        data=io.BytesIO()
+        Image.new('RGB',(600,420),'navy').save(data,'TIFF',compression='tiff_lzw')
+        f=self.add('compressed.tif',data.getvalue())
+        path=self.owner.capture_path(self.cid)/'media'/f['name']
+        with patch('photo_bytes.tempfile.TemporaryFile',side_effect=AssertionError('Unexpected disk copy')):
+            with photo_bytes.verified(path,f) as snapshot:
+                with self.assertRaises(io.UnsupportedOperation):
+                    snapshot.fileno()
+            self.assertEqual(photo_review.decode(path,f)['state'],'decoded')
 
     def test_reviewer_orientation_checksum_and_area(self):
         f=self.add('synthetic 6.jpg',orientation=6)

@@ -28,6 +28,7 @@ import camera_positions
 import control_fit
 import control_photos
 import imagery
+import photo_bytes
 import photo_review
 from fieldbook import FieldBook
 from storage import CID,Storage,bin_record,clear_tree,directory,shift,tidy,MARGIN,engine_space,engine_warning,free_bytes,size_text
@@ -813,6 +814,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             window=survey.window_bounds(body,f['width'],f['height'])
         try:
             data=survey.photo_preview(f,folder/'media'/name,window,lossless=window is not None)
+        except photo_bytes.TemporaryPhotoError:
+            raise
         except (OSError,ValueError):
             raise ValueError('Cannot verify the original photo. Restore the original bytes and try again.') from None
         with self.lock:

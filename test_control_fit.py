@@ -191,7 +191,7 @@ class FitTests(FitCase):
         original=p.read(self.cid)
         submission=self.frozen.with_name('submission.json')
         saved=submission.read_bytes()
-        for case in ('hash','input','size','id','photo','width','orientation','ambiguous','damaged'):
+        for case in ('hash','input','size','id','photo','manifest','width','orientation','ambiguous','damaged'):
             with self.subTest(case=case):
                 c=deepcopy(original)
                 run=c['runs'][0]
@@ -204,6 +204,8 @@ class FitTests(FitCase):
                     manifest['inputs'][-1]['size']=run['inputs'][-1]['size']=1
                 if case=='id':manifest['id']='4'*32
                 if case=='photo':c['files'][0]['sha256']='f'*64
+                if case=='manifest':
+                    manifest['inputs'][0]['sha256']=run['inputs'][0]['sha256']='f'*64
                 if case=='width':c['files'][0]['width']=False
                 if case=='orientation':c['files'][0]['orientation']=6
                 if case=='ambiguous':c['files'].append(c['files'][0])
@@ -216,6 +218,39 @@ class FitTests(FitCase):
         submission.write_bytes(saved)
         p.write(original)
         self.assertEqual(self.refresh(poll=True)['controlFit']['state'],'matched')
+
+    def test_frozen_register_must_agree_with_the_actual_submission(self):
+        register=self.frozen.with_name('register.json')
+        saved=register.read_bytes()
+        self.assertEqual(self.refresh()['controlFit']['state'],'matched')
+        for key in ('point','marks','revision','id','duplicate','missing'):
+            book=json.loads(saved)
+            if key=='point':book['points'][-1]['description']='Synthetic changed field notes'
+            if key=='marks':book['marks'][0]['x']+=.00000001
+            if key in ('revision','id'):book[key]='0'*64
+            if key=='duplicate':register.write_bytes(b'{"marks":[],'+saved.lstrip()[1:])
+            elif key=='missing':register.unlink()
+            else:register.write_text(json.dumps(book),encoding='utf8')
+            with self.subTest(case=key):
+                self.assertEqual(self.refresh(poll=True)['controlFit'],dict(state='inputUnavailable'))
+        register.write_bytes(saved)
+        with patch.object(control_fit,'MAX_REGISTER',len(saved)-1):
+            self.assertEqual(self.refresh()['controlFit'],dict(state='inputUnavailable'))
+        self.assertEqual(self.refresh()['controlFit']['state'],'matched')
+        # Coherent edits to control text and its two hash records cannot
+        # replace the marks that were frozen when the inputs were selected.
+        replaced=self.frozen.read_bytes().replace(b'2.750000 ',b'3.750000 ',1)
+        self.assertNotEqual(replaced,self.frozen.read_bytes())
+        self.frozen.write_bytes(replaced)
+        c=self.processing.read(self.cid)
+        run=c['runs'][0]
+        submission=self.frozen.with_name('submission.json')
+        original=json.loads(submission.read_bytes())
+        for record in (run,original):
+            record['inputs'][-1]['sha256']=record['control']['hash']=hashlib.sha256(replaced).hexdigest()
+        submission.write_text(json.dumps(original),encoding='utf8')
+        self.processing.write(c)
+        self.assertEqual(self.refresh()['controlFit'],dict(state='inputUnavailable'))
 
     def test_explicit_refresh_and_cache_expiry_recheck_same_duration_assets(self):
         first=self.refresh(poll=True)['controlFit']
@@ -385,9 +420,10 @@ class FitTests(FitCase):
     def test_many_runs_share_a_bounded_fair_poll_budget_including_failures(self):
         p=self.processing
         c=p.read(self.cid)
+        frozen=json.loads(self.frozen.with_name('register.json').read_bytes())
         for i in range(1,33):
             run=dict(self.run,id=f'{i:032x}',task=f'synthetic-{i}')
-            p.field.freeze(c,run,None,self.frozen.read_bytes())
+            p.field.freeze(c,run,frozen,self.frozen.read_bytes())
             c['runs'].append(run)
         p.write(c)
         reads=Counter()

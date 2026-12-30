@@ -11,6 +11,7 @@ import control_fit
 import control_photos
 import engine_review
 import photo_bytes
+import photo_review
 import survey
 import test_server
 from test_control_fit import FitCase
@@ -143,7 +144,24 @@ class PhotoTests(FitCase):
                     self.assertEqual(stream.read(),path.read_bytes())
                 self.assertTrue(stream.closed)
 
-    def test_coordinated_photo_and_submission_replacement_changes_inspection(self):
+    def test_temporary_space_errors_preserve_scan_and_do_not_request_restoration(self):
+        query=self.request_body() | dict(photo='synthetic1.png')
+        f=survey.lookup(self.p.read(self.cid)['files'],query['photo'],'name')
+        scan=dict(id=self.cid,name=f['name'],sha256=f['sha256'])
+        self.assertEqual(photo_review.scan(self.p,scan)['state'],'decoded')
+        before=self.p.read(self.cid)
+        for fault in (patch('photo_bytes.free_bytes',return_value=1),
+                      patch('photo_bytes.free_bytes',side_effect=OSError('No temporary volume')),
+                      patch('photo_bytes.tempfile.TemporaryFile',side_effect=PermissionError('Private path'))):
+            with patch.object(photo_bytes,'MEMORY_LIMIT',4),fault:
+                with self.assertRaisesRegex(ValueError,'temporary drive'):
+                    photo_review.scan(self.p,scan)
+                with self.assertRaisesRegex(ValueError,'temporary drive'):
+                    self.p.control_views(query,image=True)
+            self.assertFalse(self.p.scan_lock.locked())
+            self.assertEqual(self.p.read(self.cid),before)
+
+    def test_coordinated_photo_and_submission_replacement_cannot_reopen(self):
         query=self.request_body() | dict(photo='synthetic1.png')
         path=self.folder/'media'/query['photo']
         data=fake_photo(4)
@@ -160,9 +178,50 @@ class PhotoTests(FitCase):
         submission.write_text(json.dumps(saved),encoding='utf8')
         self.p.write(c)
         with self.assertRaisesRegex(ValueError,'verif'):self.p.control_views(query,image=True)
-        replaced=self.refresh(poll=True)
-        self.assertNotEqual(replaced['controlFit']['inspection'],query['inspection'])
+        for poll in (True,False):
+            replaced=self.refresh(poll=poll)
+            self.assertEqual(replaced['controlFit'],dict(state='inputUnavailable'))
+            self.assertIn('controlUnknown',replaced['engineReview']['codes'])
+        self.assertEqual(self.events,[control_fit.ASSET])
         with self.assertRaisesRegex(ValueError,'changed'):self.p.control_views(query,image=True)
+
+    def test_unmarked_inputs_invalidate_the_revision_and_poll_cache(self):
+        query=self.request_body()
+        c=self.p.read(self.cid)
+        run=c['runs'][0]
+        run['inputs'].append(dict(name='extra.txt',kind='record',sha256='1'*64,size=70))
+        path=self.frozen.with_name('submission.json')
+        saved=json.loads(path.read_bytes())|dict(inputs=run['inputs'])
+        path.write_text(json.dumps(saved),encoding='utf8')
+        self.p.write(c)
+        with self.assertRaisesRegex(ValueError,'verif'):self.p.control_views(query)
+        self.assertNotEqual(self.refresh(poll=True)['controlFit']['inspection'],query['inspection'])
+        self.assertEqual(self.events,[control_fit.ASSET]*2)
+
+    def test_legacy_offline_review_requires_the_actual_original_marks(self):
+        query=self.request_body()|dict(photo='synthetic1.png',window=[0,0,10,10])
+        c=self.p.read(self.cid)
+        run=c['runs'][0]
+        marks=control_fit.submitted(self.frozen,c['files'],run)
+        summary={k:v for k,v in run['controlFit'].items() if k!='inspection'}
+        old={k:run.get(k) for k in ('id','project','task','processingTime','restarts','control')}
+        legacy=control_fit.fingerprint([self.folder.name,old,summary,marks]).hex()
+        self.assertNotEqual(legacy,query['inspection'])
+        query['inspection']=run['controlFit']['inspection']=legacy
+        self.p.forget_task(run)
+        self.p.write(c)
+        self.p.ready=False
+        with patch.object(self.p,'api',side_effect=AssertionError('Offline review contacted the engine')):
+            self.assertEqual(len(self.p.control_views(query)['views']),3)
+            with Image.open(io.BytesIO(self.p.control_views(query,image=True))) as crop:
+                self.assertEqual(crop.getpixel((1,1)),(10,30,180))
+            self.assertEqual(self.p.read(self.cid),c)
+            frozen=self.frozen.with_name('register.json')
+            record=json.loads(frozen.read_bytes())
+            record['marks'][0]['sha256']='7'*64
+            frozen.write_text(json.dumps(record),encoding='utf8')
+            for image in (False,True):
+                with self.assertRaisesRegex(ValueError,'verif'):self.p.control_views(query,image=image)
 
     def test_late_pending_state_reaches_poll_and_invalidates_open_review(self):
         query=self.request_body()

@@ -162,7 +162,7 @@ For camera overrides, call `camera-preview` with the capture ID, selection field
 
 ### Reported control fit
 
-A completed guided run can contain `controlFit`. The reader verifies the saved submission, generated `gcp_list.txt` and input hashes against the capture's photo records. It uses the original dimensions and requires unrotated images. It matches the engine's `ground_control_points.geojson` by point ID, exact photo name and marked position within 0.01 native pixel. The control file and result each have a 16 MiB read limit.
+A completed guided run can contain `controlFit`. The reader verifies the saved submission and frozen `register.json`, including its survey identity, mark revision and photo hashes. It regenerates `gcp_list.txt` from those marks and requires an exact match with the submitted file. It uses the original dimensions and requires unrotated images. It matches the engine's `ground_control_points.geojson` by point ID, exact photo name and marked position within 0.01 native pixel. The register has a 32 MiB read limit. The submission record, control file and result each have a 16 MiB read limit.
 
 An explicit `refresh` and a map or archive transfer recheck the result even when the task duration is unchanged. Automatic polls read at most four control assets per request, prioritizing unchecked runs and then older reads. A result or failed read can be reused for 60 seconds. During a transfer, polling preserves the saved assessment and retries afterward. A restart clears the assessment. The last recorded review stays available offline and after engine copy removal.
 
@@ -185,7 +185,7 @@ For a matched run, a private copy of the verified result can be saved in `contro
 
 All three pairs use native image coordinates. The center of the upper left pixel is `[0,0]`. Only the image viewer adds half a pixel when drawing them on a canvas with an edge origin. A projection can fall outside the image. Never move it to the nearest edge.
 
-The inspection revision includes the frozen input manifest, including the original photo hashes. If a poll detects a pending task during a camera or control read, it returns the updated capture. Discard the old view on a revision change, missing assessment or failed poll. The decoder reads the same bytes that passed verification. Photos above 64 MiB use a temporary file on the system temporary drive, with a 1 GiB reserve.
+New inspection revisions include the frozen input manifest, including the original photo hashes. An older offline review can still open after the frozen register, submission and cached result pass verification. If a poll detects a pending task during a camera or control read, it returns the updated capture. Discard the old view on a revision change, missing assessment or failed poll. The decoder reads the same bytes that passed verification. Photos above 64 MiB use a temporary file on the system temporary drive, with a 1 GiB reserve. If the temporary copy cannot be prepared, `scan-photo` reports an error and leaves the prior inspection unchanged.
 
 ## Ground control
 
