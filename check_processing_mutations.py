@@ -14,6 +14,9 @@ CASES=[
  ('delivery asset allowlist',"if not set(selected)<=set(run.get('assets',[])):",'if False:',False),
  ('thread cap',"'--max_concurrency',str(self.config['threads'])","'--max_concurrency','1'",False),
  ('mesh thread budget',"'OMP_THREAD_LIMIT':str(self.config['threads'])","'OMP_THREAD_LIMIT':'24'",False),
+ ('worker memory cap',"'mem_limit':f'{memory}m'","'mem_limit':'16g'",False),
+ ('worker swap headroom',"'memswap_limit':f'{memory+engine_budget.SWAP_MIB}m'","'memswap_limit':f'{memory*2}m'",False),
+ ('stop during pending action',"or t.get('pending_action') is not None","or False",False),
  ('mesh wait policy',"'OMP_WAIT_POLICY':'PASSIVE'","'OMP_WAIT_POLICY':'ACTIVE'",False),
  ('reconnected budget',"int(node.get('cpus',self.config['threads']))","int(body['threads'])",False),
  ('portable file names',"raise ValueError('Invalid file name.')\n    return value","pass\n    return value",False),
@@ -29,13 +32,18 @@ CASES=[
  ('chunked uploads',"'-name','tmp*.upload'","'-name','*'",False),
  ('fresh uploads',"'-mmin','+5'","'-mmin','+0'",False),
  ('cleanup after a run',"if any(r['id'] in waiting and","if any(False and",False),
- ('full WebODM jobs',"t.get('status') in (None,10,20)","t.get('status') in (None,10)",False),
+ ('full WebODM jobs',"t.get('status') not in (30,40,50)","t.get('status') not in (20,30,40,50)",False),
 ]
 
 if __name__=='__main__':
     run_probes([(name,'processing.py',old,new,'test_processing',control)
                 for name,old,new,control in CASES])
     run_probes([
+        ('worker memory control','engine_budget.py','Docker memory limits','Local memory limits','test_processing',True),
+        ('spend the entire Docker memory budget','engine_budget.py','total//2','total','test_processing',False),
+        ('ignore manual worker limit','engine_budget.py','return requested*1024','return 8192','test_processing',False),
+        ('leave no room for engine services','engine_budget.py','requested*1024 >= total','requested*1024 > total','test_processing',False),
+        ('treat a boolean as a memory limit','engine_budget.py','type(requested) is not int','not isinstance(requested,int)','test_processing',False),
         ('activity control','engine_review.py','Only fixed labels','Only approved labels',
          'test_engine_review.ActivityTests',True),
         ('oldest activity first','engine_review.py','for line in reversed(lines):','for line in lines:',
@@ -88,7 +96,7 @@ if __name__=='__main__':
         ('import control','processing.py','Local capture custody','Local imagery custody',imports,True),
         ('delete processing control','processing.py','Serialize capture changes','Coordinate capture changes',deletes,True),
         ('orphaned engine copy','processing.py',"if not self.ready:\n                    raise ValueError('Start the engine first","if False:\n                    raise ValueError('Start the engine first",deletes,False),
-        ('unknown task','processing.py',"not in (30,40,50)","not in (None,30,40,50)",deletes,False),
+        ('unknown task','processing.py',"task.get('status') not in (30,40,50)","task.get('status') not in (None,30,40,50)",deletes,False),
         ('ignore active import','processing.py',"if any(k[0] == cid and","if any(False and",deletes,False),
         ('remove shared task','processing.py',"self.unique_tasks(path,copies)","pass",deletes,False),
         ('accept pending operation','processing.py',"task.get('pending_action',True) is not None or ","",deletes,False),

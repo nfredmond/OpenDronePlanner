@@ -79,7 +79,7 @@ These historical WebODM views use [Piero Toffanin’s public Brighton Beach phot
 - Separate controls, withheld checks and other references. Find checkerboards or bright rings by image contrast, verify the centers yourself and export a guided control file. This processing path is experimental.
 - Choose embedded camera positions, a supplied geolocation file or supported corrected camera records. Preserve each submission’s inputs and options.
 - Choose quick preview, map/elevation, detailed model or multispectral presets. Search and edit all options advertised by the running engine.
-- Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads and optional NVIDIA CUDA. The app checks GPU access before startup. Only supported stages use CUDA.
+- Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads, [worker memory](docs/PROCESSING.md#memory-and-failed-runs) and optional NVIDIA CUDA. The app checks GPU access before startup. Only supported stages use CUDA.
 - Open the full WebODM workspace inside the desktop app for its upstream viewers, processing controls, GCP tools, measurements and exports. Features depend on the imagery, task options and installed upstream version.
 - Download actual completed orthomosaics, DSM/DTM, point clouds, textured models, camera records and engine quality reports. Outputs appear when the engine creates them.
 - Save an independent local copy of a finished map or elevation product. Preserve the **Private record** and large processing archives in protected storage.

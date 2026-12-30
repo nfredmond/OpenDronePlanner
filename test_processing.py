@@ -1,5 +1,6 @@
 """Actual custody and packaging checks, with Docker mocked only at its boundary."""
 import hashlib,io,json,tempfile,unittest,zipfile
+import engine_budget
 from pathlib import Path
 from unittest.mock import patch
 from processing import Processing,filename,ident,EngineError
@@ -61,6 +62,55 @@ class CaptureTests(unittest.TestCase):
      self.assertEqual(env.get('OMP_THREAD_LIMIT'),str(threads))
      self.assertEqual(env.get('OMP_WAIT_POLICY'),'PASSIVE')
      self.assertNotIn('OMP_THREAD_LIMIT',services['webapp']['environment'])
+ def test_worker_memory_uses_docker_total_and_bounds_swap(self):
+  for raw,limit in [('unknown',8192),('',8192),('0',8192),(str(8*1024**3),4096),
+                    ('16719503360',7972),(str(96*1024**3),16384)]:
+   self.p.docker_memory=engine_budget.docker_memory(raw)
+   for mode in ('cpu','cuda','cdi'):
+    with self.subTest(raw=raw,mode=mode):
+     services=self.p.compose_config(mode,8888)['services']
+     node=services['node-odx-1']
+     self.assertEqual(node['mem_limit'],f'{limit}m')
+     self.assertEqual(node['memswap_limit'],f'{limit+512}m')
+     self.assertNotIn('mem_limit',services['webapp'])
+     self.assertNotIn('mem_limit',services['db'])
+  self.p.config['workerMemoryGiB']=36
+  node=self.p.compose_config('cpu',8888)['services']['node-odx-1']
+  self.assertEqual(node['mem_limit'],'36864m')
+  self.assertEqual(node['memswap_limit'],'37376m')
+ def test_memory_validation_precedes_a_new_start(self):
+  before=self.p.config_path.read_bytes()
+  for bad in (0,-1,'8',1.5,True,10**12,16,17):
+   with self.subTest(bad=bad),patch.object(self.p,'command',return_value=str(16*1024**3)),patch.object(self.p,'compose',side_effect=AssertionError('Invalid request reached Compose')) as compose:
+    with self.assertRaisesRegex(ValueError,'GiB'):self.p.start(dict(workerMemoryGiB=bad))
+    compose.assert_not_called()
+    self.assertEqual(self.p.config_path.read_bytes(),before)
+    self.assertFalse(self.p.engine_lock.locked())
+ def test_new_start_and_reconnect_report_actual_worker_memory(self):
+  with patch.object(self.p,'command',return_value=str(16*1024**3)) as cmd,patch.object(self.p,'compose') as compose,patch.object(self.p,'authenticate'),patch.object(self.p,'clear_uploads'),patch('processing.urllib.request.urlopen') as endpoint:
+   endpoint.return_value.__enter__.return_value.status=200
+   for requested,limit in [(6,6144),(None,8192)]:
+    self.p.ready=False
+    compose.return_value=''
+    started=self.p.start(dict(workerMemoryGiB=requested,threads=2))
+    cmd.assert_called_with(['info','--format','{{.MemTotal}}'])
+    self.assertEqual(started['memory'],dict(totalMiB=16384,requestedGiB=requested,limitMiB=limit,swapMiB=512))
+    self.assertEqual(json.loads(self.p.config_path.read_text())['workerMemoryGiB'],requested)
+    self.assertEqual(json.loads(self.p.compose_path.read_text())['services']['node-odx-1']['mem_limit'],f'{limit}m')
+   previous=json.loads(self.p.compose_path.read_bytes())
+   node=previous['services']['node-odx-1']
+   node['mem_limit']='16g'
+   node.pop('memswap_limit')
+   self.p.compose_path.write_text(json.dumps(previous))
+   self.p.ready=False
+   compose.return_value='running'
+   status=self.p.start(dict(workerMemoryGiB=3,threads=1))
+   self.assertEqual(status['threads'],started['threads'])
+   self.assertEqual(status['memory'],dict(totalMiB=16384,requestedGiB=None,limitMiB=16384,swapMiB=None))
+   self.assertNotIn('WO_SECRET_KEY',json.dumps(status))
+   self.assertEqual(json.loads(self.p.compose_path.read_text()),previous)
+   self.assertEqual(engine_budget.configured_mib(3221225472),3072)
+   self.assertIsNone(engine_budget.configured_mib('unknown'))
  def test_reconnection_keeps_the_running_node_budget(self):
   self.p.config['threads']=3
   self.p.compose_path.write_text(json.dumps(self.p.compose_config('cpu',8888)))
@@ -132,8 +182,57 @@ class CaptureTests(unittest.TestCase):
    state['status']=40;self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
    self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
   order=[];self.p.compose_path.write_text('{}')
-  with patch.object(self.p,'clear_uploads',side_effect=lambda:order.append('clear')),patch.object(self.p,'compose',side_effect=lambda *a,**kw:order.append(a[0])):self.p.stop()
+  with patch.object(self.p,'active',return_value=False),patch.object(self.p,'clear_uploads',side_effect=lambda:order.append('clear')),patch.object(self.p,'compose',side_effect=lambda *a,**kw:order.append(a[0])):self.p.stop()
   self.assertEqual(order,['clear','stop'])
+ def test_stop_needs_connection_and_settled_engine_tasks(self):
+  self.p.compose_path.write_text('{}')
+  with patch.object(self.p,'compose') as compose,patch.object(self.p,'clear_uploads'):
+   with self.assertRaisesRegex(ValueError,'Connect'):self.p.stop()
+   self.p.ready=True
+   for task in [dict(status=40,pending_action=3),dict(status=20),dict(status=90),{}]:
+    with patch.object(self.p,'api',side_effect=[[{'id':77}],[task]]),self.assertRaisesRegex(ValueError,'active'):
+     self.p.stop()
+   with self.p.engine_lock,self.assertRaisesRegex(ValueError,'starting or stopping'):self.p.stop()
+   with self.p.submit_lock,self.assertRaisesRegex(ValueError,'upload'):self.p.stop()
+   with self.p.delivery_lock,self.assertRaisesRegex(ValueError,'active'):self.p.stop()
+   with self.p.engine_lock,self.assertRaisesRegex(ValueError,'starting or stopping'):self.p.build_delivery({})
+   with patch.object(self.p,'api',return_value=[]),patch.object(self.p,'clear_uploads',side_effect=self.p.delivery_lock.acquire):
+    try:
+     with self.assertRaisesRegex(ValueError,'map download'):self.p.stop()
+     self.assertTrue(self.p.delivery_lock.locked())
+    finally:
+     if self.p.delivery_lock.locked():self.p.delivery_lock.release()
+   self.assertTrue(self.p.ready)
+   self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
+   compose.assert_not_called()
+ def test_shutdown_failure_releases_locks_and_keeps_session(self):
+  self.p.compose_path.write_text('{}');self.p.ready=True
+  def fail(*args,**kwargs):
+   self.assertTrue(self.p.engine_lock.locked() and self.p.submit_lock.locked() and self.p.delivery_lock.locked())
+   raise ValueError('Synthetic stop failure')
+  with patch.object(self.p,'api',return_value=[]),patch.object(self.p,'clear_uploads'),patch.object(self.p,'compose',side_effect=fail):
+   with self.assertRaisesRegex(ValueError,'Synthetic stop failure'):self.p.stop()
+  self.assertTrue(self.p.ready)
+  self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
+ def test_submission_records_worker_limit_separately_from_current_settings(self):
+  for name in ('1.jpg','2.jpg'):
+   data=('Synthetic input '+name).encode()
+   self.assertEqual(self.upload(name,data)['file']['sha256'],hashlib.sha256(data).hexdigest())
+  self.p.ready=True
+  self.p.worker={'mem_limit':'7972m'}
+  def api(path,body=None):
+   self.assertTrue(self.p.submit_lock.locked())
+   if path=='projects/':return {'id':1}
+   if path=='projects/1/tasks/':return {'id':'synthetic'}
+   self.assertTrue(path.endswith('/commit/'))
+   return {'status':10}
+  with patch.object(self.p,'options',return_value=[{'name':'max-concurrency'}]),patch.object(self.p,'api',side_effect=api),patch.object(self.p,'send_file'):
+   run=self.p.submit({'id':self.id,'preset':'custom'})['runs'][0]
+  self.p.worker={'mem_limit':'16g'}
+  self.assertEqual(run['workerLimitMiB'],7972)
+  self.assertIn('Worker memory limit at submission · 7972 MiB',self.p.report(self.id).decode())
+  self.assertEqual(self.p.status()['memory']['limitMiB'],16384)
+  self.assertFalse(self.p.submit_lock.locked())
  def test_submission_that_never_reached_the_engine_leaves_no_run(self):
   self.upload('1.jpg');self.upload('2.jpg');self.p.ready=True
   def full(c,run,book,generated):

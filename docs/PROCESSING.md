@@ -119,6 +119,18 @@ filename,longitude,latitude,altitude_m,horizontal_m,vertical_m,solution
 
 The experimental Autel XT705 path reads supported original JPEGs. It checks the position tags against EXIF and uses uncertainty weights derived from the reported standard deviations. Its raw flag value is not independent evidence of a fixed solution. See the [public-data comparison](VERIFICATION.md) before using the adapter.
 
+### Memory and failed runs
+
+Open **Process** and select the button showing CPU or CUDA and the thread count. **Worker RAM** limits one reconstruction worker. Docker may have less memory than the computer, and its total includes memory other services are using.
+
+- Leave the field blank for **Auto**. Each new start uses half of Docker's reported memory, up to 16 GiB. If Docker returns no usable total, the automatic limit is 8 GiB.
+- To set a limit, enter a whole number of GiB below Docker's total. Leave space for the database, WebODM and other work. A computer with ample memory can use a manual limit above 16 GiB. The setting does not change Docker Desktop or allocate extra physical memory.
+- After starting, open the settings again to see the configured limit. Reconnecting keeps the existing worker. Finish active work, stop the engine and start it again to change the limit. New runs record the limit at submission. An older run or a later restart can have used a different limit.
+
+If **Results** reports insufficient memory, open **Review memory settings**. Check what else is using memory and try fewer CPU threads. A large map can still exceed the limit during texturing. For a coarser map, increase **Map · cm/px** under **Reconstruction** and submit a new run. This changes the target pixel size. Check whether the result will still resolve your smallest targets and meet the job's requirements.
+
+**Restart run** keeps the existing task settings and may replace outputs. Save the products you need first. Keep the originals and the previous run while checking a new result.
+
 ## Analyze a saved map
 
 Open a saved result or choose **Add GeoTIFF**. Use a self-contained, north-up projected EPSG GeoTIFF with square cells. Use grayscale or RGB imagery and single-band DSM or DTM products. Choose the acquisition date. Verify the declared frame against the file and field record. Use a georeferenced plan as an overlay for visual review. The app measures on a captured product.
@@ -196,7 +208,7 @@ Reconstruction also uses the drive that holds Docker's data. On Windows that is 
 
 Each run also leaves photos and outputs inside Docker. Save the maps you need in **Analyze** or download them, then use **Remove engine copy** in **Results**. The originals, settings and saved maps remain in the capture. ODP also clears WebODM's temporary upload copies when nothing is processing. Docker can reuse the space for later runs. On Windows the drive may not show more free space, because Docker's disk file keeps its size.
 
-The app owns Compose project `odp-processing`. Its node accepts one task at a time with a 16 GB memory limit. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
+The app owns Compose project `odp-processing`. Its worker accepts one task at a time. Large sites may need a different processing configuration. Allow space for media copies, Docker volumes, intermediate products, analysis snapshots and exports. Keep at least one independent backup.
 
 - Back up the complete ODP data directory, any added capture folders and the dedicated Docker volumes in a consistent stopped state. Keep settings and generated credentials private. A delivery ZIP is not a recoverable project backup.
 - After an interrupted session, start the engine to reconnect. Check tasks created in full WebODM as well. Finish or cancel active jobs before stopping services. Never delete volumes to resolve a startup error.

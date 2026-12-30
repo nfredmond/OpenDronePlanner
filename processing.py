@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 import zipfile
 import engine_review
+import engine_budget
 from transfer import read_json,save_json
 import camera_positions
 import imagery
@@ -77,6 +78,8 @@ class Processing:
         self.config_path=self.root/'settings.json'
         if not self.config_path.exists(): save_json(self.config_path,{'secret':secrets.token_urlsafe(48),'user':'odp-local','password':secrets.token_urlsafe(40),'gpu':'cpu','threads':min(8,os.cpu_count() or 2)})
         self.config=json.loads(self.config_path.read_text())
+        self.docker_memory=None
+        self.worker=None
     def capture_path(self,cid): return self.storage.path(ident(cid))
     def read(self,cid):
         capture=read_json(self.capture_path(cid)/'capture.json')
@@ -385,11 +388,19 @@ class Processing:
         if r.returncode:raise ValueError((r.stderr or r.stdout)[-2500:])
         return r.stdout
     def compose(self,*args,timeout=120,input=None):return self.command(['compose','-p','odp-processing','-f',str(self.compose_path),*args],timeout,input)
-    def status(self):return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'busy':self.busy.is_set() or self.delivery_lock.locked(),'task':self.task}
+    def status(self):
+        budget=engine_budget.describe(self.docker_memory,self.config.get('workerMemoryGiB'),self.worker if self.ready else None)
+        return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,
+                'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),
+                'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'memory':budget,
+                'busy':self.busy.is_set() or self.delivery_lock.locked(),'task':self.task}
     def compose_config(self,mode,port):
         env={'WO_BROKER':'redis://broker:6379','WO_SECRET_KEY':self.config['secret'],'WO_HOST':'127.0.0.1','WO_PORT':str(port),'WO_DEFAULT_NODES':'1','WEB_CONCURRENCY':'2'}
         web={'platform':'linux/amd64','image':WEB_IMAGE,'restart':'no','volumes':['media:/webodm/app/media'],'environment':env}
-        node={'platform':'linux/amd64','image':GPU_IMAGE if mode!='cpu' else CPU_IMAGE,'restart':'no','volumes':['node-data:/var/www/data'],'command':['--parallel_queue_processing','1','--max_concurrency',str(self.config['threads'])],'mem_limit':'16g','cpus':float(self.config['threads'])}
+        memory=engine_budget.choose(self.docker_memory,self.config.get('workerMemoryGiB'))
+        node={'platform':'linux/amd64','image':GPU_IMAGE if mode!='cpu' else CPU_IMAGE,'restart':'no','volumes':['node-data:/var/www/data'],
+              'command':['--parallel_queue_processing','1','--max_concurrency',str(self.config['threads'])],
+              'mem_limit':f'{memory}m','memswap_limit':f'{memory+engine_budget.SWAP_MIB}m','cpus':float(self.config['threads'])}
         # A Docker quota limits CPU time, but the mesher can still see every
         # host CPU. Limit OpenMP teams and let waiting workers yield their time.
         node['environment']={'OMP_THREAD_LIMIT':str(self.config['threads']),'OMP_WAIT_POLICY':'PASSIVE'}
@@ -406,7 +417,7 @@ class Processing:
             mode=body.get('mode','cpu')
             if mode not in ('cpu','cuda'):raise ValueError('Choose CPU or CUDA.')
             self.message='Checking Docker and preparing the processing engine. First download can take several minutes.'
-            self.command(['info','--format','{{.ServerVersion}}'])
+            self.docker_memory=engine_budget.docker_memory(self.command(['info','--format','{{.MemTotal}}']))
             if self.compose_path.exists():
                 running=self.compose('ps','--status','running','-q')
                 if running.strip():
@@ -416,8 +427,13 @@ class Processing:
                     # Reconnecting does not recreate the node. Keep submissions
                     # and the displayed thread count aligned with its quota.
                     self.config['threads']=int(node.get('cpus',self.config['threads']))
-                    self.ready=True;self.message='Reconnected to the existing processing session. Finish its runs and stop the engine before changing acceleration or CPU threads.';self.clear_uploads();return self.status()
-            self.config['threads']=max(1,min(os.cpu_count() or 2,int(body.get('threads',self.config['threads']))));save_json(self.config_path,self.config)
+                    self.worker=node
+                    self.ready=True;self.message='Reconnected with the existing settings. Finish active runs and stop the engine before changing settings.';self.clear_uploads();return self.status()
+            requested=body.get('workerMemoryGiB',self.config.get('workerMemoryGiB'))
+            engine_budget.choose(self.docker_memory,requested)
+            self.config['threads']=max(1,min(os.cpu_count() or 2,int(body.get('threads',self.config['threads']))))
+            self.config['workerMemoryGiB']=requested
+            save_json(self.config_path,self.config)
             if mode=='cuda':
                 tool=self.config.get('cdiTool')
                 if tool and platform.system()=='Linux':
@@ -437,7 +453,9 @@ class Processing:
                     except ValueError as e:failures.append(str(e))
                 else:raise ValueError('CUDA is unavailable in Docker. Install the NVIDIA Container Toolkit / enable WSL2 GPU support, or choose CPU. '+failures[-1])
             with socket.socket() as s:s.bind(('127.0.0.1',0));self.port=s.getsockname()[1]
-            save_json(self.compose_path,self.compose_config(mode,self.port));self.mode=mode
+            configuration=self.compose_config(mode,self.port)
+            self.worker=configuration['services']['node-odx-1']
+            save_json(self.compose_path,configuration);self.mode=mode
             started_here=True
             self.compose('up','-d',timeout=1800)
             self.message='WebODM is preparing its database and viewers.'
@@ -498,7 +516,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
     def options(self):return self.api('processingnodes/options/')
     def run_path(self,c,run):return f"projects/{run['project']}/tasks/{run['task']}/"
     def submit(self,body):
-        if not self.ready:raise ValueError('Start processing first.')
+        if not self.submit_lock.acquire(False):raise ValueError('Another upload or run change is active.')
+        try:
+            if not self.ready:raise ValueError('Start processing first.')
+            return self.submit_locked(body)
+        finally:self.submit_lock.release()
+    def submit_locked(self,body):
         if self.busy.is_set():raise ValueError('A capture is already uploading. Wait for it to finish.')
         c=self.read(body['id'])
         paired=imagery.audit(c['files'])['pairedRaw']
@@ -537,9 +560,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 raise ValueError('Capture inputs changed. Refresh and review the selection before processing.')
             prepared,book,generated=self.field.prepare(c,body,media,opts)
             prepared['positions']=positions
+            # Keep the submission record separate from settings on a later restart.
+            if self.worker:
+                limit=engine_budget.configured_mib(self.worker.get('mem_limit'))
+                if limit is not None:prepared['workerLimitMiB']=limit
             prepared['omittedPhotos']=list(omit.values())
             if scan_warnings:prepared['photoWarnings']=scan_warnings
-        if not self.submit_lock.acquire(False):raise ValueError('Another upload is active.')
         self.busy.set()
         run={'id':uuid.uuid4().hex,'created':now(),'preset':preset,'mode':self.mode,'engineImage':CPU_IMAGE if self.mode=='cpu' else GPU_IMAGE,'options':opts,'status':'Uploading','uploaded':0,'total':len(media),**prepared}
         frozen=None
@@ -567,7 +593,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 raise
             run['status']='Upload failed';run['error']=str(e)
             self.save_run(c['id'],run);raise
-        finally:self.busy.clear();self.submit_lock.release()
+        finally:self.busy.clear()
     def send_file(self,path,file,name):
         boundary='odp'+uuid.uuid4().hex
         head=(f'--{boundary}\r\nContent-Disposition: form-data; name="images"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
@@ -704,10 +730,24 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         c=self.read(cid);run=next(r for r in c['runs'] if r['id']==rid)
         return self.api(self.run_path(c,run)+'output/?line=0')
     def stop(self):
-        if self.busy.is_set() or self.delivery_lock.locked():raise ValueError('Wait for the capture upload or delivery export to finish.')
-        self.clear_uploads()
-        if self.compose_path.exists():self.compose('stop',timeout=90)
-        self.ready=False;self.token=None;self.session=None;self.message='Processing stopped. Captures and results are retained.';return self.status()
+        if not self.engine_lock.acquire(False):raise ValueError('The engine is already starting or stopping.')
+        try:
+            if not self.ready:
+                raise ValueError('Connect to the engine before stopping it so active work can be checked.')
+            if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload or run change to finish.')
+            try:
+                if self.active():raise ValueError('Cancel or finish active processing before stopping the engine.')
+                self.clear_uploads()
+                # A map download could have started during the upstream check.
+                if not self.delivery_lock.acquire(False):raise ValueError('Wait for the export or map download to finish.')
+                try:
+                    if self.compose_path.exists():self.compose('stop',timeout=90)
+                    self.ready=False;self.token=None;self.session=None;self.worker=None
+                    self.message='Processing stopped. Captures and results are retained.'
+                finally:self.delivery_lock.release()
+                return self.status()
+            finally:self.submit_lock.release()
+        finally:self.engine_lock.release()
     def pages(self,path):
         seen=set()
         while path:
@@ -726,7 +766,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if not self.ready:return False
         for project in self.pages('projects/'):
             tasks=self.pages(f"projects/{project['id']}/tasks/")
-            if any(not t.get('partial') and t.get('status') in (None,10,20) for t in tasks):return True
+            if any(not t.get('partial') and (t.get('status') not in (30,40,50)
+                   or t.get('pending_action') is not None) for t in tasks):return True
         return False
     def asset_response(self,cid,rid,asset):
         c=self.read(cid);r=next(x for x in c['runs'] if x['id']==rid)
@@ -768,7 +809,9 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             <p>Control source · {e((r.get('control') or {}).get('source','Unknown'))}.
             Control file SHA-256 · {e((r.get('control') or {}).get('hash') or 'None recorded')}</p>
             {self.camera_record(r)}
-            <h3>Requested engine options</h3><pre>{e(json.dumps(r.get('options'),indent=2))}</pre>
+            <h3>Requested engine options</h3>
+            {('<p>Worker memory limit at submission · '+e(r['workerLimitMiB'])+' MiB</p>') if r.get('workerLimitMiB') else ''}
+            <pre>{e(json.dumps(r.get('options'),indent=2))}</pre>
             <p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}
             <p>Available outputs · {e(', '.join(r.get('assets',[])) or 'None recorded')}</p>
             <p>{e(r.get('error'))}</p></section>""" for r in c['runs'])
@@ -784,6 +827,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
     def build_delivery(self,body):
         if not self.delivery_lock.acquire(False):raise ValueError('A delivery is already being prepared.')
         try:
+            if self.engine_lock.locked():raise ValueError('Wait for the engine to finish starting or stopping.')
             c=self.refresh(body['id']);selected=body.get('assets',[])
             if not isinstance(selected,list) or not selected:raise ValueError('Choose at least one completed output.')
             rid=body['run'];run=next(r for r in c['runs'] if r['id']==rid)

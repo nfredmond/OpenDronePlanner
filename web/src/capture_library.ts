@@ -6,7 +6,6 @@ import './capture_library.css';
 import {deletedPanel,storagePanel,type Place} from './storage';
 import {captureLabels,dateLabel,type CaptureEntry as Entry} from './capture_index';
 type State={query:string;client:string;place:number};
-type Engine={ready:boolean;message:string;mode:string;threads:number;freeGB:number};
 
 export function library(entries:Entry[],current:string,state:State,places:Place[]=[],unavailable=0,deleted=0){
  const clients=Array.from(new Set(entries.map(c=>c.client).filter(Boolean))).sort((a,b)=>a.localeCompare(b));
@@ -59,21 +58,6 @@ export function bindLibrary(entries:Entry[],state:State){
  };
  update();list.scrollTop=state.place;
  list.onscroll=()=>{state.place=list.scrollTop;};
-}
-
-export function engineBar(engine:Engine|null,expand:boolean){
- const online=engine?.ready;
- return `<section class="processing-engine" aria-label="Local processing engine">
-   <div class="engine-indicator ${online?'online':''}"><i></i>Local engine</div>
-   <p id="engine-status">${esc(engine?.message||'Checking engine…')}</p>
-   <button aria-expanded="${expand}" id="engine-settings">${icon('controls',15)}${online&&engine?.mode!=='cpu'?'CUDA':'CPU'} · ${engine?.threads||8} threads</button>
-   ${online?'<button id="engine-stop">Stop</button><button id="webodm-open" class="primary">Full WebODM ↗</button>':'<button id="engine-start">Start engine</button>'}
-   <div class="engine-actions" ${expand?'':'hidden'}>
-    <label>Acceleration<select id="engine-mode" ${online?'disabled':''}><option value="cpu">CPU · all computers</option>
-     <option value="cuda" ${engine?.mode!=='cpu'&&online?'selected':''}>NVIDIA CUDA · optional</option></select></label>
-    <label>CPU threads<input id="engine-threads" type="number" min="1" max="128" value="${engine?.threads||8}" ${online?'disabled':''}></label>
-    <small>${online?'Finish active runs and stop the engine before changing hardware.':'Reconstruction uses the local Docker engine. The first start downloads processing images.'}</small>
-   </div></section>`;
 }
 
 export function welcome(hasCaptures:boolean){

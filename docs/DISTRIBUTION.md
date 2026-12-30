@@ -12,7 +12,9 @@ Releases are currently unsigned. Windows SmartScreen and macOS Gatekeeper can re
 
 ## Processing prerequisite
 
-Planning and export run immediately. Local reconstruction also needs a working Docker installation with Linux containers. Install Docker Desktop on Windows/macOS, or Docker Engine and Compose on Linux, before starting the processing engine. Allocate sufficient memory and disk to Docker. The ODP node is capped at 16 GB; large projects need more memory than a small example survey and may need dataset splitting in WebODM. Official engine images are downloaded on first use and occupy several GB. First use needs internet access.
+Planning and export run immediately. Local reconstruction also needs a working Docker installation with Linux containers. Install Docker Desktop on Windows/macOS, or Docker Engine and Compose on Linux, before starting the processing engine. Official engine images are downloaded on first use and occupy several GB. First use needs internet access.
+
+Check Docker's memory and disk allocation. Docker Desktop can see less memory than the computer has installed. By default the reconstruction worker can use half the memory Docker reports, up to 16 GiB. You can set a different limit under **Process → Engine settings**. Keep room for WebODM, the database, other containers and your desktop. See [memory and failed runs](PROCESSING.md#memory-and-failed-runs).
 
 CPU processing is the default. The pinned processing images target Linux x64. Apple Silicon runs them through Docker's x64 emulation; the desktop app itself is native ARM64. CUDA is optional for supported NVIDIA hardware with Docker GPU access. Apple/AMD GPUs are not CUDA devices. CPU processing remains available.
 

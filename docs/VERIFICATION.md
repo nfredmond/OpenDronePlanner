@@ -72,6 +72,16 @@ The pinned CPU engine ran three disposable previews of the same ten [Wards Hill 
 - With a quota of three CPUs, the original mesher used 26 threads on this 24-logical-processor machine. It was still meshing after seven minutes. The revised node limits OpenMP teams and requests passive waiting. Two complete previews then took 120 and 111 seconds including upload. The comparison used a busy machine and one small sample.
 - In an isolated test on a synthetic surface of 25,600 oriented points, the original mesher exceeded a 75-second test limit. The thread limit alone, passive waiting alone and both settings together finished in 4.4, 7.4 and 4.2 seconds respectively. Each completed result had 70,000 vertices and 139,714 faces. Interior vertical RMSE against the test surface was 0.00212 m in all three. This checks the mesher on known geometry only.
 
+### Worker memory and recovery
+
+The first [Wards Hill Quarry](https://doi.org/10.5281/zenodo.10059050) trial used 409 near-nadir photos, seven controls and a requested 3 cm map. All five local services exited while the last reported step was texturing. The initial cause is unknown. Before recovery, a separate archive was checked against the 409 original hashes and the exact control file. It included a single reconstruction with 409 cameras, the filtered point cloud and the mesh.
+
+Docker reported 15,944 MiB on this Windows computer. After a new engine start, Docker inspection confirmed a 7,972 MiB worker limit and an 8,484 MiB combined memory and swap limit. The existing task resumed and WebODM returned `Not enough memory`. The worker's Linux memory counters recorded one out-of-memory kill. An isolated run of the texturing step with one thread, global seam leveling off and a 6,800 MiB limit exited with code 137 during texture patch generation.
+
+In a synthetic session at widths of 1,366, 390 and 320 pixels, the browser rejected fractional and zero limits, the service rejected a limit above the reported total and the settings stayed visible after a tab change. Six starts and stops using a simulated Docker interface alternated between 6 GiB and automatic sizing. Disconnected task controls were disabled. The log replay passed again at all three widths.
+
+The frontend built successfully. Windows passed 237 tests with one bundle symlink skip and the three unavailable modules listed under capture recovery. Linux passed 261 with one Windows-only skip. All four mutation suites detected 171 deliberate faults and retained 34 unchanged controls. The tests include pending task actions, a download starting during shutdown, a failed stop and reconnecting to an older worker configuration.
+
 ### Processing activity
 
 At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.

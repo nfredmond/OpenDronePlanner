@@ -81,8 +81,8 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `spacing` | `{id, files, reviewRevision?, group?, model?, comparePlan?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `model: {agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. Set `comparePlan: true` to compare the selected group's GPS positions with the capture's saved photo waypoints. |
 | `exposure-log` | `{id, files, reviewRevision?, group?, file}`. Use the same selection as `spacing` and the exact filename of an imported Phantom 4 RTK timestamp log. Read-only and experimental. |
 | `find-targets` | `{id, photo, targetPx, window?, pattern?}` or `{id, product, revision, targetPx, window?, pattern?}`. Choose `checkerboard` (default) or `ring` for a bright annulus with a dark center. Estimate the pattern width or outside diameter in native pixels, from 10 to 500. Returns up to 24 `candidates` with a pixel-edge navigation center and JPEG thumbnail. `clearerCount` counts the cleaner patterns at the start. `limited` indicates the final list was truncated. Search uses no point coordinates, assigns no identities and saves no marks. |
-| GET `status` | Ready state, CPU/CUDA mode, threads, presets, `storage` folders with their state and free bytes, and `engineSpace` for the drive that holds Docker's data. A null `engineSpace` means unknown. |
-| `start` and `stop` | `{mode, threads}` with `cpu` or `cuda`, or `{}` to stop. Both return jobs. Active work prevents shutdown. |
+| GET `status` | Ready state, CPU/CUDA mode, threads, `memory`, presets, `storage` folders with their state and free bytes, and `engineSpace` for the drive that holds Docker's data. A null `engineSpace` means unknown. |
+| `start` and `stop` | `{mode, threads, workerMemoryGiB?}` with `cpu` or `cuda`, or `{}` to stop a connected engine. Both return jobs. Active work and pending task actions prevent shutdown. |
 | `open` | Opens the full WebODM desktop tab or provides a private local browser bridge. |
 | GET `options` | Options advertised by the active engine. |
 | `submit` | Creates a job to verify and submit the selected inputs. See below. |
@@ -94,6 +94,12 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `download-ticket` | `{id, kind, run?, asset?, delivery?}` returns an exact GET URL valid for 120 seconds. Keep the query unchanged. |
 
 Download kinds `report` and `packet` contain private processing records. `asset` needs a run and output name. `prepared` uses the private delivery ID. Only `client` uses a reviewed map handoff from `maps/client` with its matching capture and delivery ID.
+
+### Worker memory
+
+On a new start, omit `workerMemoryGiB` to keep the saved setting. Pass `null` for automatic sizing or a positive integer in GiB below the Docker total when known. The automatic limit is half the reported memory rounded down to MiB, up to 16 GiB, or 8 GiB without a usable total. The Compose swap setting allows up to 512 MiB beyond that limit where supported. No host or Docker Desktop setting changes.
+
+The `memory` object contains `totalMiB` from the last Docker check, `requestedGiB` for the next start and the connected worker's `limitMiB` and `swapMiB` from Compose. Null means unknown or disconnected, except that `requestedGiB: null` means automatic. These are configured limits. They do not measure free memory or actual use. Reconnecting ignores new startup requests. A new run includes `workerLimitMiB` when the limit at submission is known. The field stays unchanged after a restart.
 
 ### Run activity
 

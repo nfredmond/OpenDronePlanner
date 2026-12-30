@@ -40,8 +40,13 @@
 .processing-engine button[aria-expanded=true]{background:#dbefed;color:#075f55;border-color:#94c9c1}
 .processing-engine .engine-actions{display:flex;align-items:center;border-top:1px solid var(--line);gap:14px;margin-top:5px;padding:10px 0 3px;width:100%}
 .engine-actions label{font-weight:600;font-size:12px;color:var(--muted)}
-.processing-engine .engine-actions small{font-weight:400;letter-spacing:0;color:var(--muted);font-size:12px;line-height:1.5;max-width:430px}
+.processing-engine .engine-actions small{flex:1 1 260px;font-weight:400;letter-spacing:0;color:var(--muted);font-size:12px;line-height:1.5;max-width:480px}
 .processing-engine .engine-actions :is(select,input){font-weight:400;font-size:13px;color:var(--ink)}
+.engine-actions #engine-memory{width:100px}
+.engine-actions output{display:block;padding:10px 0;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+.processing-engine #engine-settings{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.run-card .memory-advice{margin-top:14px;font-size:13px;line-height:1.5}
+.run-card .memory-advice p{margin:6px 0 10px}
 .processing-message:empty{min-height:21px;padding:0}
 .capture-main .processing-message:not(:empty){font-size:13px;background:#dff4ee;color:#075947;margin:12px 0;padding:12px 14px;border-radius:6px}
 .capture-main .processing-message.error:not(:empty){background:#ffedd0;color:#7b3913}
