@@ -638,7 +638,10 @@ class DeleteTests(StorageCase):
 
     def test_restart_serialized_with_discard(self):
         self.run_record()
-        def restart(*args):
+        self.p.ready=True
+        def restart(path,body=None):
+            if body is None:
+                return self.task(status=10)
             with self.assertRaisesRegex(ValueError,'current upload'):
                 self.act('discard')
         with patch.object(self.p,'api',restart):

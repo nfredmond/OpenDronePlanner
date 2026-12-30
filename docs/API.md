@@ -97,7 +97,7 @@ Download kinds `report` and `packet` contain private processing records. `asset`
 
 An `asset` stream, `maps/cache` or new `delivery` needs a connected engine. Existing `prepared` and `client` files are available offline. Wait for each transfer to finish before starting another, moving a capture or stopping the engine. A failure after headers closes the connection. Discard the partial download and retry if the declared length or chunked response is incomplete.
 
-On startup the app checks that Compose lists `broker`, `db`, `node-odx-1`, `webapp` and `worker` as running. A partial existing stack blocks reconnect. It stays untouched. The check reports service presence and successful authentication at connection time. It cannot guarantee that later requests will succeed.
+On startup the app checks that Compose lists `broker`, `db`, `node-odx-1`, `webapp` and `worker` as running. A partial existing stack blocks reconnect. It stays untouched. If a new start fails, a stop requires an authenticated idle check. Retained volumes can resume work even on a new start. The check reports service presence and successful authentication at connection time. It cannot guarantee that later requests will succeed.
 
 ### Worker memory
 

@@ -1,4 +1,5 @@
 """Real loopback requests, isolated local data, and controller access disabled."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import http.client
 import io
@@ -113,15 +114,18 @@ class ApiTests(unittest.TestCase):
         ticket=url.split('ticket=')[1];self.service.downloads[ticket]['expires']=0
         self.assertEqual(self.request(url)[0],403)
 
-    def asset_ticket(self):
+    def asset_ticket(self,cid='a'*32):
         code,body=self.request('/api/processing/download-ticket',{'X-ODP-Token':self.service.token},
-                               dict(id='a'*32,run='b'*32,kind='asset',asset='synthetic.tif'))
+                               dict(id=cid,run='b'*32,kind='asset',asset='synthetic.tif'))
         self.assertEqual(code,200)
         return json.loads(body)['url']
 
     def test_active_download_blocks_stop_and_releases_on_completion(self):
         p=self.service.processing
-        url=self.asset_ticket()
+        c=p.create(dict(name='Synthetic transfer'))
+        c['runs']=[dict(id='b'*32,task='synthetic',project=1,status='Completed',assets=['synthetic.tif'])]
+        p.write(c)
+        url=self.asset_ticket(c['id'])
         reading=threading.Event()
         resume=threading.Event()
         class Paused(io.BytesIO):
@@ -148,6 +152,10 @@ class ApiTests(unittest.TestCase):
                     self.assertTrue(p.active())
                     self.assertTrue(p.status()['busy'])
                     with self.assertRaisesRegex(ValueError,'download'):p.stop()
+                    with patch.object(p,'api') as api:
+                        with self.assertRaisesRegex(ValueError,'download'):
+                            p.control(dict(id=c['id'],run='b'*32,action='restart'))
+                        api.assert_not_called()
                     self.assertEqual(self.request(url)[0],400)
                     self.assertEqual(self.request('/api/processing/stop',{'X-ODP-Token':self.service.token},{})[0],400)
                     compose.assert_not_called()
@@ -157,6 +165,36 @@ class ApiTests(unittest.TestCase):
             p.delivery_lock.release()
             self.assertTrue(source.closed)
             self.assertEqual(opened,[True])
+
+    def test_restart_excludes_download_until_asset_list_is_updated(self):
+        p=self.service.processing
+        p.ready=True
+        c=p.create(dict(name='Synthetic restart'))
+        c['runs']=[dict(id='b'*32,task='synthetic',project=1,status='Completed',assets=['synthetic.tif'])]
+        p.write(c)
+        url=self.asset_ticket(c['id'])
+        started=threading.Event()
+        resume=threading.Event()
+        def restart(*args):
+            started.set()
+            if not resume.wait(5):raise TimeoutError('Synthetic restart timed out')
+        req=dict(id=c['id'],run='b'*32,action='restart')
+        with patch.object(p,'api',side_effect=restart),patch.object(p,'refresh',side_effect=p.read),ThreadPoolExecutor(1) as pool:
+            result=pool.submit(self.request,'/api/processing/control',{'X-ODP-Token':self.service.token},req)
+            try:
+                self.assertTrue(started.wait(3))
+                with patch.object(p,'asset_response',side_effect=ValueError('Unexpected request')) as attempted:
+                    self.assertEqual(self.request(url)[0],400)
+                    attempted.assert_not_called()
+            finally:resume.set()
+            code,body=result.result(timeout=5)
+            self.assertEqual(code,200)
+            run=json.loads(body)['runs'][0]
+            self.assertEqual((run['status'],run['assets']),('Queued',[]))
+        self.assertFalse(p.submit_lock.locked() or p.delivery_lock.locked())
+        code,body=self.request(url)
+        self.assertEqual(code,400)
+        self.assertIn('not available',json.loads(body)['error'])
 
     def test_interrupted_output_never_appends_an_error_response(self):
         p=self.service.processing

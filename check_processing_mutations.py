@@ -17,7 +17,7 @@ CASES=[
  ('worker memory cap',"'mem_limit':f'{memory}m'","'mem_limit':'16g'",False),
  ('worker swap headroom',"'memswap_limit':f'{memory+engine_budget.SWAP_MIB}m'","'memswap_limit':f'{memory*2}m'",False),
  ('stop during pending action',"or t.get('pending_action') is not None","or False",False),
- ('skip final activity check',"self._require_idle()\n                    if self.compose_path.exists()", "if self.compose_path.exists()",False),
+ ('skip final activity check',"self._require_idle()\n                self.compose('stop'", "self.compose('stop'",False),
  ('ignore unreadable task page',"raise ValueError('WebODM returned an unreadable results page. Check active work before retrying.')","return",False),
  ('accept a partial engine',"missing=ENGINE_SERVICES-running","missing=set()",False),
  ('mesh wait policy',"'OMP_WAIT_POLICY':'PASSIVE'","'OMP_WAIT_POLICY':'ACTIVE'",False),
@@ -42,10 +42,13 @@ if __name__=='__main__':
     run_probes([(name,'processing.py',old,new,'test_processing',control)
                 for name,old,new,control in CASES])
     download='test_server.ApiTests.test_active_download_blocks_stop_and_releases_on_completion'
+    restart='test_server.ApiTests.test_restart_excludes_download_until_asset_list_is_updated'
     run_probes([
         ('download control','server.py','Stream a saved archive','Stream a local archive',download,True),
         ('unprotected stream','server.py',"stack.enter_context(processing.delivery(engine=kind=='asset'))","pass",download,False),
         ('allow disconnected assets','server.py',"processing.delivery(engine=kind=='asset')","processing.delivery(engine=False)",download,False),
+        ('run change control','processing.py','Release it before cleanup.','Release it before temporary file cleanup.',restart,True),
+        ('restart while streaming','processing.py','with self.delivery():\n                current=self.control_locked(body)','if True:\n                current=self.control_locked(body)',restart,False),
     ])
     run_probes([
         ('worker memory control','engine_budget.py','Docker memory limits','Local memory limits','test_processing',True),

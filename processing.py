@@ -483,11 +483,16 @@ class Processing:
             self.clear_uploads()
             return self.status()
         except Exception as e:
-            self.ready=False;self.token=None;self.session=None;self.worker=None
             self.message='Engine start failed: '+str(e)
             if started_here:
-                try:self.compose('stop',timeout=90)
-                except Exception:self.message+=' Some containers could not stop. Check Docker before closing.'
+                # Even a fresh Compose start can resume work from retained volumes.
+                # Keep the authenticated session until the activity check finishes.
+                try:
+                    if not self.token:raise ValueError('WebODM is not connected.')
+                    self._stop_services(cleanup=False)
+                except Exception:
+                    self.message+=' Services may still be running. Check odp-processing in Docker and reconnect before stopping it.'
+            self.ready=False;self.token=None;self.session=None;self.worker=None
             raise
         finally:self.engine_lock.release()
     def authenticate(self):
@@ -694,14 +699,21 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if not self.submit_lock.acquire(False):
             raise ValueError('Wait for the current upload or run change to finish.')
         try:
-            return self.control_locked(body)
+            # Hold the same lock as a streamed output until the task and its
+            # local asset list have both changed. Release it before cleanup.
+            with self.delivery():
+                current=self.control_locked(body)
+            if current is not None:
+                self.clear_uploads()
+                return current
+            return self.refresh(body['id'])
         finally:
             self.submit_lock.release()
     def control_locked(self,body):
         c=self.read(body['id']);run=next(r for r in c['runs'] if r['id']==body['run'])
         action=body['action']
         if action not in ('cancel','restart','remove'):raise ValueError('Unsupported task action.')
-        if self.busy.is_set() or self.delivery_lock.locked():raise ValueError('Wait for the current upload or export to finish.')
+        if self.busy.is_set():raise ValueError('Wait for the current upload to finish.')
         if 'task' not in run or run.get('engineRemoved'):raise ValueError('The engine has no copy of this run.')
         if action=='remove' and run['status'] not in ('Completed','Failed','Canceled','Upload failed'):
             raise ValueError('Cancel this run or wait for it to finish before removing its engine copy.')
@@ -718,7 +730,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 self.remove_task(current,target)
                 self.forget_task(target)
                 self.write(current)
-            self.clear_uploads();return current
+            return current
         self.api(self.run_path(c,run)+action+'/',{})
         if action=='restart':
             with self.lock:
@@ -729,7 +741,6 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 entry.pop('engineReview',None)
                 entry.update(status='Queued',assets=[],statistics=None,progress=0)
                 self.write(current)
-        return self.refresh(c['id'])
     def activity(self,cid,rid):
         """Read only the current task's recent output. Do not persist the sample."""
         c = self.read(cid)
@@ -753,21 +764,28 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         try:
             if not self.ready:
                 raise ValueError('Connect to the engine before stopping it so active work can be checked.')
-            if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload or run change to finish.')
-            try:
-                if not self.delivery_lock.acquire(False):raise ValueError('Wait for the active export or download to finish.')
-                try:
+            self._stop_services(cleanup=True)
+            self.message='Processing stopped. Captures and results are retained.'
+            return self.status()
+        finally:self.engine_lock.release()
+
+    def _stop_services(self,*,cleanup):
+        """Stop or roll back a start with the engine lock already held."""
+        if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload or run change to finish.')
+        try:
+            with self.delivery(engine=False):
+                if not self.compose_path.exists():
+                    raise ValueError('Missing engine configuration. Check odp-processing in Docker.')
+                if cleanup:
                     self._require_idle()
                     self._remove_settled_uploads()
-                    # WebODM can accept work outside these locks while cleanup runs.
-                    self._require_idle()
-                    if self.compose_path.exists():self.compose('stop',timeout=90)
-                    self.ready=False;self.token=None;self.session=None;self.worker=None
-                    self.message='Processing stopped. Captures and results are retained.'
-                finally:self.delivery_lock.release()
-                return self.status()
-            finally:self.submit_lock.release()
-        finally:self.engine_lock.release()
+                # WebODM can accept work outside these locks during cleanup.
+                self._require_idle()
+                self.compose('stop',timeout=90)
+                self.ready=False;self.token=None;self.session=None;self.worker=None
+        finally:
+            self.submit_lock.release()
+
     def pages(self,path):
         seen=set()
         while path:
@@ -808,7 +826,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if engine and self.engine_lock.locked():
                 raise ValueError('Wait for the engine to finish starting or stopping.')
             if engine and not self.ready:
-                raise ValueError('Start the engine to download outputs. Saved snapshots work offline.')
+                raise ValueError('Start the engine to use this run. Saved snapshots work offline.')
             yield
         finally:
             self.delivery_lock.release()

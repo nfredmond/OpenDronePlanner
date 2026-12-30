@@ -92,6 +92,10 @@ An authenticated loopback download paused midstream. A second transfer and an en
 
 The frontend built successfully. Windows ran 245 tests with one skip and the same three excluded modules. Linux ran 269 with one skip. The four mutation suites detected 176 deliberate faults and retained 35 unchanged controls.
 
+Follow-up tests covered a service exiting after authentication on a new start with persistent volumes. Active, pending and unverified tasks prevented rollback. Only a successful idle check allowed a stop. A restart paused during its upstream request blocked an output transfer. A paused transfer blocked a restart. Afterward the old output was unavailable. Windows ran 247 tests and Linux ran 271, each with the same skip and platform exclusions as above. The four mutation suites detected 177 faults and retained 36 unchanged controls.
+
+The live CPU stack started and reconnected with all five services and the same three-thread, 7,972 MiB worker. During an orthomosaic download, a second HTTP request was refused and the first transfer finished. The 170,880,834-byte orthomosaic and 119,794,745-byte DSM matched their saved SHA-256 values. The camera locations matched the earlier digest. The camera model, ground control file and quality PDF also downloaded. Both the original survey revision and the map catalog revision were unchanged. The app stopped all five services after checking for idle work.
+
 ### Processing activity
 
 At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.
