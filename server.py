@@ -39,17 +39,18 @@ DATA=Path(os.environ.get('ODP_DATA_DIR',str(Path.home()/'.local/share/opendronep
 class Service(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=64
-    def __init__(self,port=0,offline=False):
+    def __init__(self,port=0,offline=False,*,preview=False):
         self.study=study.load(DATA)
-        self.token=secrets.token_urlsafe(32); self.offline=offline or bool(self.study); self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
+        self.preview=preview and not self.study
+        self.token=secrets.token_urlsafe(32); self.offline=offline or bool(self.study) or self.preview; self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
         self.stop_event=threading.Event(); self.usb_lock=threading.Lock(); self.data_lock=threading.Lock(); self.started=time.time()
         if not self.study:
             for folder in ('missions','presets','terrain','exports'): (DATA/folder).mkdir(parents=True,exist_ok=True,mode=0o700)
         super().__init__(('127.0.0.1',port),Handler)
         self.origin=f'http://127.0.0.1:{self.server_port}'
-        self.processing=Processing(DATA,study=self.study);self.native=False;self.downloads={}
+        self.processing=Processing(DATA,study=self.study,preview=self.preview);self.native=False;self.downloads={}
         self.atlas=Atlas(self.processing)
-        self.maps=BackgroundMaps(DATA,local_only=bool(self.study))
+        self.maps=BackgroundMaps(DATA,local_only=bool(self.study) or self.preview)
     def job(self,work):
         ident=uuid.uuid4().hex; future=self.pool.submit(work); self.jobs[ident]=future
         # Drop only completed old jobs; active copies must remain queryable.
@@ -79,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
             # An early refusal can leave the request body unread.
             self.send_header('Connection','close')
         self.send_header('Cross-Origin-Resource-Policy','same-origin'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff')
-        images = "'self' data: blob:" + ("" if self.server.study else " https:")
+        images = "'self' data: blob:" + ("" if self.server.study or self.server.preview else " https:")
         self.send_header('Content-Security-Policy',f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src {images}; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
         try:
             self.end_headers()
@@ -169,6 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path=='/api/status':
                     result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
                     if self.server.study:result['study']=self.server.study
+                    if self.server.preview:result['preview']=True
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/library': result=self.server.atlas.index.library(self.server.atlas)
@@ -212,6 +214,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized(): return self.respond({'error':'Session token or origin invalid'},403)
         if self.server.study and urlsplit(self.path).path not in study.POST:
             return self.respond({'error':study.NOTICE},403)
+        if self.server.preview and urlsplit(self.path).path in (
+                '/api/processing/start','/api/processing/stop','/api/processing/open',
+                '/api/processing/submit','/api/processing/control'):
+            return self.respond({'error':self.server.processing.message},403)
         if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1:
             return self.respond({'error':'A single content length is required.'},400)
         try:
@@ -280,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path=='/api/processing/delivery': result=self.server.job(lambda:self.server.processing.build_delivery(body))
             elif path=='/api/processing/import-check': result=self.server.processing.import_check(body)
             elif path=='/api/processing/storage':
+                if self.server.preview and body.get('op') not in ('deleted','discard','restore','erase','upgrade'):
+                    raise ValueError('This preview keeps captures in its own folder. Use the installed app to connect drives.')
                 if body.get('op')=='browse':
                     if not self.server.native:raise ValueError('Enter the folder path. The folder window opens in the desktop app.')
                     result=self.server.job(lambda:self.server.processing.pick_folder(self.server.stop_event))
@@ -377,8 +385,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e: self.respond({'error':str(e)},400)
 
 
-def start(port=0,offline=False):
-    service=Service(port,offline); thread=threading.Thread(target=service.serve_forever,daemon=True); thread.start(); return service
+def start(port=0,offline=False,*,preview=False):
+    service=Service(port,offline,preview=preview); thread=threading.Thread(target=service.serve_forever,daemon=True); thread.start(); return service
 
 
 if __name__=='__main__':

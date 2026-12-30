@@ -25,6 +25,7 @@ class Window(QMainWindow):
         super().__init__(); self.service=service;service.native=True
         self.setWindowTitle(f'OpenDronePlanner {VERSION}'); self.setWindowIcon(QIcon(str(ROOT/'web/public/icon.svg'))); self.resize(1480,960)
         if service.study:self.setWindowTitle('OpenDronePlanner · Study library')
+        if service.preview:self.setWindowTitle('OpenDronePlanner · Local preview')
         self.view=QWebEngineView(); self.profile=QWebEngineProfile('opendroneplanner',self)
         self.profile.setPersistentStoragePath(str(DATA/'browser')); self.profile.setCachePath(str(DATA/'cache'))
         self.tabs=QTabWidget()
@@ -91,7 +92,7 @@ if __name__=='__main__':
         QMessageBox.information(None,'OpenDronePlanner','OpenDronePlanner is already open. Select it on the taskbar.'); sys.exit(0)
     try:
         try:
-            service=start(offline='--offline' in sys.argv)
+            service=start(offline='--offline' in sys.argv,preview=os.environ.get('ODP_PREVIEW')=='1')
         except (ValueError,OSError) as error:
             if os.environ.get('ODP_STUDY')!='1' and not (DATA/'study.json').exists():
                 raise

@@ -53,6 +53,10 @@ GET `/session.js` from the same origin supplies a token for this service session
 
 Confirm the root and PID from `/api/status` against the process listening on the selected port. POST requests need a single Content-Length. Send JSON objects up to 40 MiB unless a route specifies a binary body. A background operation returns `{job}`. Poll `/api/job/{id}` until `done`, then use `result`. Treat HTTP errors and their `error` field as failures. A completed upload job can still have an active reconstruction upstream.
 
+### Local preview
+
+The optional Windows preview reports `preview: true` and `offline: true` in `GET /api/status`. It fixes the background to local maps and uses an isolated data folder. The processing status also returns `preview: true`. Starting, stopping or opening WebODM, submitting a reconstruction and controlling jobs return HTTP 403. Storage requests to add, browse, choose, move to or forget other folders are unavailable. Normal capture import, phone checks and local map analysis remain available.
+
 ### Study libraries
 
 A separate data directory with a valid `study.json` opens in study mode. Setting `ODP_STUDY=1` also requires that file. An absent or invalid required file stops startup. Keep the example library separate from regular projects. The service refuses a study folder containing processing settings, connected drive settings or a Compose definition.

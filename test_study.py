@@ -39,10 +39,10 @@ class StudyTests(unittest.TestCase):
         data.start()
         self.addCleanup(data.stop)
 
-    def start(self, with_marker=True):
+    def start(self, with_marker=True, *, preview=False):
         if with_marker:
             save_json(self.marker,self.manifest)
-        self.app = server.start(0,False)
+        self.app = server.start(0,False,preview=preview)
         self.addCleanup(self.app.server_close)
         self.addCleanup(self.app.shutdown)
 
@@ -58,6 +58,45 @@ class StudyTests(unittest.TestCase):
             return response.status,json.loads(data) if response.getheader('Content-Type')=='application/json' else data
         finally:
             conn.close()
+
+    def test_planner_preview(self):
+        save_json(self.root/'map-provider.json','street')
+        # Synthetic settings in the preview folder must never connect a second library.
+        save_json(self.root/'processing/storage.json',dict(active='bad',places=[{}]))
+        self.start(False,preview=True)
+        code,status = self.request('status')
+        self.assertEqual(code,200)
+        self.assertTrue(status['preview'])
+        self.assertTrue(status['offline'])
+        self.assertEqual(status['maps'],dict(provider='local',locked=True))
+        self.assertNotIn('https:',self.csp)
+        self.assertNotIn('study',status)
+        self.assertEqual(self.request('phone',dict(csv='latitude,longitude\n39,-121\n39,-121'))[0],200)
+        self.assertEqual(self.request('processing/create',dict(name='Synthetic preview capture'))[0],200)
+        self.assertEqual(self.request('processing/library')[0],200)
+        self.assertEqual(self.request('processing/storage',dict(op='deleted'))[0],200)
+        for op in ('add','browse','forget','choose','move'):
+            code,result = self.request('processing/storage',dict(op=op))
+            self.assertEqual(code,400)
+            self.assertIn('own folder',result['error'])
+        self.assertFalse((self.root/'processing/settings.json').exists())
+        with self.assertRaisesRegex(ValueError,'disabled'):
+            self.app.usb(lambda: self.fail('unexpected controller operation'))
+        p = self.app.processing
+        with patch('processing.subprocess.run') as command, patch('processing.engine_space') as space:
+            for route in ('start','stop','submit','control','open'):
+                self.assertEqual(self.request('processing/'+route,{})[0],403)
+            for op,args in ((p.command,([],)),(p.api,('projects/',)),(p.start,({},)),(p.stop,())):
+                with self.assertRaisesRegex(ValueError,'disabled'):
+                    op(*args)
+            code,engine = self.request('processing/status')
+            self.assertEqual(code,200)
+            self.assertTrue(engine['preview'])
+            self.assertFalse(engine['ready'])
+            self.assertIsNone(engine['engineSpace'])
+            self.assertEqual([r['id'] for r in engine['storage']],['default'])
+            command.assert_not_called()
+            space.assert_not_called()
 
     def test_isolated_without_launcher(self):
         save_json(self.root/'map-provider.json','street')

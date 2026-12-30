@@ -19,14 +19,20 @@ POST = frozenset('/api/processing/' + op for op in (
 ))
 
 
-class StudyStorage(Storage):
+class LocalStorage(Storage):
+    """An isolated copy must never open folders connected in the ordinary planner."""
+    def load(self):
+        return dict(active='default', places=[])
+
+    def command(self, body):
+        raise ValueError('Use the installed app to connect storage folders.')
+
+
+class StudyStorage(LocalStorage):
     """Stay inside the selected examples even if a drive is added after launch."""
     def __init__(self, root, sites):
         super().__init__(root)
         self.ids = tuple(site['id'] for site in sites)
-
-    def load(self):
-        return dict(active='default', places=[])
 
     def records(self):
         for cid in self.ids:

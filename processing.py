@@ -33,7 +33,7 @@ import photo_review
 from fieldbook import FieldBook
 from storage import CID,Storage,bin_record,clear_tree,directory,shift,tidy,MARGIN,engine_space,engine_warning,free_bytes,size_text
 import survey
-from study import StudyStorage
+from study import LocalStorage, StudyStorage
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
 VIDEOS={'.mp4','.mov','.lrv','.ts'}
@@ -87,10 +87,14 @@ def filename(value):
 
 
 class Processing:
-    def __init__(self,data,*,study=None):
+    def __init__(self,data,*,study=None,preview=False):
         self.study_mode=study is not None
+        self.preview=preview
+        self.engine_disabled=self.study_mode or self.preview
         self.root=Path(data)/'processing';self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
-        self.storage=StudyStorage(self.root,study['sites']) if self.study_mode else Storage(self.root)
+        if self.study_mode:self.storage=StudyStorage(self.root,study['sites'])
+        elif self.preview:self.storage=LocalStorage(self.root)
+        else:self.storage=Storage(self.root)
         self.browse=None;self.browse_lock=threading.Lock()
         self.field=FieldBook(self)
         self.lock=threading.RLock();self.engine_lock=threading.Lock();self.busy=threading.Event();self.task=''
@@ -101,9 +105,10 @@ class Processing:
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
         self.bridge=secrets.token_urlsafe(32);self.compose_path=self.root/'compose.json';self.open_request=None
         self.config_path=self.root/'settings.json'
-        if self.study_mode:
+        if self.engine_disabled:
             self.config={'threads':1}
-            self.message='Study library. Engine access is disabled.'
+            self.message=('Local preview. Engine access is disabled. Use the installed app for reconstruction.'
+                          if self.preview else 'Study library. Engine access is disabled.')
         else:
             if not self.config_path.exists(): save_json(self.config_path,{'secret':secrets.token_urlsafe(48),'user':'odp-local','password':secrets.token_urlsafe(40),'gpu':'cpu','threads':min(8,os.cpu_count() or 2)})
             self.config=json.loads(self.config_path.read_text())
@@ -412,7 +417,7 @@ class Processing:
         if path.suffix.lower() not in IMAGES:return {}
         return imagery.metadata(path)
     def command(self,args,timeout=120,input=None):
-        if self.study_mode:raise ValueError('Engine access is disabled in a study library.')
+        if self.engine_disabled:raise ValueError(self.message)
         try:r=subprocess.run(['docker',*args],input=input,text=True,capture_output=True,timeout=timeout,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         except FileNotFoundError:raise ValueError('Install and start Docker Desktop or Docker Engine, then retry. Planning works without Docker.')
         if r.returncode:raise ValueError((r.stderr or r.stdout)[-2500:])
@@ -423,7 +428,7 @@ class Processing:
         return {'ready':self.ready,'message':self.message,'mode':self.mode,'url':f'http://127.0.0.1:{self.port}' if self.ready else None,
                 'presets':PRESETS,'freeGB':round(shutil.disk_usage(self.root).free/1024**3,1),'storage':self.storage.status(),
                 'engineSpace':self.docker_space(),'platform':platform.system(),'threads':self.config['threads'],'memory':budget,
-                'busy':self.busy.is_set() or self.delivery_lock.locked(),'task':self.task}
+                'busy':self.busy.is_set() or self.delivery_lock.locked(),'task':self.task,'preview':self.preview}
     def compose_config(self,mode,port):
         env={'WO_BROKER':'redis://broker:6379','WO_SECRET_KEY':self.config['secret'],'WO_HOST':'127.0.0.1','WO_PORT':str(port),'WO_DEFAULT_NODES':'1','WEB_CONCURRENCY':'2'}
         web={'platform':'linux/amd64','image':WEB_IMAGE,'restart':'no','volumes':['media:/webodm/app/media'],'environment':env}
@@ -450,7 +455,7 @@ class Processing:
         return True
 
     def start(self,body):
-        if self.study_mode:raise ValueError('Engine access is disabled in a study library.')
+        if self.engine_disabled:raise ValueError(self.message)
         if not self.engine_lock.acquire(False):raise ValueError('The engine is already starting or stopping.')
         started_here=False
         try:
@@ -542,7 +547,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         out=self.compose('exec','-T','webapp','python','manage.py','shell',input=script)
         value=json.loads(next(x[9:] for x in out.splitlines() if x.startswith('ODP_AUTH:')));self.token=value['token'];self.session=value['session']
     def api(self,path,body=None,method=None,*,limit=None):
-        if self.study_mode:raise ValueError('Engine access is disabled in a study library.')
+        if self.engine_disabled:raise ValueError(self.message)
         if not self.token:raise ValueError('Start processing first.')
         def decode(response):
             if limit is None:
@@ -564,7 +569,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             detail=e.read().decode(errors='replace')[:1500]
             raise EngineError(e.code,detail)
     def docker_space(self):
-        return None if self.study_mode else engine_space(platform.system(),Path.home(),os.environ.get('LOCALAPPDATA'))
+        return None if self.engine_disabled else engine_space(platform.system(),Path.home(),os.environ.get('LOCALAPPDATA'))
     def options(self):return self.api('processingnodes/options/')
     def run_path(self,c,run):return f"projects/{run['project']}/tasks/{run['task']}/"
     def submit(self,body):
@@ -905,7 +910,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         c=self.read(cid);run=next(r for r in c['runs'] if r['id']==rid)
         return self.api(self.run_path(c,run)+'output/?line=0')
     def stop(self):
-        if self.study_mode:raise ValueError('Engine access is disabled in a study library.')
+        if self.engine_disabled:raise ValueError(self.message)
         if not self.engine_lock.acquire(False):raise ValueError('The engine is already starting or stopping.')
         try:
             if not self.ready:

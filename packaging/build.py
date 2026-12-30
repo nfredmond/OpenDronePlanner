@@ -4,6 +4,8 @@ import subprocess
 import sys
 from build_support import VERSION, bundle_options, notices
 ROOT=Path(__file__).resolve().parents[1]
+if '--preview' in sys.argv and '--study' in sys.argv:
+    raise SystemExit('Choose either a planner preview or a study library.')
 if sys.platform=='darwin':
     # rasterio and pyproj wheels can carry different, identically named PROJ dylibs.
     # Give pyproj's private copies unique install names before dependency analysis.
@@ -24,6 +26,8 @@ for source,dest in [('web/dist','web/dist'),('web/public/icon.svg','web/public')
 args+=bundle_options(ROOT/'build/desktop-resources')
 if '--study' in sys.argv:
     args+=['--runtime-hook',str(ROOT/'packaging/study_bootstrap.py')]
+if '--preview' in sys.argv:
+    args+=['--runtime-hook',str(ROOT/'packaging/preview_bootstrap.py')]
 for name in ('client.js','client.css'):
     args+=['--add-data',str(ROOT/'viewer'/name)+':viewer']
 for source,dest in notices():

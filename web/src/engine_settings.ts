@@ -2,7 +2,7 @@ import {icon} from './icons';
 import {$,count,esc,val} from './workspace';
 
 type Memory={totalMiB:number|null;requestedGiB:number|null;limitMiB:number|null;swapMiB:number|null};
-export type EngineStatus={ready:boolean;message:string;mode:string;threads:number;memory?:Memory};
+export type EngineStatus={ready:boolean;message:string;mode:string;threads:number;memory?:Memory;preview?:boolean};
 type Draft={mode:string;threads:string;memory:string};
 
 function gib(mib:number){
@@ -26,6 +26,9 @@ function hint(online:boolean,budget?:Memory){
 export function engineSettings(){
  let expanded=false,draft:Draft|undefined;
  function bar(engine:EngineStatus|null){
+   if(engine?.preview)return `<section class="processing-engine" aria-label="Local preview">
+     <div class="engine-indicator">${icon('records',15)} Preview data</div>
+     <p id="engine-status">${esc(engine.message)}</p></section>`;
    const online=!!engine?.ready,budget=engine?.memory;
    if(online)draft=undefined;
    const values=draft??{mode:online&&engine?.mode!=='cpu'?'cuda':'cpu',threads:String(engine?.threads||8),
@@ -53,6 +56,7 @@ export function engineSettings(){
  }
  function bind(){
    const toggle=$('engine-settings');
+   if(!toggle)return;
    toggle.onclick=()=>{
      expanded=!expanded;
      toggle.setAttribute('aria-expanded',String(expanded));

@@ -41,6 +41,19 @@ SCRIPT=r"""
    state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=12&&
        select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
    await click('#guide-close');await until(()=>!select('#guide-topic'));
+   state.stage='phone';
+   await click('#phone-scout');await click('#visit-example');await available('#visit-sample');
+   const slider=select('#visit-sample'),initial=select('#visit-reading').textContent;
+   const end=slider.valueAsNumber;
+   if(!select('.visit-offset')||!select('.visit-return')||end<2||select('#visit-csv').value)
+     throw Error('Synthetic phone visits unavailable');
+   await click('#visit-back');
+   if(slider.valueAsNumber!==end-1||initial===select('#visit-reading').textContent)
+     throw Error('Running mean did not change');
+   await click('#visit-next');
+   state.ui.phone=slider.valueAsNumber===end&&initial===select('#visit-reading').textContent;
+   await shot('phone');
+   await click('#dialog-close');await until(()=>!select('#dialog').open);
    // Exercise the real planning actions before accepting any bundled analysis tools.
    state.stage='mission';
    const label='Synthetic survey · Do not fly';
@@ -78,6 +91,10 @@ SCRIPT=r"""
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
+   if(status.preview){
+     await available('.processing-engine[aria-label="Local preview"]');
+     if(select('#engine-start')||select('#storage-add'))throw Error('Preview access changed');
+   }
    await shot('process');
    state.stage='practice';
    await click('[data-workflow=analyze]');await click('#map-example');
@@ -205,7 +222,7 @@ class LaunchCheck:
                     self.finish('UI step failed')
                     return
                 if name:=state.get('snapshot'):
-                    if name not in ('mission','process','map','terrain','profile','handoff'):
+                    if name not in ('phone','mission','process','map','terrain','profile','handoff'):
                         self.finish('Unknown screenshot')
                         return
                     if (state['pid']!=os.getpid() or Path(state['root']).resolve()!=self.root.resolve()
@@ -235,6 +252,7 @@ class LaunchCheck:
         passed=(not error and self.state.get('version')==VERSION and complete(ui)
                 and sorted(self.screens)==sorted(screenshots(ui)))
         report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,version=VERSION,
+                    preview=self.service.preview,
                     machine=platform.machine().lower(),
                     screenshots=self.screens,stage=self.state['stage'],error=error)
         self.output.write_text(json.dumps(report,indent=2),encoding='utf8')

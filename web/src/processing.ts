@@ -100,7 +100,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   const logs=preserve?keepLogs(root):undefined;
   if(!preserve)activity.clear();
   cleanup?.();cleanup=undefined;
-  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.storage,unavailable,deleted)}<main class="capture-main">
+  root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.preview?[]:engine?.storage,unavailable,deleted)}<main class="capture-main">
    ${settings.bar(engine)}<div id="processing-message" class="processing-message" role="status"></div>
    ${practice?practiceSite(practice,deleteForm()):selected?detail():welcome(!!captures.length)}</main>
    ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.mrk,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
@@ -267,12 +267,14 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
     <label>Custom engine options · JSON<textarea id="custom-options" rows="7" spellcheck="false" placeholder='{"orthophoto-resolution": 3}'>${esc(JSON.stringify(advanced,null,2))}</textarea></label><small>Values override the preset. Resolution values are centimeters per pixel. Only options advertised by the running engine are accepted.</small>
     <button id="processing-options" ${!engine?.ready?'disabled':''}>Load all supported options</button><input id="option-search" placeholder="Search options" aria-label="Search engine options"><div class="engine-options">${options.map(o=>`<article data-option-row><button data-add-option="${esc(o.name)}">Add</button><b>${esc(o.name)}</b><small>${esc(o.type)} · default ${esc(o.value)}</small><p>${esc(o.help)}</p>${o.name in advanced?optionInput(o):''}${o.domain?`<small>${esc(JSON.stringify(o.domain))}</small>`:''}</article>`).join('')}</div>
    </details>
-   ${engine?.ready?'':'<small>Reconstruction needs the local processing engine. Choose CPU or CUDA and start it when ready.</small><button class="engine-jump" id="engine-jump">Open engine settings</button>'}
+   ${engine?.ready||engine?.preview?'':'<small>Reconstruction needs the local processing engine. Choose CPU or CUDA and start it when ready.</small><button class="engine-jump" id="engine-jump">Open engine settings</button>'}
    <button id="capture-process" class="primary" ${!engine?.ready?'disabled':''}>Reconstruct this capture</button>
    <small>Use full WebODM for masks, multispectral or thermal options and task alignment.</small></section></div>`;}
  function optionInput(o:Option){const value=advanced[o.name];if(Array.isArray(o.domain))return `<select aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}">${o.domain.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select>`;return `<input aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}" type="${o.type==='bool'?'checkbox':['int','float'].includes(o.type)?'number':'text'}" ${o.type==='bool'&&value?'checked':''} value="${esc(value)}" step="any">`;}
  function outputs(c:Capture){const disabled=engine?.ready?'':'disabled';
-   const instructions=engine?.ready
+   const instructions=engine?.preview
+     ? '<p>Use Analyze to open a finished GeoTIFF or the practice site. For new reconstructions, open the installed app.</p>'
+     : engine?.ready
      ? '<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>'
      : '<p>Start the engine to check runs, download outputs or save a new map. Maps already saved in Analyze are available offline.</p><button class="engine-jump" id="engine-jump">Open engine settings</button>';
    return `${instructions}${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div>${runProgress(r)}<p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${workerRecord(r)}${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+count(r.control.supplied,'target'):''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>

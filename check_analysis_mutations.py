@@ -42,6 +42,12 @@ if __name__ == '__main__':
              STUDY+'test_denied_routes_precede_actions'),
         ]),
         *group('server.py', STUDY+'test_isolated_without_launcher', [
+            ('allow controller access in preview', 'bool(self.study) or self.preview; self.jobs', 'bool(self.study); self.jobs',
+             STUDY+'test_planner_preview'),
+            ('allow preview engine requests', 'self.server.preview and urlsplit(self.path).path in (', 'False and urlsplit(self.path).path in (',
+             STUDY+'test_planner_preview'),
+            ('browse storage from preview', "self.server.preview and body.get('op') not in", "False and body.get('op') not in",
+             STUDY+'test_planner_preview'),
             ('allow controller access on direct launch', 'self.offline=offline or bool(self.study)', 'self.offline=offline',
              STUDY+'test_isolated_without_launcher'),
             ('read a planner draft from study mode', 'path not in study.GET:', "path not in study.GET and path!='/api/draft':",
@@ -49,6 +55,12 @@ if __name__ == '__main__':
             ('submit a live processing request in study mode', 'urlsplit(self.path).path not in study.POST:',
              "urlsplit(self.path).path not in study.POST and self.path!='/api/processing/start':",
              STUDY+'test_denied_routes_precede_actions'),
+        ]),
+        *group('processing.py', STUDY+'test_planner_preview', [
+            ('enable engine in preview', 'self.engine_disabled=self.study_mode or self.preview',
+             'self.engine_disabled=self.study_mode', STUDY+'test_planner_preview'),
+            ('read connected drives in preview', 'elif self.preview:self.storage=LocalStorage(self.root)',
+             'elif self.preview:self.storage=Storage(self.root)', STUDY+'test_planner_preview'),
         ]),
         *group('capture_index.py', 'test_capture_index', [
             ('include original records in switcher', 'fileCount=len(files)', 'files=files,fileCount=len(files)',

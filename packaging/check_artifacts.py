@@ -23,13 +23,13 @@ class AssemblyTests(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
             record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
-                          passed=True, portClosed=True, stage='complete', synthetic=True,
-                          ui=dict(plan=True,guide=True,mission=True,process=True,analyze=True,measure=True,reopen=True,
+                          passed=True, portClosed=True, stage='complete', synthetic=True, preview=False,
+                          ui=dict(plan=True,guide=True,phone=True,mission=True,process=True,analyze=True,measure=True,reopen=True,
                                   export=True,viewer=True,webgl2=False),
-                          screenshots=['mission','process','map','profile','handoff'])
+                          screenshots=['phone','mission','process','map','profile','handoff'])
             report=folder/f'launch-{system}.json'
             report.write_text(json.dumps(record))
-            for part in ['','-mission','-process','-profile','-handoff']:
+            for part in ['','-phone','-mission','-process','-profile','-handoff']:
                 (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
             (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
             self.record,self.report = record,report
@@ -43,11 +43,21 @@ class AssemblyTests(unittest.TestCase):
             digest,name=entry.split('  ')
             self.assertEqual(hashlib.sha256((out/name).read_bytes()).hexdigest(),digest)
         with zipfile.ZipFile(out/'native-launch-evidence.zip') as z:
-            self.assertEqual(len(z.namelist()),24)
+            self.assertEqual(len(z.namelist()),28)
             self.assertFalse(any('private' in name for name in z.namelist()))
             self.assertIsNone(z.testzip())
         with self.assertRaisesRegex(ValueError,'stale'):
             collect(self.inputs,out,self.version,self.rev)
+
+    def test_block_preview_and_incomplete_phone_check(self):
+        for marker in (True, None, 0):
+            self.report.write_text(json.dumps(dict(self.record,preview=marker)))
+            with self.assertRaisesRegex(ValueError,'preview'):
+                validate(self.inputs,self.version,self.rev)
+        self.record['ui']['phone']=False
+        self.report.write_text(json.dumps(self.record))
+        with self.assertRaisesRegex(ValueError,'Incomplete desktop checks'):
+            validate(self.inputs,self.version,self.rev)
 
     def test_mismatched_artifacts_are_rejected(self):
         with self.assertRaisesRegex(ValueError,'tag'):check_version('v0.0.0-wrong')

@@ -20,6 +20,14 @@ CPU processing is the default. The pinned processing images target Linux x64. Ap
 
 The desktop does not start at login. Close the app to stop its processing services and local ports. During an upload, active reconstruction or delivery build, finish/cancel that operation before closing. Data stays on disk. Reopening after an interrupted session reconnects to the running ODP stack when available.
 
+## Local Windows preview
+
+Use a separate preview to try new planner and analysis tools without changing an installed app. Run `npm run build` and `python packaging/build.py --preview` in a clean Windows checkout with the packaging requirements. Copy the complete `dist/OpenDronePlanner` folder to a writable location. Opening its executable directly creates **Preview data** beside it, independent of the working directory. Keep the whole folder to retain work. The local build is unsigned.
+
+The preview opens with local backgrounds, controller access disabled and no processing engine. It ignores added drive settings and keeps captures in its own folder. Use **Plan → Check phone GPS scatter**, import a copy of a photo set for inspection or open **Analyze → Open practice site**. The app can still export local files. Keep trial plans and exports away from aircraft. To run a reconstruction, use the regular app.
+
+The preview and study build options are mutually exclusive. Both require a separate empty data folder for the synthetic launch test. A preview launch record cannot qualify a public installer for release.
+
 ## Portable study library
 
 The source build supports a separate library for guided examples. The published 2.1.0-beta.2 installers predate this mode. The example photographs and processing records stay outside this repository.
@@ -38,6 +46,6 @@ Planning, KMZ export, capture intake and processing are cross-platform. Automati
 
 ## Build and verification
 
-The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM64 and Ubuntu x64. It launches each bundled app against isolated data, loads the real root interface, opens the processing workspace, captures the rendered window and verifies that the port closes after exit. Logs, screenshots and installers are retained as build artifacts. These launch checks do not establish field flight behavior or reconstruction performance on every OS/GPU.
+The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM64 and Ubuntu x64. It launches each bundled app against isolated data, loads the real root interface, tries the synthetic phone visits, opens the processing workspace, captures the rendered window and verifies that the port closes after exit. Logs, screenshots and installers are retained as build artifacts. These launch checks do not establish field flight behavior or reconstruction performance on every OS/GPU.
 
 Source build: install `packaging/requirements.txt`, run `npm ci`, `npm run build`, then `python packaging/build.py`. Run `python packaging/selftest.py` on the built platform. Linux packages use `packaging/linux.py`; Windows uses Inno Setup; macOS uses `hdiutil`.

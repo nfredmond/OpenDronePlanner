@@ -11,6 +11,23 @@ HOOK = Path(__file__).resolve().parent/'packaging/study_bootstrap.py'
 
 
 class StudyHookTests(unittest.TestCase):
+    def test_local_preview_root_and_empty_test_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = str(root/'Synthetic Preview/OpenDronePlanner.exe')
+            original = str(root/'Synthetic original data')
+            hook = HOOK.with_name('preview_bootstrap.py')
+            for args in ([exe], [exe,'--offline','--self-test','test.json']):
+                with (patch.object(sys,'executable',exe), patch.object(sys,'argv',args),
+                      patch.dict(os.environ,ODP_LOCAL_MAPS='0',ODP_STUDY='1',ODP_DATA_DIR=original)):
+                    runpy.run_path(str(hook))
+                    expected = Path(original) if '--self-test' in args else Path(exe).parent/'Preview data'
+                    self.assertEqual(Path(os.environ['ODP_DATA_DIR']),expected.resolve())
+                    self.assertEqual(os.environ['ODP_PREVIEW'],'1')
+                    self.assertEqual(os.environ['ODP_LOCAL_MAPS'],'1')
+                    self.assertNotIn('ODP_STUDY',os.environ)
+            self.assertEqual(list(root.iterdir()),[])
+
     def test_direct_and_synthetic_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
