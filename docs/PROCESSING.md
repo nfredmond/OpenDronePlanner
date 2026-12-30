@@ -55,7 +55,12 @@ For a plan with target pins, open **Estimate coverage on level ground**, enter t
 
 ### Target inspection
 
-You can inspect a target before you have survey coordinates. Open an unrotated photo in **Media → Inspect originals → Find checkerboards**. Zoom to the pattern. Choose **Measure width on photo** and select opposite edges, excluding the margin. Use the displayed pixel width to search that photo or other photos with similar scale. The ruler measures image pixels only. Search results are temporary. On an orthomosaic, **Analyze → Checks** also offers a visual search without a survey register. Enter the pattern width in centimeters there.
+Open an unrotated photo in **Media → Inspect originals → Find targets**. You can search before you have survey coordinates. Choose a pattern and zoom in. Use **Measure width on photo** to select two opposite edges.
+
+- **Checkerboard** looks for four alternating sectors on a square or round target. Exclude any blank margin.
+- **Bright ring** looks for a complete light ring with a dark circular center and a darker background. Measure straight across the outside diameter.
+
+The ruler measures image pixels. Use a width from 10 to 500 pixels for photos at a similar scale. If a large image exceeds the search limit, zoom in and choose **Visible area**. For an orthomosaic, open **Analyze → Checks** and enter the width in centimeters. Search results are temporary.
 
 ## Bring in survey records
 
@@ -81,9 +86,13 @@ Check a known mark before and after work. Reoccupy points with a fresh setup and
 
 ### Mark controls in the originals
 
-Select a control and inspect candidate photographs. A nearby camera is only a starting point. Verify the same physical intersection on each original. Search for checkerboards using the estimated width of the contrasting pattern in pixels, excluding a white margin. The finder looks for four alternating sectors, including colored and round patterns. Open **Less distinct patterns** for additional matches. Roof corners, paving and leaves can look similar. The finder can also miss real targets.
+Select a control and inspect the original photographs. A nearby camera is only a starting point. Use **Find targets** to look for a checkerboard or a bright ring. Open **Less distinct patterns** for additional matches. Roof corners, paving and other circular objects can look similar. The finder can also miss real targets.
 
-Selecting a thumbnail only moves the view. Confirm the ID from field notes and inspect the surrounding features. Zoom to the crossing and place the mark yourself. Review any suggested refinement before saving. Skip occluded targets.
+Selecting a thumbnail only moves the view. Confirm the ID from field notes and inspect the surrounding features. Mark the crossing or dark center yourself. Skip occluded targets.
+
+**Refine checkerboard** and **Refine ring** can suggest a center within six original pixels of your pick. Inspect it at high zoom. Choose **Restore manual pick** to undo it. The ring tests covered outside diameters from 10 to 90 pixels. Use a manual mark when the target is larger, distorted, incomplete or near missing cells. The private record retains the initial pixel and the shift for an assisted pick.
+
+Use the same process for withheld points in **Analyze → Checks**. Never move a mark toward the surveyed position. The client checkpoint table identifies the method and shift. A small shift describes image selection only and cannot establish ground accuracy.
 
 The guided exporter requires at least five distributed controls with a nondegenerate footprint, measured heights and three distinct image hashes per control. This is an input check. The right number and distribution for the job depend on terrain, accuracy needs and geometry. Export the generated `gcp_list.txt` for review or select the register for a new run. The app snapshots the input list, roles and marks. An uploaded `gcp_list.txt` is a separate path and requires its own review.
 

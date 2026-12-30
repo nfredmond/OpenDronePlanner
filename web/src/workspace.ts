@@ -8,7 +8,8 @@ export const esc=(value:unknown)=>String(value??'').replace(/[&<>"']/g,c=>({'&':
 export const val=(id:string)=>$<HTMLInputElement>(id)?.value??'';
 /** "1 photo", "2 photos". Pass the plural when it is not a plain s. */
 export const count=(n:number,one:string,many=one+'s')=>n.toLocaleString()+' '+(n===1?one:many);
-export const numberText=(v:number|null|undefined,d=2)=>v==null?'Unknown':v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+export const numberText=(v:number|null|undefined,d=2)=>v==null?'Unknown':
+ (Math.abs(v)<.5*10**(-d)?0:v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 export const options=(items:[string,string][],selected='')=>items.map(([k,name])=>`<option value="${esc(k)}" ${k===selected?'selected':''}>${esc(name)}</option>`).join('');
 export const fmtUnit=(unit:string)=>({'m':'m','ft':'ft','us-ft':'US ft'}[unit]||'unknown');
 export const units:[string,string][]=[['m','Meters'],['ft','International feet'],['us-ft','US survey feet']];
@@ -199,7 +200,9 @@ export class PixelView {
  zoomBy(ratio:number,anchor:XY=[this.size[0]/2,this.size[1]/2]){
    if(!this.scale)return;
    const p=this.point(anchor);
-   this.scale=Math.max(this.fitScale()*.75,Math.min(40,this.scale*ratio));
+    // The 1:1 control must still reach one CSS pixel per image pixel when
+    // a small crop already fits at several times its original size.
+    this.scale=Math.max(Math.min(1,this.fitScale()*.75),Math.min(40,this.scale*ratio));
    this.offset=[anchor[0]-p[0]*this.scale,anchor[1]-p[1]*this.scale];this.changed();
  }
  screen(p:XY):XY{return [this.offset[0]+p[0]*this.scale,this.offset[1]+p[1]*this.scale];}

@@ -500,8 +500,10 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      ${options(picks.map((x,i)=>[String(i),x.id+status(i)]),String(activeCheck))}</select></label>
      <p>${esc(point.description||'Identify the target in the map.')}</p>
      ${observation.pixel?`<p>Marked at pixel ${n(observation.pixel[0],2)}, ${n(observation.pixel[1],2)}</p>
-     <button id="check-refine">${observation.initialPixel?'Restore manual pick':'Refine checkerboard'}</button>
-     <small>${observation.initialPixel?'Suggested shift · '+n(observation.shiftPx)+' px. Verify before locking.':'Optional for a four-quadrant crossing.'}</small>`:
+     <div class="studio-actions"><button id="check-refine">${observation.initialPixel?'Restore manual pick':'Refine checkerboard'}</button>
+     ${observation.initialPixel?'':'<button id="check-ring">Refine ring</button>'}</div>
+     <small>${observation.initialPixel?(observation.pattern==='ring'?'Ring':'Checkerboard')+' shift · '+n(observation.shiftPx)+' px. Verify before locking.':
+       'Optional for four contrasting sectors or a bright ring with a dark center.'}</small>`:
      '<small>Zoom to the target center, then click to mark it. If it cannot be identified, explain why below.</small>'}
      <label>Reason for omission<input id="check-omit" maxlength="160" value="${esc(observation.reason)}" placeholder="Obstructed or outside coverage"></label>
      <div class="studio-actions"><button id="check-prev" ${activeCheck===0?'disabled':''}>Previous</button><button id="check-clear">Clear</button>
@@ -523,17 +525,19 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    };
    act('check-prev',()=>next(activeCheck-1));act('check-next',()=>next(activeCheck+1));
    act('check-clear',()=>{picks[activeCheck]={id:point.id};dirty=true;showPick();view?.paint();});
-   act('check-refine',()=>run(async()=>{
+   const refine=(pattern:'checkerboard'|'ring')=>run(async()=>{
      const pick=observation.pixel,i=activeCheck;
      if(!pick)return;
      if(observation.initialPixel)picks[i]={id:point.id,pixel:observation.initialPixel};
      else{
-       const refined=await post<{pixel:XY;shiftPx:number}>('refine',{product:current!.id,revision:doc!.revision,pixel:pick});
+       const refined=await post<{pixel:XY;shiftPx:number}>('refine',{product:current!.id,revision:doc!.revision,pixel:pick,pattern});
        if(i!==activeCheck||picks[i]!==observation)return;
-       picks[i]={id:point.id,pixel:refined.pixel,shiftPx:refined.shiftPx,initialPixel:pick};
+       picks[i]={id:point.id,pixel:refined.pixel,shiftPx:refined.shiftPx,initialPixel:pick,pattern};
      }
      dirty=true;showPick();view?.focus(picks[i].pixel!,Math.max(10,view.zoom));say('');
-   }));
+   });
+   act('check-refine',()=>refine('checkerboard'));
+   act('check-ring',()=>refine('ring'));
  }
  function assess(panel:HTMLElement){
    const reg=doc!.register,p=current!,ortho=p.kind==='ortho';

@@ -389,7 +389,7 @@ def _differences(body,product,surface,book,path,history,checks):
                     raise ValueError(f"{p['id']} lies in an empty pixel. Mark a visible target or omit it.")
                 f=UNITS[product['frame']['unit']]
                 row.update(pixel=obs['pixel'],observedE=x,observedN=y,dx=(x-p['x'])*f,dy=(y-p['y'])*f)
-                row.update(checkerboard.method(obs,list(map(float,obs['pixel'])),.5))
+                row.update(checkerboard.method(obs,list(map(float,obs['pixel'])),.5,product))
                 row['horizontalError']=math.hypot(row['dx'],row['dy'])
             elif image:
                 row['omitted']=clean(obs.get('reason'),f"why {p['id']} could not be located",160,True)

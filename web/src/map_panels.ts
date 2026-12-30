@@ -1,4 +1,4 @@
-import {esc,numberText as n,options,type XY} from './workspace';
+import {count,esc,numberText as n,options,type XY} from './workspace';
 import {describe,humanSize,item,kindNames,projectUnit,tools,warning,
  type Check,type MeasureKind,type Observation,type Product} from './map_types';
 import {icon} from './icons';
@@ -175,12 +175,15 @@ export function observationDetail(row:Observation,schema:QuantitySchema,us:boole
 }
 export function checkDetail(check:Check){
  const s=check.stats,privateOnly=check.kind==='reference';
+ const refinements=['checkerboard','ring'].map(pattern=>{
+   const total=check.rows.filter(r=>r.pickMethod===pattern+'-assisted').length;
+   return total?count(total,pattern+' refinement'):'';
+ }).filter(Boolean);
  return `<div class="map-result"><small>Recorded by ${esc(check.reviewer)} · ${new Date(check.created).toLocaleDateString()}</small>
  <h2>${privateOnly?'Private reference differences':'Checkpoint differences'}</h2>
  ${privateOnly?'<button id="reference-record">Save private record · JSON</button><small>Includes point locations, map identity and omissions.</small>':''}
  <p>${s.nHorizontal} horizontal · ${s.nVertical} vertical · ${s.total} registered</p>
- ${check.rows.some(r=>r.pickMethod==='checkerboard-assisted')?
-   `<small>${check.rows.filter(r=>r.pickMethod==='checkerboard-assisted').length} checkerboard refinements. Pixel shifts are listed in the ${privateOnly?'private record':'exported checkpoint table'}.</small>`:''}
+ ${refinements.length?`<small>${refinements.join(' · ')}. Pixel shifts are listed in the ${privateOnly?'private record':'exported checkpoint table'}.</small>`:''}
  ${warning(check.warnings.join(' '))}
  <dl class="metric-rows">${([['rmseH','Sample RMSE · horizontal'],['maxH','Worst horizontal'],['rmseZ','Sample RMSE · vertical'],
  ['maxZ','Largest vertical offset'],['biasX','Mean east'],['biasY','Mean north'],['biasZ','Mean height']]).map(([k,l])=>item(l,s[k]==null?'Unknown':n(s[k],3)+' m')).join('')}</dl>

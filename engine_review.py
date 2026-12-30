@@ -31,6 +31,7 @@ STAGES = {
     'openmvs': 'Building the dense point cloud',
     'odm_filterpoints': 'Filtering the point cloud',
     'odm_meshing': 'Building the mesh',
+    'mvs_texturing': 'Texturing the mesh',
     'odm_texturing': 'Texturing the mesh',
     'odm_georeferencing': 'Georeferencing the reconstruction',
     'odm_dem': 'Building elevation maps',

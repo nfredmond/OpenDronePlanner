@@ -65,7 +65,7 @@ def e(v):
 
 
 def n(value,precision=2):
-    return f'{value:,.{precision}f}' if value is not None else 'Unknown'
+    return f'{value:z,.{precision}f}' if value is not None else 'Unknown'
 
 
 def table(header,rows):
@@ -257,9 +257,11 @@ def checkpoint_section(check):
         cells.extend([('Vertical sample RMSE',n(s['rmseZ'],3)+' m'),('Largest |ΔZ|',n(s['maxZ'],3)+' m')])
     summary=(f"<p>Reviewer · {e(check['reviewer'])} · {e(check['created'][:10])}. "
              f"Withholding declared for {s['total']} points. Horizontal n = {s['nHorizontal']}. Vertical n = {s['nVertical']}.</p>")
-    assisted=[r for r in check['rows'] if r.get('pickMethod')=='checkerboard-assisted']
-    if assisted:
-        summary+=f"<p>{len(assisted)} horizontal picks used local checkerboard refinement. See checkpoints.csv for pixel shifts. This does not establish survey accuracy.</p>"
+    for pattern in ('checkerboard','ring'):
+        assisted=sum(r.get('pickMethod')==pattern+'-assisted' for r in check['rows'])
+        if assisted:
+            noun='pick' if assisted==1 else 'picks'
+            summary+=f"<p>{assisted} horizontal {noun} used local {pattern} refinement. See checkpoints.csv for pixel shifts. This does not establish survey accuracy.</p>"
     rows=[]
     for i,r in enumerate(check['rows'],1):
         notes=[r[k] for k in ('omitted','noHeight') if k in r]

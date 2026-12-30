@@ -5,6 +5,7 @@ from pathlib import Path
 from transfer import read_json, save_json
 import survey
 import checkerboard
+import ring_target
 
 
 class FieldBook:
@@ -37,7 +38,7 @@ class FieldBook:
             else:
                 return self.edit(c,action,body)
         if action=='refine':
-            return checkerboard.photo(f,path,body.get('pixel'))
+            return checkerboard.photo(f,path,body.get('pixel'),ring_target.selected(body))
         return survey.photo_preview(f,path,region)
 
     def edit(self, c, action, body):

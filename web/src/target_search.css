@@ -5,6 +5,7 @@
 .studio .target-search small{display:block;margin-top:6px;line-height:1.45}
 .target-search .find-controls{display:grid;grid-template-columns:minmax(108px,140px) minmax(115px,200px) auto;align-items:end;justify-content:start;gap:7px;padding:0}
 .studio .target-search label{margin:0;font-size:12px}
+.studio .target-search summary+label{display:block;margin-top:10px;max-width:348px}
 .studio .target-search :is(input,select){padding:7px;font-size:13px;height:35px;margin:3px 0 0}
 .studio .target-search .find-controls button{min-height:35px;background:#fff;padding:5px 10px}
 .studio .target-search .find-controls button:hover{background:#e2f1f0}

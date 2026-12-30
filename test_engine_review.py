@@ -14,6 +14,8 @@ class ActivityTests(unittest.TestCase):
         cases = [
             ('Running dataset stage','Reading the photos'),
             ('Running odm_meshing stage','Building the mesh'),
+            ('Running mvs_texturing stage','Texturing the mesh'),
+            ('Running odm_texturing stage','Texturing the mesh'),
             ('Running odm_dem stage','Building elevation maps'),
             ('Running odm_orthophoto stage','Creating the orthophoto'),
             ('running "/synthetic/path/bin/opensfm" detect_features "/private"','Finding image features'),
@@ -118,6 +120,7 @@ class EngineReviewTests(MapCase):
     def refresh(self):
         shots=io.BytesIO(json.dumps(dict(type='FeatureCollection',features=[{},{}])).encode())
         with patch.object(self.processing,'api',side_effect=self.api), \
+                patch.object(self.processing,'clear_uploads'), \
                 patch.object(self.processing,'asset_response',return_value=shots):
             c=self.processing.refresh(self.cid)
         self.assertEqual(c,self.processing.read(self.cid))

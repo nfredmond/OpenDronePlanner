@@ -6,7 +6,8 @@ import {showRevisit,type Revisit} from './occupations';
 
 export type Summary={id:string;revision:string;error:string;control:number;check:number;reference:number;examples:boolean};
 type Point={id:string;x:number;y:number;z:number|null;method:string;solution:string;role:string;horizontal:number|null;vertSigma:number|null};
-type Mark={photo:string;point:string;x:number;y:number;excluded:boolean;initialPixel?:XY};
+type Pattern='checkerboard'|'ring';
+type Mark={photo:string;point:string;x:number;y:number;excluded:boolean;initialPixel?:XY;pickMethod?:string};
 export type Book={id:string;revision:string;sourceHash:string;frame:Frame;crsName:string;warnings:string[];points:Point[];marks:Mark[];setup:Record<string,string>};
 type Candidate={name:string;distance:number|null;problem:string};
 type Capture={id:string;files:{name:string;width?:number;height?:number}[];register?:Summary};
@@ -211,7 +212,8 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
  function tagger(initial:Book){
    const searchPreferences={width:32};
    let b=initial,photos:Candidate[]=[],index=0,draft:XY|null=null,seq=0,locked=false,dirty=false;
-   let initialPixel:XY|undefined;
+   let initialPixel:XY|undefined,pattern:Pattern|undefined,pending:XY|undefined;
+   const hint='Use four contrasting sectors or a bright ring with a dark center. Inspect before saving.';
    const change=(v:boolean)=>{dirty=v;root.dispatchEvent(new Event(v?'field-edited':'field-clean'));};
    const discard=()=>!dirty||window.confirm('Discard this unsaved photo mark?');
    const controls=b.points.filter(p=>p.role==='control');
@@ -222,10 +224,11 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
        <small>Nearest camera first when available. Distance does not prove visibility.</small><div class="tag-list" id="tag-list"></div>
      </section><div><div id="photo-view" class="pixel-view"></div><p class="photo-caption" id="photo-caption"></p>
        <div class="studio-actions refine-tools"><button id="tag-refine" disabled>Refine checkerboard</button>
-       <small id="tag-suggestion">For a visible four-quadrant crossing only. Inspect before saving.</small></div>
+       <button id="tag-ring" disabled>Refine ring</button>
+       <small id="tag-suggestion" role="status">${hint}</small></div>
        <div class="studio-actions"><button id="tag-prev">Previous</button><button id="tag-next">Next</button>
        <button id="tag-remove">Clear</button><button id="tag-exclude">Exclude view</button>
-       <button id="tag-save" class="primary">Save mark & next</button></div></div></div>`);
+       <button id="tag-save" class="primary">Save mark & next</button></div><div id="tag-search"></div></div></div>`);
    let activePoint=val('tag-id');
    const point=()=>activePoint;
    function list(){
@@ -245,37 +248,43 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
    function caption(){
      if(!photos[index])return;
      $('photo-caption').textContent=photos[index].name+' · '+(draft?'X '+draft[0].toFixed(2)+' / Y '+draft[1].toFixed(2)+' px':'Select a point in the original image');
-     $<HTMLButtonElement>('tag-save').disabled=locked||!draft;
-     $<HTMLButtonElement>('tag-refine').disabled=locked||!draft;
+     const blocked=locked||!draft||!!pending;
+     $<HTMLButtonElement>('tag-save').disabled=blocked;
+     $<HTMLButtonElement>('tag-refine').disabled=blocked;
+     $<HTMLButtonElement>('tag-ring').disabled=blocked||!!initialPixel;
+     $('tag-ring').hidden=!!initialPixel;
      $('tag-refine').textContent=initialPixel?'Restore manual pick':'Refine checkerboard';
-     $('tag-suggestion').textContent=draft&&initialPixel?
-       'Suggested shift · '+numberText(Math.hypot(draft[0]-initialPixel[0],draft[1]-initialPixel[1]))+' px. Verify the crossing before saving.':
-       'For a visible four-quadrant crossing only. Inspect before saving.';
+     $('tag-suggestion').textContent=pending?'Checking the image around your pick…':draft&&initialPixel?
+       (pattern==='ring'?'Ring':'Checkerboard')+' shift · '+numberText(Math.hypot(draft[0]-initialPixel[0],draft[1]-initialPixel[1]))+
+         ' px. Verify the center before saving.':hint;
    }
    function open(i:number){
      if(locked||disposed||!discard())return;
-     $('tag-search')?.remove();
+     $('tag-search').replaceChildren();
      change(false);
-     controller?.destroy();controller=undefined;draft=null;initialPixel=undefined;index=i;list();
-     $<HTMLButtonElement>('tag-refine').disabled=true;
+     controller?.destroy();controller=undefined;draft=null;initialPixel=pending=pattern=undefined;index=i;list();
+     $('control-notice').hidden=true;
+     $<HTMLButtonElement>('tag-refine').disabled=$<HTMLButtonElement>('tag-ring').disabled=true;
+     $('tag-ring').hidden=false;$('tag-refine').textContent='Refine checkerboard';$('tag-suggestion').textContent=hint;
      const photo=photos[index],host=$('photo-view');
      for(const k of ['prev','next','remove','save','exclude'])$<HTMLButtonElement>('tag-'+k).disabled=!photo;
      if(!photo){host.textContent='Add original photos under Media before marking.';$('photo-caption').textContent='';return;}
      const f=c.files.find(f=>f.name===photo.name)!;
      if(photo.problem){host.textContent=photo.problem;caption();return;}
      const mark=b.marks.find(m=>m.point===point()&&m.photo===photo.name&&!m.excluded);
-     if(mark){draft=[mark.x,mark.y];initialPixel=mark.initialPixel;}
+     if(mark){
+       draft=[mark.x,mark.y];initialPixel=mark.initialPixel;
+       if(initialPixel)pattern=mark.pickMethod==='ring-assisted'?'ring':'checkerboard';
+     }
      const view=controller=new PixelView(host,f.width!,f.height!,
        (window,signal)=>binary('field/photo',{id:c.id,photo:f.name,window},signal),'Original image '+f.name);
      view.onerror=showError;
-     const finder=document.createElement('div');
-     finder.id='tag-search';
-     $('photo-caption').after(finder);
-     targetSearch(finder,api,{id:c.id,photo:photo.name},view,searchPreferences);
+     targetSearch($('tag-search'),api,{id:c.id,photo:photo.name},view,searchPreferences);
      view.draw=(ctx,v)=>{if(draft)cross(ctx,...v.screen([draft[0]+.5,draft[1]+.5]),point(),'#fdda58');};
      view.pick=([x,y])=>{
        if(locked)return;
-       initialPixel=undefined;
+       initialPixel=pending=pattern=undefined;
+       $('control-notice').hidden=true;
        draft=[Math.max(0,Math.min(f.width!-1,x-.5)),Math.max(0,Math.min(f.height!-1,y-.5))];
        change(true);
        caption();view.paint();
@@ -300,11 +309,11 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      }
    }
    async function save(action:string){
-     if(locked||!photos[index]||(action==='place'&&!draft))return;
-     locked=true;
+     if(locked||!photos[index]||(action==='place'&&(!draft||pending)))return;
+     locked=true;pending=undefined;caption();
      $<HTMLSelectElement>('tag-id').disabled=true;
      try{
-       const result=await field<Info>('mark',{point:point(),photo:photos[index].name,action,x:draft?.[0],y:draft?.[1],initialPixel,revision:b.revision});
+       const result=await field<Info>('mark',{point:point(),photo:photos[index].name,action,x:draft?.[0],y:draft?.[1],initialPixel,pattern,revision:b.revision});
        if(disposed)return;
        b=book=result.book!;summary=result.summary;c.register=summary!;
        change(false);root.dispatchEvent(new Event('field-saved'));
@@ -312,17 +321,27 @@ export function mountControl(root:HTMLElement, c:Capture, api:Api){
      if(action==='remove')open(index);else next(1);
    }
    act('tag-done',()=>{if(!locked&&discard()){seq++;show({book,summary});}});
-   act('tag-refine',async()=>{
-     if(!draft||locked||!controller)return;
-     if(initialPixel){draft=initialPixel;initialPixel=undefined;}
+   async function refine(kind:Pattern){
+     if(disposed||!draft||locked||pending||!controller)return;
+     $('control-notice').hidden=true;
+     if(initialPixel){draft=initialPixel;initialPixel=pattern=undefined;}
      else{
-       const pick=draft,view=controller;
-       const r=await field<{pixel:XY}>('refine',{photo:photos[index].name,pixel:pick});
-       if(disposed||locked||pick!==draft||view!==controller)return;
-       initialPixel=pick;draft=r.pixel;
+       const pick=pending=draft,view=controller;
+       const current=()=>!disposed&&!locked&&pending===pick&&draft===pick&&controller===view;
+       caption();
+       try{
+         const r=await field<{pixel:XY}>('refine',{photo:photos[index].name,pixel:pick,pattern:kind});
+         if(!current())return;
+         pending=undefined;initialPixel=pick;draft=r.pixel;pattern=kind;
+       }catch(e){
+         if(current()){pending=undefined;caption();showError(e);}
+         return;
+       }
      }
      change(true);controller.focus([draft[0]+.5,draft[1]+.5],Math.max(controller.zoom,10));caption();
-   });
+   }
+   $('tag-refine').onclick=()=>refine('checkerboard');
+   $('tag-ring').onclick=()=>refine('ring');
    act('tag-prev',()=>next(-1));act('tag-next',()=>next(1));
    act('tag-save',()=>save('place'));act('tag-remove',()=>save('remove'));act('tag-exclude',()=>save('exclude'));
    $('tag-query').oninput=list;

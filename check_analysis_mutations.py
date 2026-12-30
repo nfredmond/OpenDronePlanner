@@ -122,8 +122,18 @@ if __name__ == '__main__':
              'test_target_search.SearchTests.test_clean_sector_pairs_are_shown_first'),
         ]),
         *group('checkerboard.py','test_checkerboard', [
-            ('half pixel map error', 'return result(gray,x,y,box,.5)', 'return result(gray,x,y,box,0)',
+            ('half pixel map error', 'return result(gray,x,y,box,.5,ring)', 'return result(gray,x,y,box,0,ring)',
              'test_checkerboard.CheckerTests.test_no_reference_input_and_distinct_pixel_conventions'),
+            ('mislabel a ring as a crossing', "label='ring-assisted'", "label='checkerboard-assisted'",
+             'test_ring_target.RingTests.test_mark_restore_and_handoff_preserve_provenance'),
+        ]),
+        *group('ring_target.py','test_ring_target', [
+            ('drift from an image pick', 'math.hypot(x-cx,y-cy)>6', 'False',
+             'test_ring_target.RingTests.test_subpixel_centers_and_six_pixel_bound'),
+            ('ignore ring centroid disagreement', 'math.hypot(rx-cx,ry-cy)>max(.75,.075*radius)', 'False',
+             'test_ring_target.RingTests.test_reject_offsets_arcs_edges_low_contrast_and_missing_cells'),
+            ('omit ring preview half pixel', '(x+.5-center)*half/center', '(x-center)*half/center',
+             'test_ring_target.RingTests.test_search_only_navigates_and_refinement_respects_pixel_conventions'),
         ]),
         *group('rasters.py', MAP+'test_visual_relief_window_units_mask_and_bound', [
             ('copy reference details across datums', "str(frame['epsg'])!=str(code)",'False',

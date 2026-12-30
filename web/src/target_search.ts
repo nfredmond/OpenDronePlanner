@@ -5,15 +5,16 @@ import './target_search.css';
 type Source={id:string;photo:string}|{id:string;product:string;revision:string};
 type Candidate={center:XY;jpeg:string};
 type Result={candidates:Candidate[];clearerCount:number;limited:boolean};
-export type SearchPreferences={width:number;open?:boolean;cellM?:number;inspectOnly?:boolean};
+export type SearchPreferences={width:number;open?:boolean;cellM?:number;inspectOnly?:boolean;pattern?:'checkerboard'|'ring'};
 
 /** Search is a navigation aid. It cannot select a field ID, modify a draft or accept a mark. */
 export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelView,settings:SearchPreferences){
  const {cellM,inspectOnly}=settings;
  const unit=cellM?'cm':'px';
  host.innerHTML=`<details class="target-search" ${settings.open?'open':''}>
-   <summary>${icon('search',15)}Find checkerboards</summary>
-   <p>Find square or round patterns with four contrasting sectors. Check the ID against your field notes.</p>
+   <summary>${icon('search',15)}Find targets</summary>
+   <label>Target pattern<select class="find-pattern"><option value="checkerboard">Checkerboard</option>
+   <option value="ring">Bright ring</option></select></label><p class="pattern-help"></p>
    <div class="find-controls">
     <label>Pattern width · ${unit}<input type="number" value="${settings.width}" inputmode="decimal" min="0" step="any"></label>
     <label>Search in<select><option value="all">Full image</option><option value="window">Visible area</option></select></label>
@@ -21,7 +22,9 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
    </div><small role="status"></small><div class="find-groups"></div>
  </details>`;
  const details=host.querySelector('details')!;
- const width=host.querySelector('input')!,scope=host.querySelector('select')!;
+ const width=host.querySelector('input')!,scope=host.querySelector<HTMLSelectElement>('.find-controls select')!;
+ const pattern=host.querySelector<HTMLSelectElement>('.find-pattern')!;
+ pattern.value=settings.pattern||'checkerboard';
  const button=host.querySelector('button')!,status=host.querySelector('small')!;
  const list=host.querySelector<HTMLElement>('.find-groups')!;
  details.ontoggle=()=>{if(details.isConnected)settings.open=details.open;};
@@ -29,6 +32,10 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
  const update=()=>{
    const px=pixels();
    list.replaceChildren();
+   settings.pattern=pattern.value==='ring'?'ring':'checkerboard';
+   host.querySelector('.pattern-help')!.textContent=settings.pattern==='ring'?
+     'Use the outside diameter of a bright ring with a dark center. Check each ID against your field notes.':
+     'Look for four contrasting sectors on a square or round target. Check each ID against your field notes.';
    if(!Number.isFinite(px)||px<10||px>500){
      status.textContent=cellM?'Search needs a pattern spanning 10 to 500 pixels. Check the width or locate it manually.':
        'Estimate the whole pattern width in the original image, from 10 to 500 pixels.';
@@ -36,19 +43,20 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
    }
    settings.width=width.valueAsNumber;
    status.textContent=cellM?`About ${px.toFixed(1)} pixels across on this map.`:'Estimate the full width of the pattern in the original photo.';
+   if(settings.pattern==='ring'&&px>90)status.textContent+=' Search can find large rings. Mark their centers manually above 90 pixels.';
    button.disabled=false;
  };
- width.oninput=scope.onchange=update;update();
- const measure=inspectOnly&&'photo' in source?widthRuler(details,view,width,button,scope,update):undefined;
+ width.oninput=scope.onchange=pattern.onchange=update;update();
+ const measure=inspectOnly&&'photo' in source?widthRuler(details,view,width,button,scope,pattern,update):undefined;
  button.onclick=async()=>{
    const targetPx=pixels();
    list.replaceChildren();
    status.textContent='Checking the image locally…';
-   button.disabled=scope.disabled=width.disabled=true;
+   button.disabled=scope.disabled=pattern.disabled=width.disabled=true;
    if(measure)measure.disabled=true;
    try{
      const window=scope.value==='window'?view.window():undefined;
-     const result=await api<Result>('processing/find-targets',{...source,targetPx,window});
+     const result=await api<Result>('processing/find-targets',{...source,targetPx,window,pattern:settings.pattern});
      if(!details.isConnected||!view.element.isConnected)return;
      const count=result.candidates.length;
      const clear=result.clearerCount;
@@ -86,7 +94,7 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
    }catch(e){
      if(details.isConnected)status.textContent=e instanceof Error?e.message:String(e);
    }finally{
-     button.disabled=scope.disabled=width.disabled=false;
+     button.disabled=scope.disabled=pattern.disabled=width.disabled=false;
      if(measure)measure.disabled=false;
    }
  };
@@ -94,7 +102,7 @@ export function targetSearch(host:HTMLElement,api:Api,source:Source,view:PixelVi
 
 /** Only attached to the original-photo inspector. A ruler cannot edit control or checks. */
 function widthRuler(details:HTMLDetailsElement,view:PixelView,width:HTMLInputElement,
-                    search:HTMLButtonElement,scope:HTMLSelectElement,update:()=>void){
+                    search:HTMLButtonElement,scope:HTMLSelectElement,pattern:HTMLSelectElement,update:()=>void){
  const measure=document.createElement('button');
  measure.type='button';measure.className='find-ruler';
  const normal=icon('line',15)+'Measure width on photo';
@@ -113,14 +121,15 @@ function widthRuler(details:HTMLDetailsElement,view:PixelView,width:HTMLInputEle
    message.remove();start=hover=undefined;
    view.pick=view.draw=view.move=undefined;
    measure.innerHTML=normal;
-   scope.disabled=width.disabled=false;
+   scope.disabled=pattern.disabled=width.disabled=false;
    update();view.paint();
  }
  function begin(){
    if(message.isConnected){stop();return;}
-   update();search.disabled=width.disabled=scope.disabled=true;
+   update();search.disabled=width.disabled=scope.disabled=pattern.disabled=true;
    measure.textContent='Cancel measurement';
-   prompt.textContent='Select one outer edge of the pattern. Exclude the white margin.';
+   prompt.textContent=pattern.value==='ring'?'Select the outside edge of the bright ring.':
+     'Select one outer edge of the pattern. Exclude the white margin.';
    view.element.parentElement!.append(message);
    view.element.scrollIntoView({block:'nearest'});view.element.focus({preventScroll:true});
    view.move=p=>{hover=p||undefined;if(start)view.paint();};

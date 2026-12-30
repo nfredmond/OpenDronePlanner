@@ -1,4 +1,4 @@
-"""Optional local checkerboard refinement. No receiver coordinates or fitted map transform."""
+"""Local target refinement. No receiver coordinates or fitted map transform."""
 import hashlib
 import math
 
@@ -8,18 +8,19 @@ from rasterio.windows import Window
 
 from acquisition import finite
 import rasters
+import ring_target
 import survey
 
 HALF=27
 
 
-def coordinates(pixel,w,h,offset):
+def coordinates(pixel,w,h,offset,half=HALF):
     if not isinstance(pixel,list) or len(pixel)!=2:
-        raise ValueError('Pick a visible checkerboard intersection first.')
+        raise ValueError('Pick a visible target center first.')
     x,y=[finite(v,'Image coordinate',offset,n-1+offset)-offset for v,n in zip(pixel,(w,h))]
-    left=max(0,round(x)-HALF)
-    top=max(0,round(y)-HALF)
-    return x,y,(left,top,min(w,round(x)+HALF+1),min(h,round(y)+HALF+1))
+    left=max(0,round(x)-half)
+    top=max(0,round(y)-half)
+    return x,y,(left,top,min(w,round(x)+half+1),min(h,round(y)+half+1))
 
 
 def candidate(image,x,y,radius,grad):
@@ -87,15 +88,16 @@ def refine(image,x,y):
     return [float(np.median([p[k] for p in group])) for k in (0,1)]
 
 
-def result(data,x,y,box,offset):
-    u,v=refine(data,x-box[0],y-box[1])
+def result(data,x,y,box,offset,ring=False):
+    locate=ring_target.refine if ring else refine
+    u,v=locate(data,x-box[0],y-box[1])
     a,b=u+box[0],v+box[1]
     return dict(pixel=[a+offset,b+offset],shiftPx=math.hypot(a-x,b-y))
 
 
-def photo(f,path,pixel):
+def photo(f,path,pixel,ring=False):
     survey.usable_photo(f)
-    x,y,box=coordinates(pixel,f['width'],f['height'],0)
+    x,y,box=coordinates(pixel,f['width'],f['height'],0,ring_target.HALF if ring else HALF)
     with path.open('rb') as stream:
         if hashlib.file_digest(stream,'sha256').hexdigest()!=f['sha256']:
             raise ValueError('Original photo changed. Review the capture before marking.')
@@ -104,34 +106,37 @@ def photo(f,path,pixel):
             if im.size!=(f['width'],f['height']) or im.getexif().get(274,1)!=1 or im.width*im.height>100_000_000:
                 raise ValueError('Review original orientation and dimensions.')
             raw=np.asarray(im.crop(box).convert('L'))
-    return result(raw,x,y,box,0)
+    return result(raw,x,y,box,0,ring)
 
 
-def orthomosaic(p,path,pixel):
+def orthomosaic(p,path,pixel,ring=False):
     if p['kind']!='ortho':
-        raise ValueError('Open an orthomosaic to inspect a checkerboard.')
-    x,y,box=coordinates(pixel,p['width'],p['height'],.5)
+        raise ValueError('Open an orthomosaic to inspect a target.')
+    x,y,box=coordinates(pixel,p['width'],p['height'],.5,ring_target.HALF if ring else HALF)
     with rasters.open_grid(path) as ds:
         window=Window(box[0],box[1],box[2]-box[0],box[3]-box[1])
         source=ds.read(p['bands'],window=window,masked=True)
-        if np.ma.getmaskarray(source).any() or not ds.dataset_mask(window=window).all():
+        if (np.ma.getmaskarray(source).any() or not np.isfinite(source.data).all()
+                or not ds.dataset_mask(window=window).all()):
             raise ValueError('Target is close to missing cells. Review manually.')
         gray=np.zeros(source.shape[1:],dtype=float)
         for band,(lo,hi) in zip(source.data,p['stretch']):
             if hi>lo:
                 gray+=np.clip((band.astype(float)-lo)/(hi-lo),0,1)*255/len(source)
-    return result(gray,x,y,box,.5)
+    return result(gray,x,y,box,.5,ring)
 
 
-def method(body,pixel,offset=0):
+def method(body,pixel,offset=0,source=None):
     """The method is operator-reported and never certifies the pick."""
     start=body.get('initialPixel')
     if start is None:
         return dict(pickMethod='manual')
     if not isinstance(start,list) or len(start)!=2:
         raise ValueError('Invalid initial image mark.')
-    xy=[finite(k,'Initial mark',offset,1_000_000) for k in start]
+    limits=(source['width']-1+offset,source['height']-1+offset) if source else (1_000_000,1_000_000)
+    xy=[finite(k,'Initial mark',offset,limit) for k,limit in zip(start,limits)]
     d=math.dist(xy,pixel)
     if not math.isfinite(d) or d>6.001:
-        raise ValueError('Checkerboard suggestion too far from the initial mark.')
-    return dict(pickMethod='checkerboard-assisted',initialPixel=xy,shiftPx=d)
+        raise ValueError('Suggested center too far from the initial mark.')
+    label='ring-assisted' if ring_target.selected(body) else 'checkerboard-assisted'
+    return dict(pickMethod=label,initialPixel=xy,shiftPx=d)

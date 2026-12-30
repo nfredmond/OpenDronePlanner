@@ -6,6 +6,18 @@ The 2.1 beta checks come first. The 2.0 record follows.
 
 These checks used local source builds, temporary data folders and synthetic files or identified public samples. They do not cover a new installer or a new flight.
 
+### Bright ring targets
+
+Tests used the seven reviewed yellow-ring controls at [Wards Hill Quarry](https://doi.org/10.5281/zenodo.10059050), from the EuroSDR benchmark by Mills and colleagues (CC BY 4.0). Their 69 image marks had already been reviewed for the reconstruction. Searching each entire 5,472 × 3,648 photo at a nominal 18-pixel outside diameter returned a candidate within two pixels of the earlier center in all 69 views. The median distance to that center was 0.051 pixels and the maximum was 0.262. Search returned a median of four candidates per photo and a maximum of eight. The other candidates were not classified.
+
+Local refinement from deliberately offset clicks also found the 69 centers. Its median difference from the earlier image picks was 0.048 pixels and the maximum was 0.265. These comparisons use the same image content and controls used to develop the technique. They test image picking only. The withheld points did not set any thresholds.
+
+Synthetic rings tested center refinement at nine diameters from 10 to 90 pixels and search at selected widths through 500 pixels. Tests rejected incomplete and eccentric rings, plain dots, low contrast, missing cells, stale revisions and altered originals. The saved map center retained its half-pixel offset from original-photo coordinates.
+
+At widths of 1,366, 390 and 320 pixels the offline interface passed ruler, search, restore, clear, save and reopen checks. Delayed refinement responses could not replace another photo or a new pick. The 1:1 button originally left a small image at 232 percent. After correction the 32-pixel ruler test read 32.0 at 100 percent. Each synthetic handoff retained the method, shift and omission, excluded the initial pixel and passed checksum verification. Both Letter and A4 field guides had 12 pages. Page 10 was inspected in both formats.
+
+The production frontend built successfully. Windows passed 229 tests with the bundle symlink skip and the same three unavailable modules listed under capture recovery. Linux passed 253 with one Windows-only skip. The four mutation suites detected 163 deliberate faults and retained 33 unchanged controls.
+
 ### Phantom 4 RTK exposure timing
 
 The [EuroSDR RPAS benchmark](https://doi.org/10.5281/zenodo.10059050) by Mills and colleagues (2023, CC BY 4.0) includes three Phantom 4 RTK sequences from Wards Hill Quarry on 25 August 2021. The timing check used all 500 JPEGs and the three matching MRK files, including tilted images. This selection differs from the reconstruction.
@@ -63,6 +75,8 @@ The pinned CPU engine ran three disposable previews of the same ten [Wards Hill 
 At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.
 
 The same run held at 21.0375 percent across depth estimation and repeated consistency passes. Replaying the log confirmed that the count restarts for each pass. The app displays that count separately from the overall progress estimate.
+
+The CPU image reported `mvs_texturing` after meshing. Both this stage name and `odm_texturing` now display as texturing. The engine review unit tests isolate temporary upload cleanup, so finishing a synthetic task never needs a running Docker service.
 
 In an isolated capture, replaying successive 80-line samples from that log identified feature detection, matching, camera reconstruction and lens correction. The browser replay used synthetic tasks and the real log format. At 1,366, 390 and 320 pixels, a queued task stayed separate from the running task. Opening a multiline log showed plain text only in the selected run. A status refresh kept the snapshot and scroll position. Simulated disconnection, recovery, unavailable log and a delayed reply after switching projects were checked on desktop. No raw log appeared in the capture record.
 

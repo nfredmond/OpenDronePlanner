@@ -14,6 +14,7 @@ These changes are in the source build. The published beta.2 installers predate t
 - **Processing.** The mesh step now respects the selected CPU budget on machines where Docker can see many more processors. Reconnecting keeps the running engine's budget. Restart the engine after active work finishes to apply the change.
 - **Results.** Check the most recent processing step and log count when the progress bar appears to pause. Open or hide a private log snapshot for each run.
 - **Survey checks.** Compare conflicting coordinate and height references side by side. Import stops if copied reference details use a different EPSG code from the GeoTIFF.
+- **Find targets.** Look for checkerboards or bright rings in original photos and orthomosaics. Verify the ID, mark the center and review the optional refinement. Restore your manual pick at any time before locking a check. The 1:1 view now works on small images too.
 - **Measurements.** Volume results show the main quantity first. A height-error scenario is optional. Change explains how to try a threshold on the practice site. The Checks tool points out missing observations.
 - **Reports and maps.** Nearby observation numbers can move apart without moving their outlines. Delivery includes only the reviewed selection.
 - **Planning and export.** The map suggests the next step after drawing a boundary. Export explains when the route exceeds the waypoint limit or battery estimate. Project and route files remain available without a DJI profile.

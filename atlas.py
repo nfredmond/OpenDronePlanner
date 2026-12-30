@@ -14,6 +14,7 @@ import imagery
 import measurements
 from difference import Difference
 import checkerboard
+import ring_target
 import rasters
 import survey
 import client_export
@@ -417,7 +418,7 @@ class Atlas:
                 doc=self.read(cid,body.get('revision'))
                 p=survey.lookup(doc['products'],body.get('product'))
                 path=self.path(cid,p)
-            return checkerboard.orthomosaic(p,path,body.get('pixel'))
+            return checkerboard.orthomosaic(p,path,body.get('pixel'),ring_target.selected(body))
         if action=='difference':
             cid=body['id']
             with self.lock:

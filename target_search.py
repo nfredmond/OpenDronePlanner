@@ -12,6 +12,7 @@ from rasterio.windows import Window
 
 from acquisition import finite
 import rasters
+import ring_target
 import survey
 
 BUSY = threading.Lock()
@@ -202,10 +203,11 @@ def native_rank(patch, half, size):
     return clear >= 2, float(scores[i]), shift
 
 
-def result(plan, gray, valid, preview):
+def result(plan, gray, valid, preview, rings=False):
     size, (left, top, right, bottom), (width, height) = plan
     chips = []
-    for weight,u,v in matches(gray, valid):
+    peaks = distinct(ring_target.peaks(gray,valid),96) if rings else matches(gray,valid)
+    for weight,u,v in peaks:
         x, y = left+(u+.5)*(right-left)/width, top+(v+.5)*(bottom-top)/height
         half = min(round(1.25*size),round(x)-left,right-round(x),round(y)-top,bottom-round(y))
         if half < .65*size:
@@ -214,7 +216,7 @@ def result(plan, gray, valid, preview):
         patch = preview(box)
         if patch.mode == 'RGBA' and patch.getchannel('A').getextrema()[0] == 0:
             continue
-        candidate = native_rank(patch,half,size)
+        candidate = ring_target.rank(patch,half,size) if rings else native_rank(patch,half,size)
         if candidate is None:
             continue
         clear, score, (dx, dy) = candidate
@@ -232,6 +234,7 @@ def result(plan, gray, valid, preview):
 
 
 def photo(owner, body):
+    rings = ring_target.selected(body)
     with owner.lock:
         c = owner.read(body['id'])
         f = survey.lookup(c['files'], body['photo'], 'name')
@@ -249,10 +252,11 @@ def photo(owner, body):
                 raise ValueError('Use original photos of 100 megapixels or less.')
             _, area, dims = plan
             gray = image.resize(dims,Image.Resampling.BOX,box=area).convert('L')
-            return result(plan,np.asarray(gray),None,image.crop)
+            return result(plan,np.asarray(gray),None,image.crop,rings)
 
 
 def orthomosaic(atlas, body):
+    rings = ring_target.selected(body)
     with atlas.lock:
         doc = atlas.read(body['id'],body.get('revision'))
         p = survey.lookup(doc['products'],body['product'])
@@ -276,14 +280,14 @@ def orthomosaic(atlas, body):
                                     out_shape=(n,w),resampling=Resampling.nearest)>0
             valid[row:row+n] = rendered
             gray[row:row+n] = np.asarray(rasters.colorize(part.data,rendered,p).convert('L'))
-    return result(plan,gray,valid,lambda box:rasters.preview_image(path,p,box,128))
+    return result(plan,gray,valid,lambda box:rasters.preview_image(path,p,box,128),rings)
 
 
 def search(owner, atlas, body):
     if ('photo' in body) == ('product' in body):
         raise ValueError('Choose one photo or map to inspect.')
     if not BUSY.acquire(False):
-        raise ValueError('A checkerboard search is already running. Wait for it to finish.')
+        raise ValueError('A target search is already running. Wait for it to finish.')
     try:
         return photo(owner,body) if 'photo' in body else orthomosaic(atlas,body)
     finally:
