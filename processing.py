@@ -685,6 +685,21 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 entry.update(status='Queued',assets=[],statistics=None,progress=0)
                 self.write(current)
         return self.refresh(c['id'])
+    def activity(self,cid,rid):
+        """Read only the current task's recent output. Do not persist the sample."""
+        c = self.read(cid)
+        run = survey.lookup(c['runs'],rid)
+        if (not self.ready or run.get('engineRemoved') or run.get('status') != 'Processing'
+                or type(run.get('project')) is not int or run['project'] <= 0
+                or not isinstance(run.get('task'),str) or not re.fullmatch(r'[\w-]{1,128}',run['task'],re.ASCII)):
+            raise ValueError('Refresh the running task before checking its activity.')
+        try:
+            output = self.api(self.run_path(c,run)+f"output/?f=json&limit=-{engine_review.TAIL_LINES}",
+                              limit=engine_review.MAX_TAIL)
+            return engine_review.activity(output)
+        except (OSError,ValueError,http.client.HTTPException):
+            # Never expose a path or server response through the summary.
+            return dict(lines=None,stage=None)
     def log(self,cid,rid):
         c=self.read(cid);run=next(r for r in c['runs'] if r['id']==rid)
         return self.api(self.run_path(c,run)+'output/?line=0')

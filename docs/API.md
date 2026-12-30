@@ -89,10 +89,15 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `refresh` | `{id}` synchronizes run state, progress, available results and camera counts when available. |
 | `control` | `{id, run, action}` with `cancel`, `restart` or `remove`. Preserve a copy of needed products first. `remove` deletes a finished run's task and outputs from WebODM and the processing node. The run keeps its inputs, settings and metrics, gains `engineRemoved` and lists no `assets`. `refresh` records the same state for a task deleted in the full WebODM window. |
 | GET `log?id=…&run=…` | Processing output for one task. Treat as private. |
+| GET `activity?id=…&run=…` | Read a running task's latest log summary. Returns `{stage, lines}` with a fixed label for the most recent recognized step and the total log line count. A null stage means the step is unknown. Both are null if the log is unavailable or malformed. |
 | `delivery` | `{id, run, assets}` creates a **private** processing archive in a background job. Choose names from available results. |
 | `download-ticket` | `{id, kind, run?, asset?, delivery?}` returns an exact GET URL valid for 120 seconds. Keep the query unchanged. |
 
 Download kinds `report` and `packet` contain private processing records. `asset` needs a run and output name. `prepared` uses the private delivery ID. Only `client` uses a reviewed map handoff from `maps/client` with its matching capture and delivery ID.
+
+### Run activity
+
+Call `refresh` for task state and the engine's progress estimate. Only query `activity` for a connected task in the `Processing` state. The server requests the last 80 lines as JSON and limits the response to 128 KiB. It saves no samples in the capture. Step labels and line counts provide context only. Log growth cannot predict time remaining. An unchanged count does not establish a stall.
 
 ### Capture moves
 

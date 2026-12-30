@@ -100,6 +100,8 @@ Choose a CPU budget that leaves room for your other work. The setting limits the
 5. Start the run. In **Results**, review warnings, the log, reconstructed camera records, product inventory and the engine quality report. Compare actual images with the planned site. Inspect seams, surfaces, edge gaps, blur, misalignment and target fit. A completed task can still have missing cameras or poor control.
 6. Open full WebODM for its point cloud, textured model and specialist tools. Availability depends on inputs, engine and options. Save independent local product copies through **Analyze** before a restart. Starting another submission creates another run. Restarting an existing engine task can change its upstream products.
 
+While a run is processing, **Results** shows the engine percentage, the last recognized step and the time the app checked the log. The count can grow while the percentage stays still. Some steps take minutes between messages. If the step is unknown or the count stops changing, open **Processing log** on that run. Choose **Refresh log** for a new snapshot. Logs can contain private paths and photo names. Hide them before sharing your screen.
+
 Camera CSV fields are shown below. Coordinates are WGS 84 longitude and latitude in decimal degrees. Heights and positive horizontal and vertical uncertainties are meters. Accepted solution labels are `fixed`, `rtk fixed` and `ppk fixed`. Use the label from a verified record. Do not turn aircraft or phone estimates into fixed observations.
 
 ```csv

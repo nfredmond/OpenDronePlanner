@@ -1,4 +1,5 @@
 import {count} from './workspace';
+import {activityMonitor,bindLogs,keepLogs,logPanel,runProgress} from './run_progress';
 import {cameraForm,cameraDraft,cameraInput,cameraSummary,bindCamera,type CameraDraft} from './camera_positions';
 import {bindRecipe,engineOptions,recipeForm,type Recipe} from './reconstruction';
 import {mountAnalysis} from './analysis';
@@ -22,6 +23,7 @@ const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const bytes=(n:number)=>n>1024**3?(n/1024**3).toFixed(2)+' GB':(n/1024**2).toFixed(1)+' MB';
 export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:boolean)=>void){
  let lastCapture='',active='plan',polling=false,settingsOpen=false;
+ const activity=activityMonitor(api);
  const filters={query:'',client:'',place:0};
  let edited=false;
  const drafts=new Map<string,{preset:string;options:string;choice:string;pair:string;camera:CameraDraft}>();
@@ -86,14 +88,18 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   restore();
   const scroll=preserve?root.querySelector('.capture-main')?.scrollTop||0:0;
   const checks=new Map(preserve?Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).map(el=>[el.dataset.run+':'+el.dataset.deliveryAsset,el.checked]):[]);
-  const log=preserve&&$('run-log')&&!$('run-log').classList.contains('hidden')?$('run-log').textContent:null;
+  const logs=preserve?keepLogs(root):undefined;
+  if(!preserve)activity.clear();
   cleanup?.();cleanup=undefined;
   root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.storage,unavailable,deleted)}<main class="capture-main">
    ${engineBar(engine,settingsOpen)}<div id="processing-message" class="processing-message" role="status"></div>
    ${practice?practiceSite(practice,deleteForm()):selected?detail():welcome(!!captures.length)}</main>
    ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.mrk,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
-  if(log!==null&&$('run-log')){$('run-log').textContent=log;$('run-log').classList.remove('hidden');}
+  if(selected&&stage==='outputs'){
+    bindLogs(root,api,selected.id,logs);
+    activity.update(root,selected.id,!!engine?.ready);
+  }
   root.querySelector('.capture-main')!.scrollTop=scroll;
   bindLibrary(captures,filters);
   const changeStorage=(fn:()=>Promise<void>)=>{
@@ -216,7 +222,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   root.querySelectorAll<HTMLButtonElement>('[data-asset]').forEach(b=>b.onclick=()=>void perform(()=>download('asset',b.dataset.asset!,b.dataset.run,b.dataset.asset)));
   root.querySelectorAll<HTMLButtonElement>('[data-delivery]').forEach(b=>b.onclick=()=>void perform(async()=>{const assets=Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).filter(x=>x.checked&&x.dataset.run===b.dataset.delivery).map(x=>x.dataset.deliveryAsset);message('Building the private archive. Large outputs stream to disk…');const result=await job<{id:string;size:number}>('delivery',{id:selected!.id,run:b.dataset.delivery,assets});const ticket=await p<{url:string}>('download-ticket',{id:selected!.id,kind:'prepared',delivery:result.id});const a=document.createElement('a');a.href=ticket.url;a.download='private-flight-record.zip';a.click();message('Delivery ready: '+bytes(result.size));}));
   root.querySelectorAll<HTMLButtonElement>('[data-control]').forEach(b=>b.onclick=()=>{if(b.dataset.control==='remove'&&!window.confirm("Remove the engine's copy of this run to free space inside Docker? Outputs you have not saved in Analyze or downloaded will be deleted. Originals stay in this capture."))return;void perform(async()=>{selected=await p<Capture>('control',{id:selected!.id,run:b.dataset.run,action:b.dataset.control});await refresh();});});
-  root.querySelectorAll<HTMLButtonElement>('[data-log]').forEach(b=>b.onclick=()=>void perform(async()=>{const value=await p<unknown>('log?id='+selected!.id+'&run='+b.dataset.log);$('run-log').textContent=Array.isArray(value)?value.join('\n'):JSON.stringify(value,null,2);$('run-log').classList.remove('hidden');}));
+
  }
  function detail(){const c=selected!;return `<div class="capture-title"><div><small>${c.client?esc(c.client)+' · ':''}${esc(c.mission?.name?'LINKED TO '+c.mission.name:'INDEPENDENT CAPTURE')}</small><h1>${esc(c.name)}</h1></div><div class="studio-actions">
     ${stage!=='report'?'<button id="edit-capture">'+icon('edit',15)+'Edit details</button>':''}
@@ -264,12 +270,12 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    <button id="capture-process" class="primary" ${!engine?.ready?'disabled':''}>Reconstruct this capture</button>
    <small>Use full WebODM for masks, multispectral or thermal options and task alignment.</small></section></div>`;}
  function optionInput(o:Option){const value=advanced[o.name];if(Array.isArray(o.domain))return `<select aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}">${o.domain.map(v=>`<option ${v===value?'selected':''}>${esc(v)}</option>`).join('')}</select>`;return `<input aria-label="${esc(o.name)}" data-option-value="${esc(o.name)}" type="${o.type==='bool'?'checkbox':['int','float'].includes(o.type)?'number':'text'}" ${o.type==='bool'&&value?'checked':''} value="${esc(value)}" step="any">`;}
- function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div><progress max="100" value="${r.status==='Completed'?100:Math.max(0,Math.min(100,(r.progress||0)*100))}"></progress><p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+count(r.control.supplied,'target'):''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
+ function outputs(c:Capture){return `<p>Choose Analyze to save a local snapshot for measurements, checkpoint review and client delivery. Open WebODM for 3D, contours and specialist processing.</p>${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div>${runProgress(r)}<p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+count(r.control.supplied,'target'):''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
  ${r.engineReview?.messages?.length?`<section class="run-review"><b>Review before measuring</b><ul>${r.engineReview.messages.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section>`:''}
  ${r.omittedPhotos?.length?`<details><summary>${count(r.omittedPhotos.length,'original')} omitted from this run</summary>${r.omittedPhotos.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.photoWarnings?.length?`<details><summary>${r.photoWarnings.length} file warnings accepted for this run</summary>${r.photoWarnings.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.upstreamChanged||r.restarts?.length?'<p class="notice">Upstream task changed. Reopen each output as a new snapshot to review the current version.</p>':''}<div class="run-actions">${(r.assets||[]).filter(a=>['orthophoto.tif','dsm.tif','dtm.tif'].includes(a)).map(a=>`<button class="primary" data-cache="${esc(a)}" data-run="${r.id}">${icon('analyze')}Analyze ${a==='orthophoto.tif'?'map':a.split('.')[0].toUpperCase()}</button>`).join('')}</div>
- <div class="run-actions"><button data-log="${r.id}" ${r.engineRemoved?'disabled':''}>Processing log</button><button data-control="cancel" data-run="${r.id}" ${!['Queued','Processing'].includes(r.status)?'disabled':''}>Cancel run</button><button data-control="restart" data-run="${r.id}" ${r.engineRemoved||!['Failed','Canceled','Completed'].includes(r.status)?'disabled':''}>Restart run</button>${r.task&&!r.engineRemoved?`<button data-control="remove" data-run="${r.id}" ${!engine?.ready||!['Failed','Canceled','Completed','Upload failed'].includes(r.status)?'disabled':''}>Remove engine copy</button>`:''}</div>${r.engineRemoved?'<p class="notice">The engine copy of this run was removed. Originals, settings and maps saved in Analyze are still here.</p>':''}<div class="asset-grid">${(r.assets||[]).map(a=>`<label class="asset-choice"><input type="checkbox" data-delivery-asset="${esc(a)}" data-run="${r.id}" ${['orthophoto.tif','dsm.tif','dtm.tif','report.pdf'].includes(a)?'checked':''}><button data-asset="${esc(a)}" data-run="${r.id}">↓ ${esc(a)}</button></label>`).join('')||(r.engineRemoved?'':'<p>No completed outputs recorded yet.</p>')}</div>${r.status==='Completed'&&r.assets?.length?`<button class="primary" data-delivery="${r.id}">Build private archive with selected outputs</button>`:''}</article>`).join('')||'<div class="empty">No reconstruction runs yet. Add media and choose Reconstruction.</div>'}<pre id="run-log" class="run-log hidden"></pre>`;}
+ <div class="run-actions"><button data-log="${esc(r.id)}" ${r.engineRemoved||!r.task?'disabled':''}>Processing log</button><button data-control="cancel" data-run="${r.id}" ${!['Queued','Processing'].includes(r.status)?'disabled':''}>Cancel run</button><button data-control="restart" data-run="${r.id}" ${r.engineRemoved||!['Failed','Canceled','Completed'].includes(r.status)?'disabled':''}>Restart run</button>${r.task&&!r.engineRemoved?`<button data-control="remove" data-run="${r.id}" ${!engine?.ready||!['Failed','Canceled','Completed','Upload failed'].includes(r.status)?'disabled':''}>Remove engine copy</button>`:''}</div>${logPanel(r)}${r.engineRemoved?'<p class="notice">The engine copy of this run was removed. Originals, settings and maps saved in Analyze are still here.</p>':''}<div class="asset-grid">${(r.assets||[]).map(a=>`<label class="asset-choice"><input type="checkbox" data-delivery-asset="${esc(a)}" data-run="${r.id}" ${['orthophoto.tif','dsm.tif','dtm.tif','report.pdf'].includes(a)?'checked':''}><button data-asset="${esc(a)}" data-run="${r.id}">↓ ${esc(a)}</button></label>`).join('')||(r.engineRemoved?'':'<p>No completed outputs recorded yet.</p>')}</div>${r.status==='Completed'&&r.assets?.length?`<button class="primary" data-delivery="${r.id}">Build private archive with selected outputs</button>`:''}</article>`).join('')||'<div class="empty">No reconstruction runs yet. Add media and choose Reconstruction.</div>'}`;}
  function reportForm(c:Capture){const field=(key:keyof Capture,label:string,large=false)=>`<label>${label}${large?`<textarea id="capture-${key}" rows="4">${esc(c[key])}</textarea>`:`<input id="capture-${key}" value="${esc(c[key])}">`}</label>`;return `<div class="report-form"><section><h2>Field record</h2>${field('name','Capture name')}${field('client','Client / project')}${field('operator','Operator / reviewer')}${field('notes','Field notes, capture conditions and control',true)}${field('findings','Reviewed findings',true)}${field('limitations','Limitations, coordinate reference and accuracy evidence',true)}<button id="capture-save-notes" class="primary">Save report record</button></section><section class="delivery-card"><h2>Private flight archive</h2><button id="go-analyze">Open client workspace →</button><p>The report records the linked plan, imported media checksums, processing settings, output inventory, and your reviewed findings.</p><button id="capture-report">Download printable report</button><button id="capture-packet" class="primary">Download private audit packet</button><p>Open the HTML report in a browser and print to PDF. The ZIP also contains the capture manifest and linked ODP flight project. Save edits before downloading.</p><p>For a client report, open Analyze, choose the reviewed map and select Deliver.</p><small>Contains flight locations and media metadata. Review before sharing. No survey accuracy is inferred from processing completion.</small></section></div>`;}
  function uploadedControl(){return selected?.files.find(f=>f.name.toLowerCase()==='gcp_list.txt');}
  async function upload(files:File[]){
@@ -324,7 +330,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(active===name&&['analyze','process'].includes(name))return;
    if(active==='process'){
      if(!canSwitch())return;
-     remember();openSequence++;cleanup?.();cleanup=undefined;
+     remember();openSequence++;activity.clear();cleanup?.();cleanup=undefined;
    }
    if(active==='analyze'&&!analysis.canLeave())return;
    if(active==='analyze')analysis.hide();
@@ -348,7 +354,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
        try{
          engine=await p<Engine>('status');
          if($('engine-status'))$('engine-status').textContent=engine.message;
-         if(selected&&stage==='outputs'&&engine.ready){
+         if(selected&&stage==='outputs'&&active==='process'&&engine.ready){
            const refreshed=await p<Capture>('refresh',{id:selected.id});
            if(!busy&&stage==='outputs'&&refreshed.id===selected?.id&&active==='process'&&JSON.stringify(refreshed.runs)!==JSON.stringify(selected.runs)){
              selected=refreshed;
@@ -356,7 +362,11 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
              render(true);
            }
          }
-       }catch(e){if($('processing-message'))message(String(e),true);}
+         if(selected&&stage==='outputs'&&active==='process')activity.update(root,selected.id,engine.ready);
+       }catch(e){
+         if(selected&&stage==='outputs'&&active==='process')activity.update(root,selected.id,false);
+         if($('processing-message'))message(String(e),true);
+       }
        finally{polling=false;}
      },5000);
    }else onPlan(name==='fly');

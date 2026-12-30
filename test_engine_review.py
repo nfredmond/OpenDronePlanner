@@ -1,10 +1,81 @@
 """Synthetic engine messages and maps only. No network, Docker or flight records."""
 import io
 import json
+import unittest
 from unittest.mock import patch
 
 import engine_review
+import test_server
 from test_atlas import MapCase, tif
+
+
+class ActivityTests(unittest.TestCase):
+    def test_fixed_labels_from_recent_output_only(self):
+        cases = [
+            ('Running dataset stage','Reading the photos'),
+            ('Running odm_meshing stage','Building the mesh'),
+            ('Running odm_dem stage','Building elevation maps'),
+            ('Running odm_orthophoto stage','Creating the orthophoto'),
+            ('running "/synthetic/path/bin/opensfm" detect_features "/private"','Finding image features'),
+            ('Found 7999 features for PRIVATE.JPG (DSPSIFT)','Finding image features'),
+            ('Matching 141 image pairs','Matching photos'),
+            ('Matching PRIVATE.JPG <=> PRIVATE2.JPG: 323 OK','Matching photos'),
+            ('running "/synthetic/bin/opensfm" reconstruct --algorithm incremental','Solving camera positions'),
+            ('PRIVATE.JPG resection inliers: 102 / 105','Solving camera positions'),
+            ('Re-triangulating','Solving camera positions'),
+            ('Undistorting image PRIVATE.JPG','Correcting lens distortion'),
+            ('Running PRIVATE stage',None),
+            ('running "/synthetic/bin/opensfm" unknown PRIVATE',None),
+        ]
+        for detail,expected in cases:
+            with self.subTest(detail=detail):
+                lines=['[INFO] Running opensfm stage','\x1b[32m[INFO] '+detail+'\x1b[0m','[WARNING] PRIVATE']
+                self.assertEqual(engine_review.activity(dict(count=3,lines=lines)),dict(lines=3,stage=expected))
+        tail=['[INFO] Unrecognized PRIVATE']*79+['[WARNING] Running odm_meshing stage']
+        self.assertEqual(engine_review.activity(dict(count=9002,lines=tail)),dict(lines=9002,stage=None))
+
+    def test_invalid_tail_stays_unknown(self):
+        self.assertEqual(engine_review.activity(dict(count=1,lines=[''])),dict(stage=None,lines=0))
+        for item in [None,[],{},'secret',dict(count=True,lines=['PRIVATE']),dict(count=2,lines=['a']),
+                     dict(count=1,lines=[1]),dict(count=81,lines=['']*81),dict(count=-1,lines=[])]:
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                engine_review.activity(item)
+
+
+class ActivityAPI(unittest.TestCase):
+    setUp = test_server.ApiTests.setUp
+    request = test_server.ApiTests.request
+
+    def test_authenticated_bounded_read_does_not_change_capture(self):
+        app = self.service.processing
+        c = app.create(dict(name='Synthetic activity'))
+        run = dict(id='5'*32,status='Processing',task='synthetic',project=13,progress=.03)
+        c['runs']=[run]
+        app.write(c)
+        path='/api/processing/activity?id='+c['id']+'&run='+run['id']
+        auth={'X-ODP-Token':self.service.token}
+        with patch.object(app,'api') as upstream:
+            self.assertEqual(self.request(path)[0],403)
+            self.assertEqual(self.request(path,auth)[0],400)
+            app.ready=True
+            self.assertEqual(self.request(path+'invalid',auth)[0],400)
+            for change in (dict(status='Completed'),dict(status='Queued'),dict(engineRemoved='yes'),
+                           dict(task='../other'),dict(project='13'),dict(task=None)):
+                app.write(c | dict(runs=[run | change]))
+                self.assertEqual(self.request(path,auth)[0],400)
+            upstream.assert_not_called()
+            app.write(c)
+            upstream.return_value=dict(count=2,lines=['[INFO] Running openmvs stage','[WARNING] PRIVATE'])
+            code,response=self.request(path,auth)
+            self.assertEqual(code,200)
+            self.assertEqual(json.loads(response),dict(lines=2,stage='Building the dense point cloud'))
+            upstream.assert_called_once_with('projects/13/tasks/synthetic/output/?f=json&limit=-80',limit=131072)
+            for problem in (ValueError('PRIVATE location'),OSError('PRIVATE error'),{}):
+                upstream.side_effect=problem if isinstance(problem,Exception) else None
+                upstream.return_value=problem
+                code,response=self.request(path,auth)
+                self.assertEqual((code,json.loads(response)),(200,dict(lines=None,stage=None)))
+        self.assertEqual(app.read(c['id']),c)
 
 
 class EngineReviewTests(MapCase):

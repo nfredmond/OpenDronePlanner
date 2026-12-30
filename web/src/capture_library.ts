@@ -1,4 +1,5 @@
 import {icon} from './icons';
+import {progressText} from './run_progress';
 import {$,count,esc,options,val} from './workspace';
 import './capture_library.css';
 
@@ -23,13 +24,16 @@ export function library(entries:Entry[],current:string,state:State,places:Place[
      </div>`:''}
    <div class="capture-list">
    ${entries.map((c,i)=>{
-     const run=c.runs.at(-1),phase=c.mapCount===null?'Check map record':run?.status||(c.mapCount?'Ready to analyze':c.fileCount?'Media imported':'No originals');
+     const run=c.runs.find(r=>r.status==='Processing')||c.runs.find(r=>r.status==='Uploading')||
+       c.runs.find(r=>r.status==='Queued')||c.runs.at(-1);
+     const phase=c.mapCount===null?'Check map record':run?.status||(c.mapCount?'Ready to analyze':c.fileCount?'Media imported':'No originals');
+     const percent=phase==='Processing'?progressText(run?.progress):'';
      const status=phase==='Processing'||phase==='Uploading'?'live':phase==='Completed'||phase==='Ready to analyze'?'complete':phase.includes('ailed')||c.mapCount===null?'issue':'idle';
      const selected=c.id===current;
      return `<button class="capture-card ${selected?'active':''}" data-capture="${c.id}" aria-pressed="${selected}">
        <b>${esc(c.name+labels[i].suffix)}</b>${c.client?`<small class="card-client">${esc(c.client)}</small>`:''}
        <small>${esc(dateLabel(c))} · ${c.photoCount?count(c.photoCount,'photo'):count(c.fileCount,'file')}${c.mapCount?' · '+count(c.mapCount,'map'):''}</small>
-       <span class="${status}">${esc(phase)}${phase==='Processing'&&run?.progress?' · '+Math.round(run.progress*100)+'%':''}</span></button>`;
+       <span class="${status}">${esc(phase)}${percent?' · '+esc(percent):''}</span></button>`;
    }).join('')||'<p class="capture-empty">New captures will appear here. Your originals stay on this computer.</p>'}
    <p class="capture-empty" id="capture-no-results" hidden>No matches. <button id="clear-filters">Clear filters</button></p>
    </div>${storagePanel(places)}${deletedPanel(deleted)}</aside>`;

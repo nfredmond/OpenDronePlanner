@@ -52,6 +52,12 @@ The pinned CPU engine ran three disposable previews of the same ten [Wards Hill 
 - With a quota of three CPUs, the original mesher used 26 threads on this 24-logical-processor machine. It was still meshing after seven minutes. The revised node limits OpenMP teams and requests passive waiting. Two complete previews then took 120 and 111 seconds including upload. The comparison used a busy machine and one small sample.
 - In an isolated test on a synthetic surface of 25,600 oriented points, the original mesher exceeded a 75-second test limit. The thread limit alone, passive waiting alone and both settings together finished in 4.4, 7.4 and 4.2 seconds respectively. Each completed result had 70,000 vertices and 139,714 faces. Interior vertical RMSE against the test surface was 0.00212 m in all three. This checks the mesher on known geometry only.
 
+### Processing activity
+
+At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.
+
+In an isolated capture, replaying successive 80-line samples from that log identified feature detection, matching, camera reconstruction and lens correction. The browser replay used synthetic tasks and the real log format. At 1,366, 390 and 320 pixels, a queued task stayed separate from the running task. Opening a multiline log showed plain text only in the selected run. A status refresh kept the snapshot and scroll position. Simulated disconnection, recovery, unavailable log and a delayed reply after switching projects were checked on desktop. No raw log appeared in the capture record.
+
 ### Practice site and delivery
 
 The browser pass started at the root page of the offline test service. Its reported checkout and process ID matched the listening process. The updated interface and report are in `3276a8e`.

@@ -18,6 +18,76 @@ RULES = (
 )
 ANSI = re.compile(r'\x1b\[[0-9;]*[mK]')
 MAX_LOG = 16 * 1024**2
+TAIL_LINES = 80
+MAX_TAIL = 128 * 1024
+
+# Only fixed labels leave the log reader. These are observations, never a
+# substitute for WebODM's task state, completion flag or progress estimate.
+STAGES = {
+    'dataset': 'Reading the photos',
+    'split': 'Preparing image groups',
+    'merge': 'Checking image groups',
+    'opensfm': 'Aligning photos',
+    'openmvs': 'Building the dense point cloud',
+    'odm_filterpoints': 'Filtering the point cloud',
+    'odm_meshing': 'Building the mesh',
+    'odm_texturing': 'Texturing the mesh',
+    'odm_georeferencing': 'Georeferencing the reconstruction',
+    'odm_dem': 'Building elevation maps',
+    'odm_orthophoto': 'Creating the orthophoto',
+    'odm_report': 'Preparing the quality report',
+    'odm_postprocess': 'Preparing outputs',
+}
+SFM = {
+    'detect_features': 'Finding image features',
+    'match_features': 'Matching photos',
+    'create_tracks': 'Linking matches across photos',
+    'reconstruct': 'Solving camera positions',
+    'bundle': 'Refining camera positions',
+    'export_geocoords': 'Exporting map coordinates',
+    'undistort': 'Correcting lens distortion',
+    'export_openmvs': 'Preparing the dense reconstruction',
+}
+
+
+def activity(output):
+    """Summarize a bounded WebODM JSON tail without returning raw text."""
+    if not isinstance(output, dict):
+        raise ValueError('Missing log information.')
+    count, lines = output.get('count'), output.get('lines')
+    if (type(count) is not int or count < 0 or not isinstance(lines, list)
+            or len(lines) != min(count, TAIL_LINES) or not all(isinstance(v, str) for v in lines)):
+        raise ValueError('Incomplete log information.')
+    if count == 1 and not lines[0].strip():
+        count = 0  # WebODM represents the empty string as one empty line.
+    stage = None
+    for line in reversed(lines):
+        text = ANSI.sub('', line).strip()
+        if not text.startswith('[INFO]'):
+            continue
+        detail = text[6:].strip()
+        marker = re.fullmatch(r'Running (\S+) stage', detail)
+        if marker:
+            stage = STAGES.get(marker[1])
+            break
+        command = re.match(r'running "[^"]*/bin/opensfm" (\w+)\b', detail)
+        if command:
+            stage = SFM.get(command[1])
+            break
+        if re.match(r'Found [0-9]+ features for ', detail):
+            stage = SFM['detect_features']
+            break
+        if detail.startswith('Undistorting image '):
+            stage = SFM['undistort']
+            break
+        if (re.fullmatch(r'Matching [0-9]+ image pairs', detail) or
+                detail.startswith('Matching ') and ' <=> ' in detail and re.search(r': [0-9]+ ',detail)):
+            stage = SFM['match_features']
+            break
+        if detail == 'Re-triangulating' or re.fullmatch(r'.+ resection inliers: [0-9]+ / [0-9]+', detail):
+            stage = SFM['reconstruct']
+            break
+    return dict(lines=count, stage=stage)
 
 
 def inspect(output):

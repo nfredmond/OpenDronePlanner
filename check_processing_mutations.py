@@ -35,6 +35,22 @@ CASES=[
 if __name__=='__main__':
     run_probes([(name,'processing.py',old,new,'test_processing',control)
                 for name,old,new,control in CASES])
+    run_probes([
+        ('activity control','engine_review.py','Only fixed labels','Only approved labels',
+         'test_engine_review.ActivityTests',True),
+        ('oldest activity first','engine_review.py','for line in reversed(lines):','for line in lines:',
+         'test_engine_review.ActivityTests',False),
+        ('expose unknown stage name','engine_review.py','STAGES.get(marker[1])','STAGES.get(marker[1],marker[1])',
+         'test_engine_review.ActivityTests',False),
+        ('trust a truncated activity tail','engine_review.py','len(lines) != min(count, TAIL_LINES)','False',
+         'test_engine_review.ActivityTests',False),
+        ('activity endpoint control','processing.py',"Do not persist the sample.","Never save this sample.",
+         'test_engine_review.ActivityAPI',True),
+        ('check removed task activity','processing.py',"or run.get('engineRemoved') or run.get('status') != 'Processing'",
+         "or run.get('status') != 'Processing'",'test_engine_review.ActivityAPI',False),
+        ('unbounded log activity','processing.py','limit=engine_review.MAX_TAIL','limit=None',
+         'test_engine_review.ActivityAPI',False),
+    ])
     places='test_storage.PlaceTests'
     imports='test_storage.ImportTests'
     moves='test_storage.MoveTests'
