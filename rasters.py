@@ -143,18 +143,24 @@ def preview_size(w,h,limit=MAX_VIEW):
     return max(1,round(w*scale)),max(1,round(h*scale))
 
 
+def image_pixels(ds,p,window,w,h):
+    """Use the same band, finite value and alpha masks for display and point selection."""
+    result=ds.read(p['bands'],window=window,out_shape=(len(p['bands']),h,w),
+                   masked=True,resampling=Resampling.nearest)
+    valid=~np.ma.getmaskarray(result).any(axis=0)&np.isfinite(result.data).all(axis=0)
+    if ColorInterp.alpha in ds.colorinterp:
+        alpha=ds.read(ds.colorinterp.index(ColorInterp.alpha)+1,window=window,
+                      out_shape=(h,w),resampling=Resampling.nearest)
+        valid&=np.isfinite(alpha)&(alpha>0)
+    return result.data,valid
+
+
 def preview_image(path,p,window=None,limit=MAX_VIEW):
     x,y,r,b=window if window else (0,0,p['width'],p['height'])
     w,h=preview_size(r-x,b-y,limit)
     with open_grid(path) as ds:
-        result=ds.read(p['bands'],window=Window(x,y,r-x,b-y),out_shape=(len(p['bands']),h,w),
-                       masked=True,resampling=Resampling.nearest)
-        valid=~np.ma.getmaskarray(result).any(axis=0)&np.isfinite(result.data).all(axis=0)
-        if ColorInterp.alpha in ds.colorinterp:
-            alpha=ds.read(ds.colorinterp.index(ColorInterp.alpha)+1,window=Window(x,y,r-x,b-y),
-                          out_shape=(h,w),resampling=Resampling.nearest)
-            valid&=alpha>0
-    return colorize(result.data,valid,p)
+        data,valid=image_pixels(ds,p,Window(x,y,r-x,b-y),w,h)
+    return colorize(data,valid,p)
 
 
 def colorize(data,valid,p):

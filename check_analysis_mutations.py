@@ -12,6 +12,7 @@ CAMERA = 'test_camera_positions.PositionTests.'
 VIEWER = 'test_client_viewer.ViewerTests.'
 SPACING = 'test_capture_spacing.CameraReview.'
 TIMING = 'test_exposure_log.TimingTests.'
+ALIGN = 'test_map_alignment.AlignmentTests.'
 
 
 def group(file, baseline, cases):
@@ -151,6 +152,22 @@ if __name__ == '__main__':
              MAP+'test_reference_copy_requires_embedded_epsg'),
             ('invent missing terrain', ' | ~np.isfinite(raw)] = np.nan', ' | ~np.isfinite(raw)] = 0',
              MAP+'test_visual_relief_window_units_mask_and_bound'),
+        ]),
+        *group('map_alignment.py', 'test_map_alignment', [
+            ('reverse the map offsets', '(x-y)*factor', '(y-x)*factor',
+             ALIGN+'test_signed_offsets_native_cells_and_lengths'),
+            ('divide a span change by map A', '100 * (a-b) / b', '100 * (a-b) / a',
+             ALIGN+'test_signed_offsets_native_cells_and_lengths'),
+            ('treat US survey feet as international feet', "factor = survey.UNITS[a['frame']['unit']]",
+             "factor = .3048", ALIGN+'test_us_feet_unknown_frame_and_even_median'),
+            ('report a fictitious span for one point', 'median(pct) if pct else None', 'median(pct) if pct else 0',
+             ALIGN+'test_translation_and_one_mark'),
+            ('accept invisible map picks', 'if not valid[0, 0]:', 'if False:',
+             ALIGN+'test_missing_or_invisible_points'),
+            ('compare matching map bytes', "or a['sha256'] == b['sha256']", "or False",
+             ALIGN+'test_distinct_compatible_originals_only'),
+            ('reuse the same mapped corner', 'if math.dist(pos, pixel) < 1:', 'if False:',
+             ALIGN+'test_bad_pairs_and_revisions_do_not_write'),
         ]),
         *group('measurements.py', 'test_atlas', [
             ('reuse shape outside extent', 'if not (-1e-7<=u<=product', 'if False and not (-1e-7<=u<=product',

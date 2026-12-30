@@ -1,0 +1,143 @@
+/* Alignment is always measured from B to A, even when the active layer changes. */
+.align-start{border-top:1px solid var(--line);margin-top:14px;padding-top:5px}
+.align-start .wide{margin-bottom:7px}
+dialog.map-alignment{width:min(1240px,96vw);max-width:none;max-height:95dvh;padding:0;background:white;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;overscroll-behavior:contain}
+dialog.map-alignment:has(.align-stats){width:min(935px,96vw)}
+.map-alignment [hidden]{display:none!important}
+.align-header,.align-footer,.align-nav,.align-mark,.align-refine,.align-layer{display:flex;align-items:center;gap:10px;min-width:0}
+.align-header,.align-footer{padding:12px 22px;justify-content:space-between;background:#fff;z-index:3}
+.align-header{border-bottom:1px solid var(--line)}
+.align-header small{font-size:10px;letter-spacing:.12em;color:var(--green);font-weight:700}
+.map-alignment .align-header h2{margin:3px 0 0;outline:none}
+.align-header button{flex:none;height:36px;width:36px}
+.align-body{padding:14px 22px}
+.align-footer{border-top:1px solid var(--line);gap:16px}
+.map-alignment:has(.align-stats) .align-footer{position:sticky;bottom:0}
+.align-footer small:first-child{margin-right:auto}
+.map-alignment button{min-height:34px}
+.studio.map-alignment label:not(.check){margin:0;gap:4px}
+.align-footer label{max-width:420px;flex:1;margin-right:auto!important}
+.align-footer>div{text-align:right}
+.align-footer [data-progress]{font-size:13px;font-weight:650;color:var(--green)}
+.align-nav{align-items:end}
+.align-nav label:first-child{flex:1.1;max-width:425px}
+.align-nav label:has([data-name]){flex:1;margin-left:10px}
+.align-nav select{min-height:37px;text-overflow:ellipsis}
+.align-nav>div{display:flex;gap:5px}
+.align-nav button{padding:8px 10px;min-height:37px}
+.align-nav [data-prev] svg{transform:rotate(180deg)}
+.align-nav [data-add]{border-color:#a0cfc5;color:#006158;background:#f2faf8}
+.align-nav [data-remove]{color:#883d2d}
+.align-nav .check{display:flex;align-items:center;margin:0 0 0 auto;min-height:37px;font-weight:550;cursor:pointer}
+.align-nav .check input{margin:0;width:16px;height:16px}
+.map-alignment .align-help{margin:10px 0 12px;max-width:none;font-size:13px}
+.map-alignment .align-error{color:#8b3818;background:#fff1db;padding:8px 10px;margin:6px 0}
+.map-alignment .align-error:empty{display:none}
+.align-panes,.align-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.align-panes section{min-width:0;display:flex;flex-direction:column}
+.align-panes .align-layer{flex:1}
+.align-layer{margin:0 0 10px}
+.align-letter{flex:none;display:grid;place-items:center;border-radius:5px;width:32px;height:32px;color:#075b57;background:#c6f6eb;font-weight:750}
+[data-side=b] .align-letter,.align-sources .align-layer:last-child .align-letter{background:#ffe6a9;color:#73440c}
+.align-layer b{font-size:14px;line-height:1.3}
+.align-layer small{font-size:11px;letter-spacing:.02em}
+.map-alignment .pixel-view{height:clamp(235px,calc(94dvh - 445px),680px);min-height:0;background:#102632;outline:0}
+.map-alignment .pixel-view:has([data-retry]){display:flex;align-items:center;justify-content:center;flex-direction:column;padding:16px;gap:12px;text-align:center}
+.map-alignment .pixel-view [role=alert]{color:white}
+.map-alignment:has([data-back]) .pixel-view{height:clamp(250px,calc(94dvh - 366px),720px)}
+.map-alignment:has([data-back]) canvas{cursor:grab}
+.map-alignment:has([data-back]) canvas:active{cursor:grabbing}
+.align-mark{justify-content:space-between;margin:7px 0}
+.align-mark button,.align-refine button{font-size:12px;padding:7px 10px}
+.align-mark button{flex:none;border:0;color:var(--green)}
+.align-refine{gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.align-refine [data-clear]{margin-left:auto}
+.align-stats,.align-longest{display:grid;gap:14px;padding:16px 18px;background:#eef5f6;border-radius:7px}
+.align-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 20px}
+.align-stats>div+div{border-left:1px solid #c9dade;padding-left:17px}
+.align-stats b{display:block;font-size:24px;letter-spacing:-.025em;line-height:1.5;font-weight:650}
+.align-stats span{color:#3a5a69;font-size:13px}
+.align-section{margin:19px 0 10px}
+.map-alignment .align-section h3{margin:0 0 4px;font-size:16px}
+.map-alignment .align-section p,.map-alignment .align-scope p{margin:4px 0;max-width:none}
+.align-offsets{display:grid;grid-template-columns:minmax(165px,28%) minmax(0,1fr);gap:22px;align-items:center}
+.align-plot{margin:0;background:#f5f9fa;padding:10px;border-radius:7px;color:#087f77}
+.align-plot svg{display:block;width:100%;max-height:225px}
+.align-plot figcaption{font-size:12px;color:#435f6a;text-align:center}
+.align-plot .highlight{color:#b14b0d;stroke-width:2.5}
+.align-plot .highlight circle{r:6}
+.align-table{max-height:min(390px,45dvh);overflow:auto;overscroll-behavior:contain;min-width:0;padding:0}
+.align-table table{border-spacing:0;font-size:13px;line-height:1.5;width:100%;text-align:right}
+.align-table th,.align-table td{border-bottom:1px solid #dce7ea;padding:8px 10px;white-space:nowrap}
+.align-table th:first-child{text-align:left;white-space:normal;min-width:84px}
+.align-table thead th,.align-table tfoot :is(th,td){position:sticky;top:0;background:#eef4f5;color:#335463;font-size:12px;z-index:1}
+.align-table tfoot :is(th,td){top:auto;bottom:0;font-weight:600}
+.align-table tr:has(button) th{padding:0}
+.align-table button{border:0;background:none;justify-content:flex-start;color:#00665e;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:7px 10px}
+.align-table button:focus-visible{outline-offset:-3px}
+.align-table tbody tr:is(:hover,:focus-within){background:#e9f6f3}
+.align-longest{grid-template-columns:1.6fr repeat(3,1fr);padding:12px 16px}
+.align-longest b{font-weight:630}
+.map-alignment summary{font-size:13px}
+.map-alignment details[open] summary{padding-bottom:10px}
+.align-scope{margin-top:16px;padding:10px 14px;border-left:3px solid #85b4b8;background:#f4f8f9;font-size:13px}
+@media(max-width:920px){
+ .align-header,.align-footer,.align-body{padding:10px 16px}
+ .align-nav{flex-wrap:wrap;gap:7px}
+ .align-nav label:first-child{flex-basis:180px}
+ .align-nav label:has([data-name]){flex-basis:130px;margin-left:3px}
+ .align-nav .check{min-height:30px}
+ .align-refine{gap:4px}
+ .align-refine button{font-size:12px;padding:7px}
+ .align-stats b{font-size:21px}
+ .align-mark{gap:3px}
+ .align-mark small{font-size:11px}
+ .align-panes,.align-sources{gap:14px}
+ .align-footer{gap:10px}
+}
+@media(max-width:730px){
+ .align-panes,.align-offsets{grid-template-columns:minmax(0,1fr)}
+ .align-nav{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+ .align-nav label:first-child{grid-column:1/3;max-width:none}
+ .align-nav label:has([data-name]){margin:0}
+ .align-nav .check{grid-column:1/-1;margin:0}
+ .align-panes section+section{border-top:1px solid var(--line);padding-top:12px}
+ .map-alignment .pixel-view,.map-alignment:has([data-back]) .pixel-view{height:clamp(208px,39dvh,385px)}
+ .align-plot svg{max-height:170px}
+ .align-offsets{gap:10px}
+ .align-stats{padding:12px;gap:8px}
+ .align-stats>div+div{padding-left:9px}
+ .align-stats b{font-size:17px}
+ .align-stats span,.align-stats small{font-size:11px}
+ .align-footer,.map-alignment:has(.align-stats) .align-footer{flex-wrap:wrap;position:static}
+ .align-footer label{flex-basis:100%;max-width:none}
+ .align-footer>div{text-align:left}
+ .align-longest{grid-template-columns:repeat(3,minmax(0,1fr));font-size:13px;padding:12px;gap:8px}
+ .align-longest>div:first-child{grid-column:1/-1}
+}
+@media(max-width:500px){
+ .align-sources,.align-stats{grid-template-columns:minmax(0,1fr);gap:7px}
+ .align-sources .align-layer{margin:0 0 5px}
+ .align-stats>div{display:grid;grid-template-columns:1fr auto;align-items:center}
+ .align-stats>div+div{border:0;border-top:1px solid #d1dfe2;padding:6px 0 0}
+ .align-stats span{font-size:12px}
+ .align-stats small{grid-row:2}
+ .align-stats b{grid-column:2;grid-row:1/3;font-size:18px}
+ .align-header,.align-body,.align-footer{padding:12px}
+ .map-alignment .align-header h2{font-size:18px}
+ .align-nav button,.align-footer button,.align-refine button{font-size:12px;padding:7px}
+ .align-nav{gap:5px}
+ .align-nav button:has(svg){gap:4px}
+ .align-refine [data-clear]{margin-left:0}
+ .align-table table,.align-table button,.align-table thead th,.align-table tfoot :is(th,td){font-size:11px}
+ .align-table th,.align-table td,.align-table button{padding:7px 4px}
+ .align-table th:first-child{min-width:62px}
+ .align-table button svg{display:none}
+ .align-footer>small:first-child{flex-basis:100%}
+ .align-footer>div{flex:1}
+ .align-footer>div small{font-size:11px}
+ .align-plot svg{max-height:145px}
+ .align-longest{font-size:12px}
+ .map-alignment .pixel-controls{right:7px;top:7px}
+}

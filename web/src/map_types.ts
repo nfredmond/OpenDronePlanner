@@ -20,8 +20,15 @@ export type Pick={id:string;pixel?:XY;reason?:string;initialPixel?:XY;pattern?:'
 export type Check={id:string;kind?:'reference';product:ProductRef;surface:ProductRef|null;stats:Record<string,number|null>;
   reference:Frame;rows:(Pick&{dx?:number;dy?:number;dz?:number;horizontalError?:number;omitted?:string;noHeight?:string})[];
   created:string;reviewer:string;scope:string;warnings:string[];register:string};
+export type AlignmentMark={pixel:XY;initialPixel?:XY;pattern?:'checkerboard'|'ring';shiftPx?:number;pickMethod?:string};
+export type Alignment={id:string;kind:'alignment';title:string;created:string;product:ProductRef;comparison:ProductRef;
+  pairs:{label:string;a:AlignmentMark&{grid:XY};b:AlignmentMark&{grid:XY};eastM:number;northM:number;distanceM:number}[];
+  spans:{start:string;end:string;aM:number;bM:number;differenceM:number;differencePct:number}[];
+  summary:{count:number;spanCount:number;meanEastM:number;meanNorthM:number;rmsM:number;maxM:number;
+    medianPct:number|null;minPct:number|null;maxPct:number|null};
+  scope:string;warnings:string[]};
 export type QuantitySchema={fields:Record<string,[source:string,scale:number,label:string,unit:string,precision:number]>;note:string};
-export type Catalog={id:string;revision:string;products:Product[];measurements:Observation[];checks:Check[];references?:Check[];register:Register|null;alerts:Record<string,string[]>;quantities:QuantitySchema};
+export type Catalog={id:string;revision:string;products:Product[];measurements:Observation[];checks:Check[];references?:Check[];alignments?:Alignment[];register:Register|null;alerts:Record<string,string[]>;quantities:QuantitySchema};
 export type Cache={id:string;run:string;asset:string};
 export type {CaptureEntry as Project} from './capture_index';
 export const kindNames={ortho:'Orthomosaic',dsm:'Surface model',dtm:'Terrain model',plan:'Plan overlay'};

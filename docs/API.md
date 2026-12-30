@@ -214,20 +214,21 @@ When a register exists, `read` includes its `crsName` and `frameIssues`. The lat
 | Route | Request and result |
 |---|---|
 | `example` | `{}` creates the labeled synthetic yard. Returns capture `id` and primary `product`. |
-| `read` | Returns products, measurements, checks, private references when present, register summary, warnings, quantity conversions and revision. |
+| `read` | Returns products, measurements, checks, private references and alignments when present, register summary, warnings, quantity conversions and revision. |
 | `begin` | `{id, name, date?, kind, frame, size}` starts a GeoTIFF import and returns `upload`. Use an ISO acquisition date and kind `ortho`, `dsm`, `dtm` or `plan`. |
 | `chunk?id=…&upload=…&offset=…` | Sequential raw bytes with the media chunk and file limits. Check `received`. |
 | `finish` and `cancel` | `{id, upload}` inspects and saves a complete product or cancels staging. |
 | `cache` | `{id, run, asset, name, date?, frame}`. Job to save a snapshot of `orthophoto.tif`, `dsm.tif` or `dtm.tif` from completed results. |
 | `verify` | Checks the saved `product` against its stored size and digest. |
 | `related` and `copy` | Get compatible originals in other captures for `product`. Copy by job using `layers: [{review, name}]` from one capture. Set `otherClient` only after checking any difference in client names and permission. |
-| `preview` | Returns a PNG of `product`, optionally clipped by integer-edge `window`. |
+| `preview` | Returns a PNG of `product`, optionally clipped by integer-edge `window`. Optional `sha256` must match the catalog identity. Use `verify` to hash the saved file. |
 | `relief` | Returns a bounded surface mesh for display. Two little-endian unsigned 32-bit dimensions precede row-major little-endian float32 meter values with NaN gaps. |
 | `probe` | `{id, product, surface, pixels: [[x,y]]}` samples the original height cell. Missing values stay null. |
 | `refine` | `{id, product, revision, pixel, pattern?}` requests a checkerboard crossing or ring center near a map observation. Verify it visually. |
 | `backgrounds` | Lists eligible local planning images. |
 | `background-info` and `background` | In local map mode, supply `product` and `sha256`. The first returns geographic bounds. For PNG display, include `bounds: [west,south,east,north]` inside them and integer `width` and `height` up to 2,048. |
 | `measure` | Saves a new observation using the fields below. Returns `observation` and the new map `revision`. |
+| `alignment` | Saves a private comparison of two orthomosaics. Returns `observation` and the new map `revision`. |
 | `difference` | For a saved volume or change `observation` on `product`, returns five little-endian float64 values for grid bounds and color span followed by a display PNG. |
 | `archive` and `restore` | Pass `observation`. Archive dependent changes before their stable area and restore in the opposite order. |
 
@@ -239,6 +240,12 @@ For `measure` send `{id, revision, product, kind, title, pixels, description?, s
 - `volume` needs a surface and `baseMode` of `boundary` or `constant`. For constant level supply `baseM`.
 - `stable` needs a surface and an earlier `baseline` of the same type. `change` also needs the matching `stable` observation ID and a positive `thresholdM`.
 - Both volume kinds accept an optional `biasM`, a height error to test. It returns `sensitivityM3`. Leave it out and neither value is recorded. Optional `material`, `density` in kg/m³ and `cost` in USD/m³ apply to the positive volume.
+
+### Private alignment
+
+Send `{id, revision, product, comparison, title, pairs}`. The active orthomosaic `product` is A and `comparison` is B. Both must have different file hashes, overlapping extents and matching horizontal frames. Each of 1 to 32 pairs has a unique `label` and two marks, `a` and `b`, each with its own native `pixel: [x,y]`. Optional `initialPixel` and `pattern` follow the refinement convention below. Pick visible cells at least one native pixel apart within each image.
+
+The result appears in `read.alignments`. Each mark retains its native grid coordinates. Each pair reports `eastM`, `northM` and `distanceM` from B to A. The `summary` includes mean signed offsets, horizontal RMS and the largest distance. The `spans` array lists each pair of features in descending order of B length with `aM`, `bM`, `differenceM` and `differencePct` equal to 100 × (A − B) / B. With one feature the array is empty and all three percentage statistics are null. The operation does not fit a transformation. Alignment IDs cannot substitute for measurements or checkpoints in client delivery.
 
 ### Survey evidence
 

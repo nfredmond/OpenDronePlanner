@@ -12,6 +12,7 @@ import engine_review
 
 import imagery
 import measurements
+import map_alignment
 from difference import Difference
 import checkerboard
 import ring_target
@@ -334,6 +335,12 @@ class Atlas:
                     raise ValueError('This observation is already archived.')
                 obs['archived'] = survey.timestamp()
                 return self.save(doc)
+            if action=='alignment':
+                a,b=(survey.lookup(doc['products'],body.get(k)) for k in ('product','comparison'))
+                obs=map_alignment.compare(body,a,b,lambda p:self.path(cid,p))
+                doc.setdefault('alignments',[]).append(obs)
+                self.save(doc)
+                return dict(observation=obs,revision=doc['revision'])
             product,surface,baseline = matching_products(doc,body)
             if not product:
                 raise ValueError('Open a map first.')
@@ -443,6 +450,8 @@ class Atlas:
             with self.lock:
                 doc = self.read(cid)
                 p = survey.lookup(doc['products'],body.get('product'))
+                if 'sha256' in body and body['sha256'] != p['sha256']:
+                    raise ValueError('The source map changed. Reopen the workspace to review the current layers.')
                 path = self.path(cid,p,False)
                 if path.stat().st_mtime_ns != p['modified']:
                     self.path(cid,p)

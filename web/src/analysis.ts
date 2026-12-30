@@ -17,6 +17,8 @@ import {targetSearch} from './target_search';
 import {quantityInputs} from './quantities';
 import {ShapeEditor} from './shape_editor';
 import {captureOptions,type CaptureIndex} from './capture_index';
+import {alignmentDialog} from './map_alignment';
+import {alignmentLinks} from './alignment_report';
 
 const mainTools:Tool[]=['records','point','line','area','volume','change','compare','checks','send'];
 const allProducts=(layers:Product[])=>layers.map(p=>[p.id,kindNames[p.kind]+' · '+describe(p)] as [string,string]);
@@ -39,6 +41,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  const measures=()=>doc?.measurements.filter(r=>!r.archived&&r.product.id===current?.id)||[];
  const checks=()=>doc?.checks.filter(c=>c.product.id===current?.id)||[];
  const references=()=>doc?.references?.filter(c=>c.product.id===current?.id)||[];
+ const alignments=()=>doc?.alignments?.filter(r=>r.product.id===current?.id||r.comparison.id===current?.id)||[];
  const targetList=()=>focused==='references'?doc?.register?.references:doc?.register?.points;
  const surfaces=()=>doc?.products.filter(p=>heights(p)&&current&&overlap(current,p))||[];
  const post=<T>(action:string,params:Record<string,unknown>={})=>api<T>('processing/maps/'+action,{id:cid,...params});
@@ -273,6 +276,17 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
    if(view)view.focus([x+w/2,y+h/2],Math.min(10,.72*view.size[0]/(w||1),.72*view.size[1]/(h||1)));
  }
+ function bindAlignments(panel:HTMLElement){
+   panel.querySelectorAll<HTMLButtonElement>('[data-alignment]').forEach(b=>b.onclick=()=>{
+     const row=alignments().find(r=>r.id===b.dataset.alignment);
+     if(!row||!doc||working)return;
+     const left=product(row.product.id),right=product(row.comparison.id);
+     if(!left||!right||left.sha256!==row.product.sha256||right.sha256!==row.comparison.sha256){
+       say('The source layers changed. Restore the original maps before inspecting this record.',true);return;
+     }
+     alignmentDialog(api,doc,left,right,b,()=>{},row);
+   });
+ }
  function records(panel:HTMLElement){
    const rows=measures(),scores=checks(),refs=references(),p=current!;
    const entry=rows.find(r=>r.id===focused),check=[...scores,...refs].find(c=>c.id===focused);
@@ -315,17 +329,19 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    }else{
      const latest=scores.at(-1),archived=doc!.measurements.filter(r=>r.archived&&r.product.id===p.id);
      const currentChecks=latest&&latest.register===doc?.register?.id;
-     panel.innerHTML=`<div class="section-line"><h2>Observations</h2><span class="map-count">${rows.length}</span></div>
+     const total=rows.length+scores.length+refs.length+alignments().length;
+     panel.innerHTML=`<div class="section-line"><h2>Observations</h2><span class="map-count">${total}</span></div>
      <div class="evidence-line">${icon('checks',19)}<div><b>${currentChecks?latest!.stats.nHorizontal+' horizontal · '+latest!.stats.nVertical+' vertical':latest?'Register changed':'Position unverified'}</b>
      <small>${currentChecks?'Recorded differences apply to the sampled targets.':latest?'Review the current check record.':'No withheld checkpoint results on this map.'}</small></div></div>
      ${frameReview(p,doc!.register)}
      ${p.source.type==='example'?'<p>Choose a measurement to inspect its method. For practice, use Checks to mark the four orange-ringed targets.</p>':''}
      <div class="observations">${rows.map((r,i)=>`<button data-observation="${r.id}"><span class="row-index">${i+1}</span>
-       <span>${esc(r.title)}<small>${esc(tools[r.kind])} · ${esc(labelOutcome(r))}</small></span>${icon('arrow',16)}</button>`).join('')||
+       <span>${esc(r.title)}<small>${esc(tools[r.kind])} · ${esc(labelOutcome(r))}</small></span>${icon('arrow',16)}</button>`).join('')||(total?'':
        `<p>Select a map tool, then click on the image to draw. Use the arrow keys and Enter for precise placement.</p>
-       <button id="start-line">${icon('line')}Measure a span</button>`}
+       <button id="start-line">${icon('line')}Measure a span</button>`)}
      ${scores.slice().reverse().map(c=>`<button data-observation="${c.id}">${icon('checks')}<span>Checkpoint differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}
      ${refs.slice().reverse().map(c=>`<button data-observation="${c.id}" data-reference>${icon('point')}<span>Private reference differences<small>${esc(c.reviewer)} · ${new Date(c.created).toLocaleDateString()}</small></span>${icon('arrow',16)}</button>`).join('')}</div>
+     ${alignmentLinks(alignments())}
      ${archived.length?`<details class="archive-list"><summary>Archived observations · ${archived.length}</summary>
      ${archived.map(r=>`<div class="section-line"><span>${esc(r.title)}<small>${esc(labelOutcome(r))}</small></span>
      <button data-restore="${r.id}">Restore</button></div>`).join('')}</details>`:''}
@@ -335,6 +351,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
       '<small>Add a surface to sample heights, or another flight for a side-by-side review.</small>'}</div>
      <button id="map-add-layer" class="wide">${icon('plus')}Add layer</button>`;
      act('map-add-layer',()=>add());act('start-line',()=>choose('line'));
+     bindAlignments(panel);
      offerRepeat(panel);
      panel.querySelectorAll<HTMLButtonElement>('[data-observation]').forEach(b=>b.onclick=()=>choose('records',b.dataset.observation));
      panel.querySelectorAll<HTMLButtonElement>('[data-restore]').forEach(b=>b.onclick=()=>run(async()=>{
@@ -444,14 +461,15 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const p=current!,layers=doc!.products.filter(q=>q.id!==p.id&&overlap(p,q));
    // Another date of the same kind of map is the usual comparison. Prefer the latest earlier one.
    const dated=layers.filter(q=>q.kind===p.kind&&q.date&&q.date!==p.date).sort((a,b)=>Number(b.date<p.date)-Number(a.date<p.date)||b.date.localeCompare(a.date));
-   panel.innerHTML=`<h2>Compare layers</h2><p>Swipe between flights or blend a georeferenced plan over the active map. Matching grid coordinates align the layers.</p>
-    ${layers.length?`<label>Overlay<select id="compare-layer">${options(allProducts(layers),dated[0]?.id)}</select></label>
+   const preferred=dated[0]||layers.find(q=>q.kind===p.kind);
+   panel.innerHTML=`<h2>Compare layers</h2><p>Swipe between flights or blend a plan over the active map. The display uses the saved grid coordinates.</p>
+    ${layers.length?`<label>Overlay<select id="compare-layer">${options(allProducts(layers),preferred?.id)}</select></label>
     <div class="mode-toggle"><button class="active" id="compare-swipe">Swipe</button><button id="compare-blend">Blend</button></div>
     <label><span id="compare-caption">Divider position</span><input type="range" id="compare-amount" min="0" max="100" value="50"></label>
     <div id="compare-detail"></div><p>Only overlapping layers in the same grid, realization and epoch are shown. Different color stretches may exaggerate apparent changes.</p>`:
     warning('No other compatible layer. Import an overlapping GeoTIFF with matching grid, realization and epoch.')}
     <button class="wide" id="compare-add">${icon('plus')}Add layer</button>
-    <small>Visual review only. Use Change with two referenced elevation surfaces to calculate quantities.</small>`;
+    <small>Swipe and blend are visual tools. Use Change with two referenced elevation surfaces to calculate quantities.</small>`;
    act('compare-add',()=>add());
    offerRepeat(panel);
    if(!layers.length)return;
@@ -481,9 +499,29 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const set=()=>{
      const q=product(val('compare-layer'))!,swipe=overlay?.swipe??true;
      overlay?.clear();overlay=new CompareLayer(cid,p,q,view!,fail);
+     const orthos=p.kind==='ortho'&&q.kind==='ortho';
+     const matches=()=>alignments().filter(r=>r.product.id===q.id||r.comparison.id===q.id);
      $('compare-detail').innerHTML=`<dl class="metric-rows">${item('Overlay · left',describe(q))}${item('Active map · right',describe(p))}</dl>
      ${q.kind!=='plan'?'<button id="layer-swap">Make overlay active</button>':''}
-     ${isSurface(q)?`<small>Overlay display · ${n(q.stretch[0][0])} to ${n(q.stretch[0][1])} ${q.frame.zUnit==='unknown'?'raw':'m'}</small>`:''}`;
+     ${isSurface(q)?`<small>Overlay display · ${n(q.stretch[0][0])} to ${n(q.stretch[0][1])} ${q.frame.zUnit==='unknown'?'raw':'m'}</small>`:''}
+     ${orthos?p.sha256===q.sha256?warning('These files have identical bytes. Choose a different orthomosaic.'):
+       `<div class="align-start"><button id="compare-align" class="wide primary">${icon('compare')}Check alignment</button>
+       <small>Mark the same features on both maps. Compare offsets and distances privately, without moving either map.</small></div>`:
+       p.kind==='ortho'?'<p>Choose a second orthomosaic to check alignment.</p>':''}
+     <div id="alignment-links">${alignmentLinks(matches())}</div>`;
+     bindAlignments(panel);
+     act('compare-align',()=>{
+       const state=doc!,button=$<HTMLButtonElement>('compare-align');
+       alignmentDialog(api,state,p,q,button,({observation,revision})=>{
+         if(doc!==state)return;
+         (state.alignments??=[]).push(observation);
+         state.revision=revision;
+         if(tool==='compare'&&button.isConnected){
+           $('alignment-links').innerHTML=alignmentLinks(matches());
+           bindAlignments(panel);
+         }
+       });
+     });
      act('layer-swap',()=>{current=q;reset();render();switchTool('compare');$<HTMLSelectElement>('compare-layer').value=p.id;
        $('compare-layer').dispatchEvent(new Event('change'));});
      mode(swipe);

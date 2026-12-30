@@ -8,6 +8,8 @@ The [verification record](VERIFICATION.md) holds the test counts, public reconst
 
 ## Source checks after beta.2
 
+On 30 December 2026, the [two-map Iuvanum comparison](VERIFICATION.md#two-mini-4-pro-maps-30-december-2026) distinguished eight large boards visible on both maps from the eight smaller targets in the survey. Use **Compare → Check alignment** for a private comparison of map features. Keep ground checks separate.
+
 On 29 December 2026, the Windows browser pass covered capture recovery, a two-date Change measurement, four practice targets, a reviewed client ZIP and synthetic route exports. The [verification record](VERIFICATION.md) separates these checks from installer and flight evidence. The Windows beta was reported to download and open successfully.
 
 The pinned CPU engine confirmed removal of canceled and completed tasks on a disposable public sample. A simulated lost confirmation after a real removal left the local originals restorable. The same trial exposed a mesh slowdown on low CPU budgets. See [live removal and CPU limits](VERIFICATION.md#live-removal-and-cpu-limits).

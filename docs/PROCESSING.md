@@ -187,6 +187,21 @@ A DSM can include objects, stockpiles and vegetation. A DTM depends on ground cl
 
 Use **Observations** to locate a saved item or reuse its outline on a compatible date. Moving vertices creates a new measurement when saved. The previous observation remains intact. Archive a superseded measurement to remove it from the current list. Restore the supporting stable patch before restoring any dependent changes.
 
+### Compare two orthomosaics
+
+In the source build, use **Compare → Check alignment** before interpreting a shift between maps. Try it on the two illustrated maps in the practice yard. No engine or survey register is needed.
+
+1. Open the first orthomosaic as the active map **A**. Choose a second orthomosaic as overlay **B**. For a different capture, use **Use another flight**. Check the map names, dates and coordinate references. Two unspecified epochs can match in the app even when the field references differ.
+2. Pick a fixed, well-defined feature such as the corner of a painted stripe on pavement. Avoid shadows, vegetation and objects that could move. Make a separate pick on each image. If the first click zooms in, click again after the detail loads. The arrow keys move the pointer and Enter places the mark.
+3. Enter a recognizable name. Check each center and any optional checkerboard or ring refinement. **Add feature** repeats the process. Spread the marks across the site and include long spans. Use the feature list to review or remove pairs before saving.
+4. Select **Save comparison**. Choose a feature in the results table to inspect both original locations. Reopen the saved result through **Observations** on either map. The recorded A and B stay in their original order. **Private JSON** contains locations, source identities and the original picks. Store it with the field records. Client reports exclude it.
+
+An east offset of +0.30 m means the feature lies 30 cm farther east in A. A single pair gives one local offset. Horizontal RMS combines the squared east and north differences across all pairs. Equal offsets can coexist with identical lengths.
+
+Two or more features also give distances between marks. A 10.20 m span in A and a 10.00 m span in B give a +2% change. Reversing the layers changes the denominator. Short spans amplify picking errors. Spans that share a point also share its errors. The app reports the observed differences without shifting, rotating or rescaling either map.
+
+Both maps can agree and still lie in the wrong place. To evaluate position on the ground, use independent checkpoints with a documented survey reference. The [Mini 4 Pro example](VERIFICATION.md#two-mini-4-pro-maps-30-december-2026) shows both comparisons and their limits.
+
 ### Volumes and repeat surveys
 
 1. Choose the appropriate surface for the observation date. Inspect the toe and avoid vehicles, standing water and vegetation. For absolute volume, use a defensible base and record how it was chosen.

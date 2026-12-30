@@ -8,6 +8,7 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 
 These changes are in the source build. The published beta.2 installers predate them.
 
+- **Map alignment.** In **Analyze → Compare**, choose two orthomosaics and select **Check alignment**. Inspect the same fixed features on both images, review their offsets and see whether lengths differ. Reopen the private record from either map. The app leaves both grids unchanged.
 - **Capture recovery.** Delete moves a capture out of the library. Restore brings it back. Erase is permanent. Check the folder, dates and ID before confirming. An interrupted erase stays visible for retry. The app checks for active and shared engine tasks before removing copies.
 - **Photo spacing.** Compare planned photo locations with nearby recorded positions and check estimated views of each target. A warning explains whole-second camera times. With a supported Phantom 4 RTK log, compare the recorded exposure intervals for the same photos.
 - **Moving captures.** The app checks the new copy before removing the old one. It preserves files from earlier interrupted moves and warns if cleanup could not finish.

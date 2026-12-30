@@ -16,6 +16,7 @@
 | Inspect site products | Independent GeoTIFF copies, native detail windows, swipe, plan blend, 3D terrain, draped imagery and visual contours | Measurement uses the projected raster. Full textured models and point clouds open in WebODM. |
 | Record quantities | Notes, lines, taped spans, profiles, area, fitted or level bases, volumes, material estimates, reusable shapes and archives | Grid lengths and sampled areas. Missing cells, assumed bases and bias affect the outcome. |
 | Review repeat flights | Separate date snapshots, stable-ground check, thresholds, signed changes and difference grids | Requires matching frames. No automatic horizontal or vertical adjustment. |
+| Compare two orthomosaics | In the source build, mark 1 to 32 shared features, inspect signed offsets and compare every span in a private record. | Two maps can share the same errors. The comparison cannot establish ground accuracy. |
 | Check positions | Withheld ID history, signed differences, residual diagram, separate sample sizes, limits, RMSE and omissions | Private reference comparisons remain separate. Neither is automatic certification. |
 | Deliver | Reviewed report, offline interactive HTML, selected CSV files, GeoPackage, optional rasters, US equivalents and SHA-256 | Explicit local files. Users control review, distribution, permission and retention. |
 

@@ -2,6 +2,43 @@
 
 The 2.1 beta checks come first. The 2.0 record follows.
 
+## Two Mini 4 Pro maps, 30 December 2026
+
+The same 36 downward photos of the [Iuvanum theater](https://doi.org/10.5281/zenodo.16902954) produced two 1 cm orthomosaics. The survey by Pepe, Dewedar and Palombo (2025, CC BY 4.0) included an eight-point coordinate file. This source-build replay used the saved outputs of the [December 23 reconstructions](#mini-4-pro-positions-with-and-without-control). It involved no new flight or adjustment.
+
+### Shared features on the two maps
+
+Eight large checkerboards appeared on both orthomosaics. Their layout did not match the survey file under any of the 40,320 assignments. The selected centers were kept as corresponding image features, labeled Board 1 to Board 8. They have no assigned survey coordinates.
+
+**Check alignment** compared the photo GPS map (A) with the map fitted to five controls (B). A lay farther east and north at all eight marks. Mean offsets were +1.737 m east and +1.942 m north. Horizontal RMS was 2.636 m and the largest offset was 3.145 m.
+
+All 28 distances between features were longer in A, by 3.788% to 4.463% relative to B. The median was +4.186%. The longest span on B measured 24.274 m there and 25.265 m on A. Several spans share each board. They do not represent 28 independent observations.
+
+### Small targets and the survey file
+
+The survey targets were smaller checkerboards on white. After inspecting the reference pattern, an experimental image search looked across both maps for two opposed dark sectors. The midpoint of their intensity centers provided each pick. The selected centers were recorded before assigning IDs. The five fitted locations were also compared with crops of the original photos.
+
+All 40,320 assignments were ranked separately on each map by the differences between interpoint distances and the survey layout. A common scale was allowed only for matching. The best RMS length differences were 0.019 m and 0.023 m. The next choices gave 1.023 m and 0.984 m. The comparison below uses the original grid coordinates with no fitted transformation.
+
+| Horizontal difference from the published survey | Photo GPS only | Five surveyed controls |
+|---|---:|---:|
+| Three targets withheld from the fit, RMSE | 2.530 m | 0.0243 m |
+| Largest difference among those three | 2.580 m | 0.0307 m |
+| Five locations used as control on B, RMSE | 2.532 m | 0.0276 m |
+| Median span difference across all eight small targets | +4.109% | −0.010% |
+
+T8, T13 and T16 stayed out of the reconstruction control file. Their coordinates helped identify the layout. This was an exploratory comparison with a known reference pattern. All points share one survey source and the three withheld points lie among the controls. A common survey error could remain hidden. The site is small and unusually detailed. These figures cannot predict a different flight's accuracy.
+
+The app saved four private reference records and no formal checkpoint results in this replay. The earlier 2.5 cm map measurement used separate picks. The new comparison did not evaluate height because the survey height reference remains unresolved.
+
+### Alignment software checks
+
+Separate Rasterio and NumPy calculations agreed with the authenticated API within 0.00000001 m on the signed offsets of the 16 small target picks and eight large feature pairs. All 28 large-board spans and their percentages matched. With the marks hidden, 70 displayed RGB samples from the two maps matched the source pixels after a keyboard pan.
+
+At 1,366, 830, 390 and 320 pixels, the local interface opened the saved comparison from both map orders, allowed native-resolution picking, preserved a canceled dismissal and reopened each new comparison. The desktop-width check verified the private JSON, delayed refinement, failed image and retry, and rejection of a simulated stale save. Another check held the save response open while Escape was pressed. The app saved one record. The product list, survey summary, private references, measurements and checks stayed unchanged. No external requests or page errors were observed.
+
+Synthetic tests covered unequal origins and resolutions, US survey feet, missing pixels, duplicate marks, sign reversal, span denominators, changed map bytes and private records passed to client delivery. The frontend built successfully. Windows ran 295 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 319 with one Windows-only skip. The four mutation suites caught 229 deliberate faults and retained all 46 unchanged controls.
+
 ## Control fit and delivered maps, 29 December 2026
 
 ### Wards Hill Quarry

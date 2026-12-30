@@ -57,7 +57,7 @@ The installers are unsigned, so Windows/macOS may require approval to open them.
 
 A Mini 4 Pro can produce detailed imagery. For a level site at 60 m, the 12 MP preset estimates 2.07 cm per pixel. A 50 cm target spans roughly 24 pixels. At 80% front overlap the nominal shot spacing is about 12.5 m. A two-second interval at 5 m/s travels 10 m. A five-second interval travels 25 m. Confirm your actual mode, timestamps and sharpness. These are planning estimates. Pixel size alone cannot tell you where a map lies on the ground.
 
-On one small public Mini 4 Pro sample, photo GPS alone left the map 2.5 m out horizontally and about 4 percent too large. Five surveyed boards brought three held-back boards within 2.5 cm horizontal RMSE. See the [limits of that test](docs/VERIFICATION.md).
+On one small public Mini 4 Pro site, three targets left out of the adjustment had a horizontal RMSE of 2.53 m on the photo GPS map and 2.43 cm on the map with five surveyed controls. The same images produced both maps. The target IDs were inferred from their layout. See [how the targets were identified and why the result is exploratory](docs/VERIFICATION.md#two-mini-4-pro-maps-30-december-2026).
 
 - **On a budget**, print the checkerboards, verify their size, record their IDs and tape several level spans. Use two-point lines to compare map lengths against measured spans. Allow for grid scale and slope. This checks local scale only.
 - **When a job needs reliable coordinates**, work with a qualified survey professional or use an appropriate corrected receiver and field procedure. Establish the horizontal frame and heights, check a known mark and reoccupy targets. Reserve independent checkpoints before fitting.
@@ -89,6 +89,7 @@ These historical WebODM views use [Piero Toffanin’s public Brighton Beach phot
 
 - Inspect maps at native resolution. Add notes, trace distances and areas, read profiles and explore terrain in 3D. Move vertices or reuse a compatible outline on a new date.
 - Measure above and below a fitted plane or explicit level. Compare dates on stable ground, then estimate cut and fill. Review missing data, signed differences, height sensitivity and any cost or density assumptions.
+- In the source build, choose [Compare → Check alignment](docs/PROCESSING.md#compare-two-orthomosaics). Mark the same features on two orthomosaics and inspect their offsets and the distances between them. This private comparison works without survey gear.
 - Compare marked targets against withheld points. Inspect signed offsets, worst errors, counts, omissions, bias and RMSE. Use a private reference comparison for uncertain points.
 - Review one map and selected observations in **Deliver**. Prepare a printable report, CSV tables, a GeoPackage and checksums. Add an offline interactive viewer, a second date, difference grids or a reviewed source GeoTIFF as needed. Keep private processing archives separate.
 

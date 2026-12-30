@@ -90,6 +90,8 @@ def assemble(atlas,body,verify=False):
                 layers[layer['id']]=layer
     for index,ident in enumerate(ids,1):
         row=survey.lookup(doc['measurements'],ident)
+        if row.get('kind') in ('alignment','reference'):
+            raise ValueError('Private comparisons cannot enter client measurements.')
         if row.get('archived'):
             raise ValueError('An archived measurement is unavailable for delivery.')
         if row.get('stableId') and row['stableId'] not in ids:
@@ -111,6 +113,8 @@ def assemble(atlas,body,verify=False):
         record=survey.lookup(doc['checks'],check_id)
         if record.get('kind')=='reference':
             raise ValueError('Private reference comparisons cannot enter client checkpoint reports.')
+        if record.get('kind')=='alignment':
+            raise ValueError('Private alignment comparisons cannot enter client checkpoint reports.')
         include(record)
         capture=atlas.owner.read(cid)
         book=atlas.owner.field.read(capture)
