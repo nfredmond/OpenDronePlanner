@@ -139,7 +139,9 @@ class FieldTests(unittest.TestCase):
         for item in v['running']:
             self.assertIsNone(item['elapsedSeconds'])
             self.assertNotIn('distance',item)
-            self.assertEqual(item['fromFirstM'], 0)
+            # The WGS 84 inverse on identical inputs can return a sub-nanometer
+            # distance on Apple Silicon. Keep the bound in meters.
+            self.assertAlmostEqual(item['fromFirstM'], 0, delta=1e-9)
         with self.assertRaisesRegex(ValueError,'identical'):
             phone_summary(csv, repeat=csv.replace('-121','-121.0'))
         with self.assertRaisesRegex(ValueError, '50,000'):
