@@ -59,6 +59,33 @@ SCRIPT=r"""
    state.ui.phone=slider.valueAsNumber===end&&initial===reading();
    await shot('phone');
    await click('#dialog-close');await until(()=>!select('#dialog').open);
+   state.stage='rehearsal';
+   const read=async path=>{
+     const r=await fetch('/api/'+path,{headers:{'X-ODP-Token':window.ODP_TOKEN}});
+     if(!r.ok)throw Error('Mission read failed');
+     return r.json();
+   };
+   const untouched=JSON.stringify(await read('draft'));
+   const coverageReady=()=>until(()=>select('#coverage-dialog[aria-busy="false"] #cv-summary strong')
+      &&select('#cv-map canvas')?.width>100&&select('#cv-map canvas')?.height>100);
+   const below=()=>select('#cv-summary strong').textContent;
+   const simulated=12.2.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+   await click('#flight-practice');await coverageReady();
+   if(below()!==simulated||select('#cv-geojson')||select('[data-locate]')||!select('[data-spot]'))
+     throw Error('Unexpected simulated gaps or geographic outputs');
+   await shot('rehearsal');
+   await click('#cv-before');
+   if(below()!=='0%')throw Error('Full grid comparison failed');
+   await click('#cv-current');await click('#cv-cross');await coverageReady();
+   if(below()!=='0%'||!select('#cv-cross').checked)throw Error('Second grid did not cover the synthetic gap');
+   const minimum=select('#cv-minimum');
+   minimum.value='20';minimum.dispatchEvent(new Event('input',{bubbles:true}));
+   await coverageReady();
+   await click('#cv-reset');await coverageReady();
+   if(below()!==simulated||minimum.value!=='3'||select('#cv-cross').checked)
+     throw Error('Rehearsal reset failed');
+   await click('#cv-close');await until(()=>!select('#coverage-dialog'));
+   state.ui.rehearsal=JSON.stringify(await read('draft'))===untouched;
    // Exercise the real planning actions before accepting any bundled analysis tools.
    state.stage='mission';
    const label='Synthetic survey · Do not fly';
@@ -76,11 +103,6 @@ SCRIPT=r"""
    await click('[data-tab=library]');await click('#save-library');
    await available('[data-load]');
    await until(()=>!!select('[data-draft=saved]'));
-   const read=async path=>{
-     const r=await fetch('/api/'+path,{headers:{'X-ODP-Token':window.ODP_TOKEN}});
-     if(!r.ok)throw Error('Mission read failed');
-     return r.json();
-   };
    const original=(await read('library')).missions[0],draft=await read('draft');
    if(!original||draft?.id!==original.id||draft?.name!==label||!draft.home||draft.shapes.length!==1||
       draft.points.length!==count()||JSON.stringify(original.points)!==JSON.stringify(draft.points))
@@ -93,6 +115,21 @@ SCRIPT=r"""
    await click('[data-tab=points]');
    state.ui.mission=true;
    await shot('mission');
+   state.stage='coverage';
+   const savedDraft=JSON.stringify(await read('draft'));
+   await click('#review-coverage');await coverageReady();
+   if(select('#cv-title').textContent!=='Planned coverage'||select('#cv-before')||select('#cv-camera'))
+     throw Error('Unexpected planned coverage layer');
+   const threshold=select('#cv-minimum');
+   threshold.value='20';threshold.dispatchEvent(new Event('input',{bubbles:true}));
+   await coverageReady();
+   await click('[data-spot]');
+   if(!select('[data-locate]')||!select('#cv-geojson')||select('#cv-sample').hidden)
+     throw Error('Area inspection failed');
+   await shot('coverage');
+   await click('[data-locate]');await available('.coverage-pin');await click('.leaflet-popup-close-button');
+   await until(()=>!select('.coverage-pin'));
+   state.ui.coverage=JSON.stringify(await read('draft'))===savedDraft;
    await click('[data-tab=review]');await available('#export-project');
    for(const id of ['controller','send-plan','restore','reset-slot']){
      if(!!select('#'+id)===!!status.preview)throw Error('Unexpected controller controls');
@@ -231,7 +268,7 @@ class LaunchCheck:
                     self.finish('UI step failed')
                     return
                 if name:=state.get('snapshot'):
-                    if name not in ('phone','mission','process','map','terrain','profile','handoff'):
+                    if name not in screenshots({'webgl2':True}):
                         self.finish('Unknown screenshot')
                         return
                     if (state['pid']!=os.getpid() or Path(state['root']).resolve()!=self.root.resolve()
