@@ -86,14 +86,25 @@ if __name__=='__main__':
     app=QApplication(sys.argv); app.setDesktopFileName('opendroneplanner')
     app.setApplicationName('OpenDronePlanner')
     app.setApplicationVersion(VERSION)
+    preview=os.environ.get('ODP_PREVIEW')=='1'
+    if preview:
+        from study import check_preview_folder
+        try:
+            check_preview_folder(DATA,lock_only=True)
+        except (ValueError,OSError) as error:
+            QMessageBox.warning(None,'Preview data unavailable',str(error))
+            sys.exit(1)
     DATA.mkdir(parents=True,exist_ok=True)
     lock=QLockFile(str(DATA/'desktop.lock'))
     if not lock.tryLock(100):
         QMessageBox.information(None,'OpenDronePlanner','OpenDronePlanner is already open. Select it on the taskbar.'); sys.exit(0)
     try:
         try:
-            service=start(offline='--offline' in sys.argv,preview=os.environ.get('ODP_PREVIEW')=='1')
+            service=start(offline='--offline' in sys.argv,preview=preview)
         except (ValueError,OSError) as error:
+            if preview:
+                QMessageBox.warning(None,'Preview data unavailable',str(error))
+                sys.exit(1)
             if os.environ.get('ODP_STUDY')!='1' and not (DATA/'study.json').exists():
                 raise
             QMessageBox.warning(None,'Study library unavailable',

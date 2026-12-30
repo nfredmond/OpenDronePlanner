@@ -38,6 +38,8 @@ def validate(directory, version, revision):
         ui = record['ui']
         if record.get('preview') is not False:
             raise ValueError(f'A local preview or unidentified build cannot be released for {target}.')
+        if record.get('studyBundle') is not False:
+            raise ValueError(f'A study bundle or unidentified build cannot be released for {target}.')
         if (record.get('passed') is not True or record.get('portClosed') is not True
                 or record.get('stage') != 'complete' or record.get('error')
                 or not complete(ui)):

@@ -40,6 +40,7 @@ function handle(fn:()=>Promise<void>|void){return ()=>{try{Promise.resolve(fn())
 let cameras:Record<string,Camera>={};
 let defaults:Settings={},profile:Profile|null=null;
 let m:Mission;let saving=false;let tab='plan';let report:Report|null=null;
+let localPreview=false;
 let tool='select';let drawing:Coord[]=[];let shapeIndex=-1;let selected=new Set<number>();let history:Mission[]=[];let future:Mission[]=[];
 let renderedTab='';
 let library:Library={missions:[],presets:[]};let unit=localStorage.getItem('odp-units')||'m';let reviewSequence=0;
@@ -285,7 +286,8 @@ function renderPanel(){
  <button id="export-split" class="wide ${tooMany||overBudget?'primary':''}" style="margin-top:8px" ${blocked?'disabled':''}>Split into battery-sized flights</button></div>
  <details ${m.profile?'':'open'}><summary>Project and route files</summary><div class="grid"><button id="export-project">ODP project</button><button id="export-geojson">GeoJSON</button><button id="export-csv">Waypoint CSV</button><button id="export-kml">Route KML</button><button id="print">Field brief</button></div></details>
  <details open><summary>Field checks & assumptions</summary><div>${report?.warnings.map(w=>`<div class="subtle">• ${esc(w)}</div>`).join('')||''}<label class="check"><input type="checkbox">Airspace, site permission and weather checked</label><label class="check"><input type="checkbox">Trees, wires, people and takeoff clearance checked</label><label class="check"><input type="checkbox">Route, heights, camera and end action checked in DJI Fly</label></div></details>
- <details><summary>Connected controller</summary><div><p>Replaces the remembered DJI Fly slot, after making a backup. Keep USB connected until readback completes.</p><button id="controller" class="wide">Check connected controller</button><div id="controller-status" class="subtle"></div><button id="send-plan" class="primary wide" style="margin-top:8px" ${report?.errors.length?'disabled':''}>Send this planned mission</button>${m.sourceOriginal?'<button id="send-original" class="wide" style="margin-top:8px">Send original imported KMZ unchanged</button>':''}<button id="restore" class="wide" style="margin-top:8px">Restore original controller flight</button><button id="reset-slot" class="wide" style="margin-top:8px">Choose another saved slot next time</button></div></details>
+ ${localPreview?'<p class="hint">Local preview · Controller access is off. Keep practice files away from aircraft.</p>':`
+ <details><summary>Connected controller</summary><div><p>Replaces the remembered DJI Fly slot, after making a backup. Keep USB connected until readback completes.</p><button id="controller" class="wide">Check connected controller</button><div id="controller-status" class="subtle"></div><button id="send-plan" class="primary wide" style="margin-top:8px" ${report?.errors.length?'disabled':''}>Send this planned mission</button>${m.sourceOriginal?'<button id="send-original" class="wide" style="margin-top:8px">Send original imported KMZ unchanged</button>':''}<button id="restore" class="wide" style="margin-top:8px">Restore original controller flight</button><button id="reset-slot" class="wide" style="margin-top:8px">Choose another saved slot next time</button></div></details>`}
 `;
  }
  if(tab==='library'){
@@ -445,6 +447,7 @@ async function init(){
    mountStudy(api,status.study);
    return;
  }
+ localPreview=!!status.preview;
  mountProcessing(api,()=>clone(m),(review)=>{tab=review?'review':'plan';renderPanel();setTimeout(()=>map.invalidateSize(),0);});
  setBackground(status.maps);cameras=status.cameras;defaults=status.defaults;profile=await api<Profile|null>('profile');
  m=base();

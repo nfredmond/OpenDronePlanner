@@ -2,8 +2,9 @@
 from pathlib import Path
 import subprocess
 import sys
-from build_support import VERSION, bundle_options, notices
+from build_support import VERSION, bundle_options, notices, protect_preview_data
 ROOT=Path(__file__).resolve().parents[1]
+protect_preview_data(ROOT)
 if '--preview' in sys.argv and '--study' in sys.argv:
     raise SystemExit('Choose either a planner preview or a study library.')
 if sys.platform=='darwin':

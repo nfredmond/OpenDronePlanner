@@ -34,8 +34,10 @@ class StudyHookTests(unittest.TestCase):
             exe = str(root/'Portable study/Application/OpenDronePlanner.exe')
             data = str(root/'Synthetic test data')
             with (patch.object(sys,'executable',exe), patch.object(sys,'argv',[exe]),
-                  patch.dict(os.environ,ODP_STUDY='0',ODP_LOCAL_MAPS='0',ODP_DATA_DIR=data)):
+                  patch.dict(os.environ,ODP_STUDY='0',ODP_LOCAL_MAPS='0',ODP_DATA_DIR=data,ODP_PREVIEW='1')):
                 runpy.run_path(str(HOOK))
+                self.assertNotIn('ODP_PREVIEW',os.environ)
+                self.assertEqual(os.environ['ODP_STUDY_BUILD'],'1')
                 self.assertEqual(Path(os.environ['ODP_DATA_DIR']),(root/'Portable study/Library').resolve())
                 self.assertEqual(os.environ['ODP_LOCAL_MAPS'],'1')
                 self.assertEqual(os.environ['ODP_STUDY'],'1')
@@ -43,6 +45,7 @@ class StudyHookTests(unittest.TestCase):
                   patch.dict(os.environ,ODP_STUDY='1',ODP_DATA_DIR=data,ODP_LOCAL_MAPS='1')):
                 runpy.run_path(str(HOOK))
                 self.assertNotIn('ODP_STUDY',os.environ)
+                self.assertEqual(os.environ['ODP_STUDY_BUILD'],'1')
                 self.assertEqual(os.environ['ODP_DATA_DIR'],data)
                 self.assertEqual(os.environ['ODP_LOCAL_MAPS'],'1')
             self.assertEqual(list(root.iterdir()),[])

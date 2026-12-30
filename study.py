@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import stat
 
-from storage import CID, Storage, directory, plain
+from storage import CID, Storage, directory, plain, tree_size
 import survey
 from transfer import read_json
 
@@ -19,13 +19,56 @@ POST = frozenset('/api/processing/' + op for op in (
 ))
 
 
+def check_preview_folder(root, *, lock_only=False):
+    """Check before taking the desktop lock, then check all existing files before writes."""
+    try:
+        info = plain(root)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError('Preview data must be a folder next to the application.')
+    if lock_only:
+        try:
+            plain(root/'desktop.lock')
+        except FileNotFoundError:
+            pass
+    else:
+        # The storage walker checks links before descending, including browser data.
+        tree_size(root)
+
+
 class LocalStorage(Storage):
     """An isolated copy must never open folders connected in the ordinary planner."""
     def load(self):
+        # A drive or directory may have been replaced since the window opened.
+        for folder in (self.default.parent.parent,self.default.parent,self.default):
+            if not directory(folder):
+                break
         return dict(active='default', places=[])
 
     def command(self, body):
         raise ValueError('Use the installed app to connect storage folders.')
+
+    def records(self):
+        for folder in self.folders():
+            if not directory(folder):
+                continue
+            for capture in folder.iterdir():
+                if not CID.fullmatch(capture.name) or not directory(capture):
+                    continue
+                record = capture/'capture.json'
+                try:
+                    info = plain(record)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    yield record
+
+    def path(self, cid):
+        path = super().path(cid)
+        if not directory(path):
+            raise ValueError('The local capture is no longer available.')
+        return path
 
 
 class StudyStorage(LocalStorage):

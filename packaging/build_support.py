@@ -10,6 +10,16 @@ sys.path.insert(0, str(ROOT))
 from app_version import VERSION
 
 
+def protect_preview_data(root):
+    """PyInstaller replaces an old distribution before collecting the next build."""
+    for folder in (root/'dist/OpenDronePlanner', root/'dist/OpenDronePlanner.app/Contents/MacOS'):
+        try:
+            (folder/'Preview data').lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError(f'Saved preview data in {folder}. Move the whole preview folder to a safe location before rebuilding.')
+
+
 def check_version(tag=None):
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?', VERSION):
         raise ValueError('Use a three-part release version or a numbered beta or rc.')

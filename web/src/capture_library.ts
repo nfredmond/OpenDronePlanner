@@ -60,11 +60,11 @@ export function bindLibrary(entries:Entry[],state:State){
  list.onscroll=()=>{state.place=list.scrollTop;};
 }
 
-export function welcome(hasCaptures:boolean){
+export function welcome(hasCaptures:boolean,preview=false){
  return `<div class="capture-welcome"><section class="capture-intro">
    <div><span class="eyebrow">LOCAL PHOTOGRAMMETRY</span>
    <h1>${hasCaptures?'Open a capture to continue.':'Start with your flight photos.'}</h1>
-   <p>${hasCaptures?'Choose a saved flight from the library, or collect a new set of images.':'Create a capture, review your photos and mark surveyed targets before you reconstruct a map.'}</p>
+   <p>${preview?'Open a copy of your photos for inspection, or try a finished map under Analyze. This preview keeps its own library.':hasCaptures?'Choose a saved flight from the library, or collect a new set of images.':'Create a capture, review your photos and mark surveyed targets before you reconstruct a map.'}</p>
    <div class="studio-actions"><button class="primary" id="new-photo-set">${icon('plus')}New photo set</button>
      <button id="go-analyze">${icon('analyze')}Open a finished map</button></div></div>
    <svg viewBox="0 0 380 292" aria-hidden="true" class="survey-illustration">
@@ -84,11 +84,13 @@ export function welcome(hasCaptures:boolean){
    <div class="welcome-features">
      <article>${icon('photo',23)}<b>Review the flight</b><p>Check detail at full resolution. Keep blurry and duplicate photos out of a run without deleting originals.</p></article>
      <article>${icon('checks',23)}<b>Separate control and checks</b><p>Mark control in the photos. Reserve independent targets to evaluate the finished map.</p></article>
-     <article>${icon('process',23)}<b>Build maps and surfaces</b><p>Reconstruct in WebODM. Save local layers to inspect terrain, compare flights and deliver reports.</p></article>
+     ${preview?`<article>${icon('analyze',23)}<b>Try the practice site</b><p>Choose Analyze, then Open practice site to measure a pile and compare two dates.</p></article>`:
+       `<article>${icon('process',23)}<b>Build maps and surfaces</b><p>Reconstruct in WebODM. Save local layers to inspect terrain, compare flights and deliver reports.</p></article>`}
    </div>
+   ${preview?'<p class="subtle">Captures stay in Preview data beside the app. Use the installed planner to connect other drives or run a reconstruction.</p>':`
    <p class="subtle">Only reconstruction requires Docker. You can import and analyze existing maps without starting the engine.</p>
    <p class="capture-links"><a href="https://docs.docker.com/get-started/get-docker/" target="_blank" rel="noreferrer">Install Docker ↗</a>
-   <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" target="_blank" rel="noreferrer">Optional NVIDIA setup ↗</a></p></div>`;
+   <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html" target="_blank" rel="noreferrer">Optional NVIDIA setup ↗</a></p>`}</div>`;
 }
 
 export function practiceSite(entry:Entry,actions=''){

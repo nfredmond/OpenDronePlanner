@@ -26,7 +26,9 @@ Use a separate preview to try new planner and analysis tools without changing an
 
 The preview opens with local backgrounds, controller access disabled and no processing engine. It ignores added drive settings and keeps captures in its own folder. Use **Plan → Check phone GPS scatter**, import a copy of a photo set for inspection or open **Analyze → Open practice site**. The app can still export local files. Keep trial plans and exports away from aircraft. To run a reconstruction, use the regular app.
 
-The preview and study build options are mutually exclusive. Both require a separate empty data folder for the synthetic launch test. A preview launch record cannot qualify a public installer for release.
+Keep **Preview data** in its original location inside the portable folder. The preview checks for links and junctions at startup and refuses to follow redirected capture folders. If you opened the app directly in the build output, rebuilding stops to protect your work. Close the app and move the entire preview folder outside `dist` before rebuilding.
+
+The preview and study build options are mutually exclusive. Both require a separate empty data folder for the synthetic launch test. The release collector requires explicit `false` values for both `preview` and `studyBundle` in every launch record.
 
 ## Portable study library
 

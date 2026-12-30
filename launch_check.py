@@ -43,15 +43,20 @@ SCRIPT=r"""
    await click('#guide-close');await until(()=>!select('#guide-topic'));
    state.stage='phone';
    await click('#phone-scout');await click('#visit-example');await available('#visit-sample');
-   const slider=select('#visit-sample'),initial=select('#visit-reading').textContent;
+   const slider=select('#visit-sample'),reading=()=>select('#visit-reading b').textContent;
+   const meters=value=>value.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' m';
+   const initial=reading();
    const end=slider.valueAsNumber;
    if(!select('.visit-offset')||!select('.visit-return')||end<2||select('#visit-csv').value)
      throw Error('Synthetic phone visits unavailable');
-   await click('#visit-back');
-   if(slider.valueAsNumber!==end-1||initial===select('#visit-reading').textContent)
-     throw Error('Running mean did not change');
+   slider.value='0';slider.dispatchEvent(new Event('input',{bubbles:true}));
+   if(initial!==meters(2.39)||reading()!==meters(2.52)||!select('#visit-back').disabled)
+     throw Error('Unexpected first or last running distance');
    await click('#visit-next');
-   state.ui.phone=slider.valueAsNumber===end&&initial===select('#visit-reading').textContent;
+   if(slider.valueAsNumber!==1)throw Error('Running mean step failed');
+   slider.value=String(end-1);slider.dispatchEvent(new Event('input',{bubbles:true}));
+   await click('#visit-next');
+   state.ui.phone=slider.valueAsNumber===end&&initial===reading();
    await shot('phone');
    await click('#dialog-close');await until(()=>!select('#dialog').open);
    // Exercise the real planning actions before accepting any bundled analysis tools.
@@ -88,6 +93,10 @@ SCRIPT=r"""
    await click('[data-tab=points]');
    state.ui.mission=true;
    await shot('mission');
+   await click('[data-tab=review]');await available('#export-project');
+   for(const id of ['controller','send-plan','restore','reset-slot']){
+     if(!!select('#'+id)===!!status.preview)throw Error('Unexpected controller controls');
+   }
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
@@ -252,7 +261,7 @@ class LaunchCheck:
         passed=(not error and self.state.get('version')==VERSION and complete(ui)
                 and sorted(self.screens)==sorted(screenshots(ui)))
         report=dict(passed=passed,port=self.service.server_port,platform=sys.platform,ui=ui,version=VERSION,
-                    preview=self.service.preview,
+                    preview=self.service.preview,studyBundle=os.environ.get('ODP_STUDY_BUILD')=='1',
                     machine=platform.machine().lower(),
                     screenshots=self.screens,stage=self.state['stage'],error=error)
         self.output.write_text(json.dumps(report,indent=2),encoding='utf8')

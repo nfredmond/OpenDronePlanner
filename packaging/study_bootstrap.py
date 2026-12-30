@@ -3,7 +3,9 @@ import os
 from pathlib import Path
 import sys
 
-# The standard launch test has its own empty library, verified in desktop.py.
+# Keep the bundle identity even when the launch test uses an empty library.
+os.environ['ODP_STUDY_BUILD'] = '1'
+os.environ.pop('ODP_PREVIEW', None)
 if '--self-test' in sys.argv:
     os.environ.pop('ODP_STUDY', None)
 else:

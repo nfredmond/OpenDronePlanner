@@ -12,6 +12,7 @@ import io
 import json
 import mimetypes
 import os
+import re
 import secrets
 import threading
 import time
@@ -40,6 +41,7 @@ class Service(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=64
     def __init__(self,port=0,offline=False,*,preview=False):
+        if preview:study.check_preview_folder(DATA)
         self.study=study.load(DATA)
         self.preview=preview and not self.study
         self.token=secrets.token_urlsafe(32); self.offline=offline or bool(self.study) or self.preview; self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
@@ -208,16 +210,28 @@ class Handler(BaseHTTPRequestHandler):
         target=(asset_root/('index.html' if path=='/' else path.lstrip('/'))).resolve()
         if not target.is_relative_to(asset_root) or not target.is_file(): return self.respond({'error':'Not found'},404)
         return self.respond(target.read_bytes(),mime=mimetypes.guess_type(target)[0] or 'application/octet-stream')
+    def refuse_local_action(self,message):
+        # An unread POST body can cause Windows to reset a loopback connection
+        # before the caller receives the refusal. Consume small JSON bodies only.
+        lengths=self.headers.get_all('Content-Length',[])
+        if (not self.headers.get('Transfer-Encoding') and len(lengths)==1
+                and re.fullmatch('[0-9]{1,5}',lengths[0]) and int(lengths[0])<=65536):
+            self.rfile.read(int(lengths[0]))
+        return self.respond({'error':message},403)
+
     def do_POST(self):
         if self.server.stop_event.is_set():
             return self.respond({'error':'The planner is closing.'},503)
         if not self.authorized(): return self.respond({'error':'Session token or origin invalid'},403)
         if self.server.study and urlsplit(self.path).path not in study.POST:
-            return self.respond({'error':study.NOTICE},403)
+            return self.refuse_local_action(study.NOTICE)
+        if self.server.preview and urlsplit(self.path).path in (
+                '/api/controller','/api/transfer','/api/restore','/api/reset-slot'):
+            return self.refuse_local_action('Controller access is disabled in the local preview.')
         if self.server.preview and urlsplit(self.path).path in (
                 '/api/processing/start','/api/processing/stop','/api/processing/open',
                 '/api/processing/submit','/api/processing/control'):
-            return self.respond({'error':self.server.processing.message},403)
+            return self.refuse_local_action(self.server.processing.message)
         if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1:
             return self.respond({'error':'A single content length is required.'},400)
         try:

@@ -55,7 +55,7 @@ Confirm the root and PID from `/api/status` against the process listening on the
 
 ### Local preview
 
-The optional Windows preview reports `preview: true` and `offline: true` in `GET /api/status`. It fixes the background to local maps and uses an isolated data folder. The processing status also returns `preview: true`. Starting, stopping or opening WebODM, submitting a reconstruction and controlling jobs return HTTP 403. Storage requests to add, browse, choose, move to or forget other folders are unavailable. Normal capture import, phone checks and local map analysis remain available.
+The optional Windows preview reports `preview: true` and `offline: true` in `GET /api/status`. It fixes the background to local maps and uses an isolated data folder. The processing status also returns `preview: true`. Controller discovery, transfer, restore and slot reset requests return HTTP 403 before invoking controller operations. Starting, stopping or opening WebODM, submitting a reconstruction and controlling jobs also return HTTP 403. Storage requests to add, browse, choose, move to or forget other folders are unavailable. Normal capture import, phone checks and local map analysis remain available.
 
 ### Study libraries
 

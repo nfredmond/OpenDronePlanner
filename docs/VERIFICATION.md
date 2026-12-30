@@ -2,6 +2,14 @@
 
 The latest source checks come first. The published beta and 2.0 records follow.
 
+## Windows planner preview, 30 December 2026
+
+Isolated browser checks opened the local preview and regular planner through the root page at widths of 1,366, 830, 390 and 320 pixels. Each check verified the service root, listening process and port closure. Both interfaces showed the synthetic running distance changing from 2.52 m to 2.39 m and opened the practice map with four observations. The preview omitted controller actions, engine startup, Docker setup and added drives. The regular planner retained those controls. The checks made no external requests and did not operate a controller or processing engine.
+
+Synthetic Windows junctions redirected the data root, the captures folder or an individual capture. The preview rejected the redirected paths and left the outside test files unchanged. A separate assembly test checked that a saved preview project blocks a rebuild. The release collector rejected preview and study records. Two groups of refused API requests passed 12 consecutive runs each after the service began reading small requests before returning an error.
+
+The Windows suite ran 320 tests. One macOS resource-link test required privileges unavailable on the Windows test machine and was skipped. Linux-specific transfer tests run separately in GitHub checks. These results do not establish aircraft behavior or survey accuracy.
+
 ## Phone scouting, 30 December 2026
 
 In the source build, two synthetic ten-minute visits contain 601 readings each. The first mean differed by 2.39 m from the known point while the 95th percentile of distances from that mean was 0.27 m. The two means differed by 0.11 m. Both visits include an intentional shared offset. These values illustrate a measurement issue. They do not characterize any phone or receiver.

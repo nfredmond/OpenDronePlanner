@@ -102,7 +102,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   cleanup?.();cleanup=undefined;
   root.innerHTML=`${library(captures,selected?.id||'',filters,engine?.preview?[]:engine?.storage,unavailable,deleted)}<main class="capture-main">
    ${settings.bar(engine)}<div id="processing-message" class="processing-message" role="status"></div>
-   ${practice?practiceSite(practice,deleteForm()):selected?detail():welcome(!!captures.length)}</main>
+   ${practice?practiceSite(practice,deleteForm()):selected?detail():welcome(!!captures.length,engine?.preview)}</main>
    ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.mrk,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
   if(selected&&stage==='outputs'){

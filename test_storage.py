@@ -14,6 +14,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import storage
+import server
+import study
 import test_server
 from processing import EngineError, Processing
 from storage import BIN, FOLDER, MARKER
@@ -39,6 +41,65 @@ class StorageCase(unittest.TestCase):
             subprocess.run(['cmd.exe','/d','/c','mklink','/J',str(path),str(target)],check=True,capture_output=True)
         else:
             path.symlink_to(target,target_is_directory=True)
+
+
+class PreviewTests(StorageCase):
+    def setUp(self):
+        super().setUp()
+        self.root = self.base/'Preview data'
+        self.outside = self.drive/'synthetic.txt'
+        self.outside.write_bytes(b'Synthetic outside file')
+        data = patch.object(server, 'DATA', self.root)
+        data.start()
+        self.addCleanup(data.stop)
+
+    def check_outside(self):
+        self.assertEqual(list(self.drive.iterdir()), [self.outside])
+        self.assertEqual(self.outside.read_bytes(), b'Synthetic outside file')
+
+    def start_preview(self):
+        app = server.start(preview=True)
+        self.addCleanup(app.server_close)
+        self.addCleanup(app.shutdown)
+        return app.processing
+
+    def test_redirected_root_precedes_desktop_lock(self):
+        self.link(self.root, self.drive)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            study.check_preview_folder(self.root, lock_only=True)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            self.start_preview()
+        self.check_outside()
+
+    def test_redirected_capture_folder_precedes_startup_writes(self):
+        folder = self.root/'processing'/'captures'
+        folder.parent.mkdir(parents=True)
+        self.link(folder, self.drive)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            self.start_preview()
+        self.assertFalse((self.root/'missions').exists())
+        self.check_outside()
+
+    def test_redirected_capture_folder_after_startup(self):
+        preview = self.start_preview()
+        self.link(self.root/'processing'/'captures', self.drive)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            preview.create(dict(name='Synthetic preview'))
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            preview.captures()
+        self.check_outside()
+
+    def test_redirected_capture_after_startup(self):
+        preview = self.start_preview()
+        folder = self.root/'processing'/'captures'
+        folder.mkdir()
+        cid = '1'*32
+        self.link(folder/cid, self.drive)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            preview.capture_path(cid)
+        with self.assertRaisesRegex(ValueError, 'link or junction'):
+            preview.captures()
+        self.check_outside()
 
 
 class PlaceTests(StorageCase):

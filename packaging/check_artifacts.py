@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 
-from build_support import check_version
+from build_support import check_version, protect_preview_data
 from release import collect, PLATFORMS, validate
 
 
@@ -23,7 +23,7 @@ class AssemblyTests(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
             record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
-                          passed=True, portClosed=True, stage='complete', synthetic=True, preview=False,
+                          passed=True, portClosed=True, stage='complete', synthetic=True, preview=False, studyBundle=False,
                           ui=dict(plan=True,guide=True,phone=True,mission=True,process=True,analyze=True,measure=True,reopen=True,
                                   export=True,viewer=True,webgl2=False),
                           screenshots=['phone','mission','process','map','profile','handoff'])
@@ -33,6 +33,19 @@ class AssemblyTests(unittest.TestCase):
                 (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
             (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
             self.record,self.report = record,report
+
+    def test_rebuild_preserves_preview_projects(self):
+        for relative in ('dist/OpenDronePlanner', 'dist/OpenDronePlanner.app/Contents/MacOS'):
+            with self.subTest(folder=relative):
+                root = self.root/relative.split('/')[-1]
+                protect_preview_data(root)
+                data = root/relative/'Preview data'
+                saved = data/'missions'/'synthetic.json'
+                saved.parent.mkdir(parents=True)
+                saved.write_bytes(b'{"name":"Synthetic preview project"}')
+                with self.assertRaisesRegex(ValueError, 'Saved preview data'):
+                    protect_preview_data(root)
+                self.assertEqual(saved.read_bytes(), b'{"name":"Synthetic preview project"}')
 
     def test_checked_assets_only(self):
         out = self.root/'scratch'
@@ -50,10 +63,11 @@ class AssemblyTests(unittest.TestCase):
             collect(self.inputs,out,self.version,self.rev)
 
     def test_block_preview_and_incomplete_phone_check(self):
-        for marker in (True, None, 0):
-            self.report.write_text(json.dumps(dict(self.record,preview=marker)))
-            with self.assertRaisesRegex(ValueError,'preview'):
-                validate(self.inputs,self.version,self.rev)
+        for key,error in (('preview','preview'),('studyBundle','study bundle')):
+            for marker in (True, None, 0):
+                self.report.write_text(json.dumps(self.record|{key:marker}))
+                with self.assertRaisesRegex(ValueError,error):
+                    validate(self.inputs,self.version,self.rev)
         self.record['ui']['phone']=False
         self.report.write_text(json.dumps(self.record))
         with self.assertRaisesRegex(ValueError,'Incomplete desktop checks'):

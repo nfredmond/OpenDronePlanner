@@ -15,6 +15,7 @@ TIMING = 'test_exposure_log.TimingTests.'
 ALIGN = 'test_map_alignment.AlignmentTests.'
 RASTER = 'test_raster_bytes.VerifiedRasterTests.'
 STUDY = 'test_study.StudyTests.'
+PREVIEW = 'test_storage.PreviewTests.'
 
 
 def group(file, baseline, cases):
@@ -26,6 +27,12 @@ def group(file, baseline, cases):
 
 if __name__ == '__main__':
     run_probes([
+        *group('study.py', 'test_storage.PreviewTests', [
+            ('skip checking the existing preview library', 'tree_size(root)', 'pass',
+             PREVIEW+'test_redirected_capture_folder_precedes_startup_writes'),
+            ('skip checking capture folders after launch', 'self.default.parent,self.default):', 'self.default.parent):',
+             PREVIEW+'test_redirected_capture_folder_after_startup'),
+        ]),
         *group('study.py', 'test_study', [
             ('ignore a missing portable library', "not marker.is_symlink() and os.environ.get('ODP_STUDY') != '1'",
              "not marker.is_symlink()", STUDY+'test_invalid_manifest_and_settings'),
@@ -44,7 +51,9 @@ if __name__ == '__main__':
         *group('server.py', STUDY+'test_isolated_without_launcher', [
             ('allow controller access in preview', 'bool(self.study) or self.preview; self.jobs', 'bool(self.study); self.jobs',
              STUDY+'test_planner_preview'),
-            ('allow preview engine requests', 'self.server.preview and urlsplit(self.path).path in (', 'False and urlsplit(self.path).path in (',
+            ('enable the preview transfer route', "'/api/controller','/api/transfer','/api/restore'", "'/api/controller','/api/restore'",
+             STUDY+'test_planner_preview'),
+            ('allow preview engine requests', "'/api/processing/start','/api/processing/stop','/api/processing/open'", "'/api/processing/stop','/api/processing/open'",
              STUDY+'test_planner_preview'),
             ('browse storage from preview', "self.server.preview and body.get('op') not in", "False and body.get('op') not in",
              STUDY+'test_planner_preview'),
