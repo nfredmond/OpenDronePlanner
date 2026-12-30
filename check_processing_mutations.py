@@ -17,6 +17,9 @@ CASES=[
  ('worker memory cap',"'mem_limit':f'{memory}m'","'mem_limit':'16g'",False),
  ('worker swap headroom',"'memswap_limit':f'{memory+engine_budget.SWAP_MIB}m'","'memswap_limit':f'{memory*2}m'",False),
  ('stop during pending action',"or t.get('pending_action') is not None","or False",False),
+ ('skip final activity check',"self._require_idle()\n                    if self.compose_path.exists()", "if self.compose_path.exists()",False),
+ ('ignore unreadable task page',"raise ValueError('WebODM returned an unreadable results page. Check active work before retrying.')","return",False),
+ ('accept a partial engine',"missing=ENGINE_SERVICES-running","missing=set()",False),
  ('mesh wait policy',"'OMP_WAIT_POLICY':'PASSIVE'","'OMP_WAIT_POLICY':'ACTIVE'",False),
  ('reconnected budget',"int(node.get('cpus',self.config['threads']))","int(body['threads'])",False),
  ('portable file names',"raise ValueError('Invalid file name.')\n    return value","pass\n    return value",False),
@@ -28,7 +31,7 @@ CASES=[
  ('failed startup cleanup',"if started_here:","if False:",False),
  ('later pages',"if not link:return","return",False),
  ('pagination host',"if parsed.netloc and parsed.netloc!=f'127.0.0.1:{self.port}':","if False:",False),
- ('uploads while busy',"if not self.ready or self.active():return False\n            self.compose('exec'","if not self.ready:return False\n            self.compose('exec'",False),
+ ('uploads while busy',"if not self.ready or self.active():return False","if not self.ready:return False",False),
  ('chunked uploads',"'-name','tmp*.upload'","'-name','*'",False),
  ('fresh uploads',"'-mmin','+5'","'-mmin','+0'",False),
  ('cleanup after a run',"if any(r['id'] in waiting and","if any(False and",False),
@@ -38,6 +41,12 @@ CASES=[
 if __name__=='__main__':
     run_probes([(name,'processing.py',old,new,'test_processing',control)
                 for name,old,new,control in CASES])
+    download='test_server.ApiTests.test_active_download_blocks_stop_and_releases_on_completion'
+    run_probes([
+        ('download control','server.py','Stream a saved archive','Stream a local archive',download,True),
+        ('unprotected stream','server.py',"stack.enter_context(processing.delivery(engine=kind=='asset'))","pass",download,False),
+        ('allow disconnected assets','server.py',"processing.delivery(engine=kind=='asset')","processing.delivery(engine=False)",download,False),
+    ])
     run_probes([
         ('worker memory control','engine_budget.py','Docker memory limits','Local memory limits','test_processing',True),
         ('spend the entire Docker memory budget','engine_budget.py','total//2','total','test_processing',False),

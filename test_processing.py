@@ -5,6 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 from processing import Processing,filename,ident,EngineError
 
+ALL_SERVICES='broker\ndb\nnode-odx-1\nwebapp\nworker\n'
+
 class CaptureTests(unittest.TestCase):
  def setUp(self):
   # Results must not depend on free space on the computer that runs the tests.
@@ -91,7 +93,7 @@ class CaptureTests(unittest.TestCase):
    endpoint.return_value.__enter__.return_value.status=200
    for requested,limit in [(6,6144),(None,8192)]:
     self.p.ready=False
-    compose.return_value=''
+    compose.side_effect=([''] if self.p.compose_path.exists() else [])+['',ALL_SERVICES]
     started=self.p.start(dict(workerMemoryGiB=requested,threads=2))
     cmd.assert_called_with(['info','--format','{{.MemTotal}}'])
     self.assertEqual(started['memory'],dict(totalMiB=16384,requestedGiB=requested,limitMiB=limit,swapMiB=512))
@@ -103,7 +105,8 @@ class CaptureTests(unittest.TestCase):
    node.pop('memswap_limit')
    self.p.compose_path.write_text(json.dumps(previous))
    self.p.ready=False
-   compose.return_value='running'
+   compose.side_effect=None
+   compose.return_value=ALL_SERVICES
    status=self.p.start(dict(workerMemoryGiB=3,threads=1))
    self.assertEqual(status['threads'],started['threads'])
    self.assertEqual(status['memory'],dict(totalMiB=16384,requestedGiB=None,limitMiB=16384,swapMiB=None))
@@ -115,11 +118,32 @@ class CaptureTests(unittest.TestCase):
   self.p.config['threads']=3
   self.p.compose_path.write_text(json.dumps(self.p.compose_config('cpu',8888)))
   self.p.config['threads']=6  # A prior reconnect could save a request that was never applied.
-  with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value='running'),patch.object(self.p,'authenticate'),patch.object(self.p,'clear_uploads'):
+  with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value=ALL_SERVICES),patch.object(self.p,'authenticate'),patch.object(self.p,'clear_uploads'):
    status=self.p.start({'mode':'cuda','threads':1})
   self.assertEqual(status['mode'],'cpu')
   self.assertEqual(status['threads'],3)
   self.assertEqual(self.p.config['threads'],3)
+ def test_reconnect_refuses_partial_services_without_touching_existing_stack(self):
+  self.p.compose_path.write_text(json.dumps(self.p.compose_config('cpu',8888)))
+  original=self.p.compose_path.read_bytes(),self.p.config_path.read_bytes()
+  for missing in ALL_SERVICES.split():
+   partial=ALL_SERVICES.replace(missing+'\n','')
+   with self.subTest(missing=missing),patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value=partial) as compose,patch.object(self.p,'authenticate') as auth:
+    with self.assertRaisesRegex(ValueError,missing):self.p.start(dict(threads=1))
+    self.assertFalse(self.p.ready or self.p.engine_lock.locked())
+    self.assertIsNone(self.p.status()['memory']['limitMiB'])
+    compose.assert_called_once_with('ps','--status','running','--services')
+    auth.assert_not_called()
+    self.assertEqual((self.p.compose_path.read_bytes(),self.p.config_path.read_bytes()),original)
+ def test_service_loss_during_authentication(self):
+  def auth():self.p.token='synthetic';self.p.session='synthetic'
+  for existing in (False,True):
+   replies=([ALL_SERVICES] if existing else [''])+['db\nbroker\nworker\nwebapp\n']+([] if existing else [''])
+   with self.subTest(existing=existing),patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',side_effect=replies) as compose,patch.object(self.p,'authenticate',side_effect=auth),patch.object(self.p,'clear_uploads'),patch('processing.urllib.request.urlopen') as endpoint:
+    endpoint.return_value.__enter__.return_value.status=200
+    with self.assertRaisesRegex(ValueError,'node-odx-1'):self.p.start({})
+    self.assertFalse(self.p.ready or self.p.engine_lock.locked() or self.p.token or self.p.session)
+    self.assertEqual([call.args[0] for call in compose.call_args_list],['ps','ps'] if existing else ['up','ps','stop'])
  def test_failed_gpu_probe_does_not_claim_ready(self):
   def command(args,*a,**kw):
    if args[0]=='run':raise ValueError('No GPU runtime')
@@ -182,35 +206,53 @@ class CaptureTests(unittest.TestCase):
    state['status']=40;self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
    self.p.refresh(self.id);self.assertEqual(clear.call_count,1)
   order=[];self.p.compose_path.write_text('{}')
-  with patch.object(self.p,'active',return_value=False),patch.object(self.p,'clear_uploads',side_effect=lambda:order.append('clear')),patch.object(self.p,'compose',side_effect=lambda *a,**kw:order.append(a[0])):self.p.stop()
-  self.assertEqual(order,['clear','stop'])
+  with patch.object(self.p,'api',side_effect=lambda path:order.append('check') or []),patch.object(self.p,'compose',side_effect=lambda *a,**kw:order.append(a[0])):self.p.stop()
+  self.assertEqual(order,['check','exec','check','stop'])
  def test_stop_needs_connection_and_settled_engine_tasks(self):
   self.p.compose_path.write_text('{}')
   with patch.object(self.p,'compose') as compose,patch.object(self.p,'clear_uploads'):
    with self.assertRaisesRegex(ValueError,'Connect'):self.p.stop()
    self.p.ready=True
    for task in [dict(status=40,pending_action=3),dict(status=20),dict(status=90),{}]:
-    with patch.object(self.p,'api',side_effect=[[{'id':77}],[task]]),self.assertRaisesRegex(ValueError,'active'):
+    with patch.object(self.p,'api',side_effect=lambda path:[{'id':77}] if path=='projects/' else [task]),self.assertRaisesRegex(ValueError,'active'):
      self.p.stop()
    with self.p.engine_lock,self.assertRaisesRegex(ValueError,'starting or stopping'):self.p.stop()
    with self.p.submit_lock,self.assertRaisesRegex(ValueError,'upload'):self.p.stop()
    with self.p.delivery_lock,self.assertRaisesRegex(ValueError,'active'):self.p.stop()
    with self.p.engine_lock,self.assertRaisesRegex(ValueError,'starting or stopping'):self.p.build_delivery({})
-   with patch.object(self.p,'api',return_value=[]),patch.object(self.p,'clear_uploads',side_effect=self.p.delivery_lock.acquire):
-    try:
-     with self.assertRaisesRegex(ValueError,'map download'):self.p.stop()
-     self.assertTrue(self.p.delivery_lock.locked())
-    finally:
-     if self.p.delivery_lock.locked():self.p.delivery_lock.release()
+   self.p.busy.set()
+   with self.assertRaisesRegex(ValueError,'active'):self.p.stop()
+   self.p.busy.clear()
    self.assertTrue(self.p.ready)
    self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
    compose.assert_not_called()
+ def test_stop_requires_a_fresh_idle_result_after_cleanup(self):
+  self.p.compose_path.write_text('{}');self.p.ready=True
+  for result,reason in [([dict(status=20)],'active'),([dict(status=40,pending_action=2)],'active'),
+                        (EngineError(503,'Unavailable'),'503'),({},'unreadable'),([{}],'active')]:
+   with self.subTest(result=result),patch.object(self.p,'api',side_effect=[[],[{'id':77}],result]),patch.object(self.p,'compose') as compose:
+    self.p.ready=True
+    with self.assertRaisesRegex(ValueError,reason):self.p.stop()
+    self.assertEqual([call.args[0] for call in compose.call_args_list],['exec'])
+    self.assertTrue(self.p.ready)
+    self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
+ def test_cleanup_failure_can_still_stop_a_verified_idle_stack(self):
+  self.p.compose_path.write_text('{}');self.p.ready=True
+  def compose(*args,**kwargs):
+   self.assertTrue(self.p.engine_lock.locked() and self.p.submit_lock.locked() and self.p.delivery_lock.locked())
+   if args[0]=='exec':raise ValueError('Synthetic cleanup failure')
+   self.assertEqual(args,('stop',))
+  with patch.object(self.p,'api',return_value=[]) as api,patch.object(self.p,'compose',side_effect=compose) as commands:
+   self.assertFalse(self.p.stop()['ready'])
+   self.assertEqual(api.call_count,2)
+   self.assertEqual(commands.call_count,2)
+  self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
  def test_shutdown_failure_releases_locks_and_keeps_session(self):
   self.p.compose_path.write_text('{}');self.p.ready=True
   def fail(*args,**kwargs):
    self.assertTrue(self.p.engine_lock.locked() and self.p.submit_lock.locked() and self.p.delivery_lock.locked())
    raise ValueError('Synthetic stop failure')
-  with patch.object(self.p,'api',return_value=[]),patch.object(self.p,'clear_uploads'),patch.object(self.p,'compose',side_effect=fail):
+  with patch.object(self.p,'api',return_value=[]),patch.object(self.p,'_remove_settled_uploads'),patch.object(self.p,'compose',side_effect=fail):
    with self.assertRaisesRegex(ValueError,'Synthetic stop failure'):self.p.stop()
   self.assertTrue(self.p.ready)
   self.assertFalse(self.p.engine_lock.locked() or self.p.submit_lock.locked() or self.p.delivery_lock.locked())
@@ -246,6 +288,8 @@ class CaptureTests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'not supported'):self.p.submit({'id':self.id,'preset':'custom','options':{'invented':True}})
    api.assert_not_called()
  def test_full_delivery_verifies_output_bytes(self):
+  with self.assertRaisesRegex(ValueError,'Start the engine'):self.p.build_delivery({})
+  self.p.ready=True
   c=self.p.read(self.id);c['runs']=[{'id':'run','status':'Completed','assets':['orthophoto.tif'],'mode':'cpu','created':'now','options':{}}];self.p.write(c)
   class Response(io.BytesIO):
    headers={'Content-Length':'6'}
@@ -269,7 +313,7 @@ class CaptureTests(unittest.TestCase):
   with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',side_effect=[ValueError('startup failure'),'']) as compose:
    with self.assertRaisesRegex(ValueError,'startup failure'):self.p.start({'mode':'cpu'})
    self.assertEqual(compose.call_args_list[-1].args,('stop',))
-  with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value='running') as compose,patch.object(self.p,'authenticate',side_effect=ValueError('existing unavailable')):
+  with patch.object(self.p,'command',return_value=''),patch.object(self.p,'compose',return_value=ALL_SERVICES) as compose,patch.object(self.p,'authenticate',side_effect=ValueError('existing unavailable')):
    with self.assertRaisesRegex(ValueError,'existing unavailable'):self.p.start({'mode':'cpu'})
    self.assertEqual(compose.call_count,1)
 

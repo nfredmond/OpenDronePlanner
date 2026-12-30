@@ -1,4 +1,5 @@
 """Local capture custody and an on-demand, isolated official WebODM stack."""
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
@@ -45,6 +46,7 @@ DB_IMAGE='webodm/webodm_db@sha256:03f18ec0089325ec2b8975ba1781277bcdc212b6d86c9d
 CPU_IMAGE='webodm/nodeodx@sha256:80250f727dfcf8a90a0a259f0e50f8eedb0f180754243b69137e37b5608d788d'
 GPU_IMAGE='webodm/nodeodx@sha256:ea25acb44e5534c8367b1e967755db51244f0c89d2db7c16f5f94097553b6648'
 STATUS={10:'Queued',20:'Processing',30:'Failed',40:'Completed',50:'Canceled'}
+ENGINE_SERVICES={'broker','db','node-odx-1','webapp','worker'}
 
 
 class EngineError(ValueError):
@@ -409,6 +411,16 @@ class Processing:
         return {'services':{'db':{'platform':'linux/amd64','image':DB_IMAGE,'restart':'no','volumes':['db:/var/lib/postgresql/data']},'broker':{'image':'redis:7.0.10','restart':'no'},'node-odx-1':node,
           'webapp':{**web,'ports':[f'127.0.0.1:{port}:8000'],'entrypoint':['/bin/bash','-c','/webodm/wait-for-postgres.sh db /webodm/wait-for-it.sh -t 0 broker:6379 -- /webodm/start.sh'], 'depends_on':['db','broker','node-odx-1']},
           'worker':{**web,'entrypoint':['/bin/bash','-c','/webodm/wait-for-postgres.sh db /webodm/wait-for-it.sh -t 0 broker:6379 -- /webodm/wait-for-it.sh -t 0 webapp:8000 -- /webodm/worker.sh start'],'depends_on':['webapp']}},'volumes':{'db':{},'media':{},'node-data':{}}}
+    def running_services(self,*,allow_stopped=False):
+        running=set(self.compose('ps','--status','running','--services').split())
+        if not running and allow_stopped:
+            return False
+        missing=ENGINE_SERVICES-running
+        if missing:
+            raise ValueError('Processing services not running: '+', '.join(sorted(missing))+
+                             '. Check the odp-processing project in Docker. Restore missing services and reconnect. Keep other services running while work may be active.')
+        return True
+
     def start(self,body):
         if not self.engine_lock.acquire(False):raise ValueError('The engine is already starting or stopping.')
         started_here=False
@@ -418,17 +430,16 @@ class Processing:
             if mode not in ('cpu','cuda'):raise ValueError('Choose CPU or CUDA.')
             self.message='Checking Docker and preparing the processing engine. First download can take several minutes.'
             self.docker_memory=engine_budget.docker_memory(self.command(['info','--format','{{.MemTotal}}']))
-            if self.compose_path.exists():
-                running=self.compose('ps','--status','running','-q')
-                if running.strip():
-                    previous=json.loads(self.compose_path.read_text());self.port=int(previous['services']['webapp']['ports'][0].split(':')[1])
-                    node=previous['services']['node-odx-1'];self.mode='cdi' if node.get('devices') else 'cuda' if node.get('gpus') else 'cpu'
-                    self.authenticate()
-                    # Reconnecting does not recreate the node. Keep submissions
-                    # and the displayed thread count aligned with its quota.
-                    self.config['threads']=int(node.get('cpus',self.config['threads']))
-                    self.worker=node
-                    self.ready=True;self.message='Reconnected with the existing settings. Finish active runs and stop the engine before changing settings.';self.clear_uploads();return self.status()
+            if self.compose_path.exists() and self.running_services(allow_stopped=True):
+                previous=json.loads(self.compose_path.read_text());self.port=int(previous['services']['webapp']['ports'][0].split(':')[1])
+                node=previous['services']['node-odx-1'];self.mode='cdi' if node.get('devices') else 'cuda' if node.get('gpus') else 'cpu'
+                self.authenticate()
+                self.running_services()
+                # Reconnecting does not recreate the node. Keep submissions
+                # and the displayed thread count aligned with its quota.
+                self.config['threads']=int(node.get('cpus',self.config['threads']))
+                self.worker=node
+                self.ready=True;self.message='Reconnected with the existing settings. Finish active runs and stop the engine before changing settings.';self.clear_uploads();return self.status()
             requested=body.get('workerMemoryGiB',self.config.get('workerMemoryGiB'))
             engine_budget.choose(self.docker_memory,requested)
             self.config['threads']=max(1,min(os.cpu_count() or 2,int(body.get('threads',self.config['threads']))))
@@ -466,10 +477,13 @@ class Processing:
                         if r.status==200:break
                 except Exception:time.sleep(2)
             else:raise ValueError('WebODM did not become ready. Check the engine log and Docker memory allocation.')
-            self.authenticate();self.ready=True;self.message='WebODM and ODX are ready. '+('CPU processing.' if mode=='cpu' else 'CUDA container access confirmed. Supported stages use the GPU.')
+            self.authenticate()
+            self.running_services()
+            self.ready=True;self.message='WebODM and ODX are ready. '+('CPU processing.' if mode=='cpu' else 'CUDA container access confirmed. Supported stages use the GPU.')
             self.clear_uploads()
             return self.status()
         except Exception as e:
+            self.ready=False;self.token=None;self.session=None;self.worker=None
             self.message='Engine start failed: '+str(e)
             if started_here:
                 try:self.compose('stop',timeout=90)
@@ -630,10 +644,15 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         if any(r['id'] in waiting and r['status'] not in ('Queued','Processing') for r in c['runs']):self.clear_uploads()
         return c
     def clear_uploads(self):
-        """WebODM copies every upload into its project, then keeps the temporary file for a day.
-        Only settled request files are removed. Chunked uploads and exports use other names."""
         try:
             if not self.ready or self.active():return False
+        except (ValueError,OSError,subprocess.TimeoutExpired,http.client.HTTPException):
+            return False
+        return self._remove_settled_uploads()
+
+    def _remove_settled_uploads(self):
+        """Only after checking for idle work. Chunked uploads and exports use other names."""
+        try:
             self.compose('exec','-T','webapp','find','/webodm/app/media/tmp','-maxdepth','1','-type','f','-name','tmp*.upload','-mmin','+5','-delete',timeout=60)
             return True
         except (ValueError,OSError,subprocess.TimeoutExpired,http.client.HTTPException):
@@ -736,11 +755,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 raise ValueError('Connect to the engine before stopping it so active work can be checked.')
             if not self.submit_lock.acquire(False):raise ValueError('Wait for the current upload or run change to finish.')
             try:
-                if self.active():raise ValueError('Cancel or finish active processing before stopping the engine.')
-                self.clear_uploads()
-                # A map download could have started during the upstream check.
-                if not self.delivery_lock.acquire(False):raise ValueError('Wait for the export or map download to finish.')
+                if not self.delivery_lock.acquire(False):raise ValueError('Wait for the active export or download to finish.')
                 try:
+                    self._require_idle()
+                    self._remove_settled_uploads()
+                    # WebODM can accept work outside these locks while cleanup runs.
+                    self._require_idle()
                     if self.compose_path.exists():self.compose('stop',timeout=90)
                     self.ready=False;self.token=None;self.session=None;self.worker=None
                     self.message='Processing stopped. Captures and results are retained.'
@@ -754,7 +774,9 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if path in seen:raise ValueError('WebODM returned a repeated results page.')
             seen.add(path);data=self.api(path)
             if isinstance(data,list):yield from data;return
-            yield from data.get('results',[])
+            if not isinstance(data,dict) or not isinstance(data.get('results'),list):
+                raise ValueError('WebODM returned an unreadable results page. Check active work before retrying.')
+            yield from data['results']
             link=data.get('next')
             if not link:return
             parsed=urllib.parse.urlsplit(link)
@@ -763,12 +785,34 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             path=parsed.path[5:]+('?' + parsed.query if parsed.query else '')
     def active(self):
         if self.busy.is_set() or self.delivery_lock.locked():return True
-        if not self.ready:return False
+        return self.ready and self._upstream_active()
+
+    def _require_idle(self):
+        """Called with local uploads, deliveries and engine changes excluded."""
+        if self.busy.is_set() or self._upstream_active():
+            raise ValueError('Cancel or finish active processing before stopping the engine.')
+
+    def _upstream_active(self):
         for project in self.pages('projects/'):
             tasks=self.pages(f"projects/{project['id']}/tasks/")
             if any(not t.get('partial') and (t.get('status') not in (30,40,50)
                    or t.get('pending_action') is not None) for t in tasks):return True
         return False
+
+    @contextmanager
+    def delivery(self,*,engine=True):
+        """Protect the source through the last read and response write."""
+        if not self.delivery_lock.acquire(False):
+            raise ValueError('An export, download or capture move is already active.')
+        try:
+            if engine and self.engine_lock.locked():
+                raise ValueError('Wait for the engine to finish starting or stopping.')
+            if engine and not self.ready:
+                raise ValueError('Start the engine to download outputs. Saved snapshots work offline.')
+            yield
+        finally:
+            self.delivery_lock.release()
+
     def asset_response(self,cid,rid,asset):
         c=self.read(cid);r=next(x for x in c['runs'] if x['id']==rid)
         if asset not in r.get('assets',[]):raise ValueError('This output is not available.')
@@ -825,9 +869,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         return buf.getvalue()
 
     def build_delivery(self,body):
-        if not self.delivery_lock.acquire(False):raise ValueError('A delivery is already being prepared.')
-        try:
-            if self.engine_lock.locked():raise ValueError('Wait for the engine to finish starting or stopping.')
+        with self.delivery():
             c=self.refresh(body['id']);selected=body.get('assets',[])
             if not isinstance(selected,list) or not selected:raise ValueError('Choose at least one completed output.')
             rid=body['run'];run=next(r for r in c['runs'] if r['id']==rid)
@@ -856,7 +898,6 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 if temp.exists():temp.unlink()
                 raise
             return {'id':did,'size':final.stat().st_size,'assets':receipt}
-        finally:self.delivery_lock.release()
     def delivery_path(self,cid,did):
         p=self.capture_path(cid)/'deliveries'/(ident(did)+'.zip')
         if not p.is_file():raise ValueError('Delivery not found.')

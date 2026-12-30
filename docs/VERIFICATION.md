@@ -82,6 +82,16 @@ In a synthetic session at widths of 1,366, 390 and 320 pixels, the browser rejec
 
 The frontend built successfully. Windows passed 237 tests with one bundle symlink skip and the three unavailable modules listed under capture recovery. Linux passed 261 with one Windows-only skip. All four mutation suites detected 171 deliberate faults and retained 34 unchanged controls. The tests include pending task actions, a download starting during shutdown, a failed stop and reconnecting to an older worker configuration.
 
+### Reconnect, downloads and shutdown
+
+A review found three gaps. One running service could appear to be a complete engine. An individual output could stream without blocking shutdown. A WebODM task could start during temporary file cleanup and the stop command could still run.
+
+Synthetic tests removed each of the five required services in turn and simulated a service exiting during authentication. A partial existing stack received no start or stop command. The shutdown tests introduced new work, a pending action, an unreadable task page and a service error after an initial idle response. Each prevented shutdown. A failed cleanup alone still allowed a verified idle engine to stop.
+
+An authenticated loopback download paused midstream. A second transfer and an engine stop were refused until the stream completed. Interrupted fixed-length and chunked transfers ended without a second HTTP response in the file. Saved client and private archives remained available offline. The simulated engine and log replay passed again at 1,366, 390 and 320 pixels. Output buttons disabled after shutdown and saved maps remained accessible.
+
+The frontend built successfully. Windows ran 245 tests with one skip and the same three excluded modules. Linux ran 269 with one skip. The four mutation suites detected 176 deliberate faults and retained 35 unchanged controls.
+
 ### Processing activity
 
 At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.

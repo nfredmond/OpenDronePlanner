@@ -102,6 +102,8 @@ Start Docker with Linux containers. In **Process**, start the local engine. Firs
 
 Choose a CPU budget that leaves room for your other work. The setting limits the processing node's CPU time and the size of its OpenMP worker groups. Other services and helper threads still run. Reconnecting keeps the existing engine settings. To apply a new budget, finish or cancel active work, stop the engine and start it again.
 
+If the app reports missing services, open the **odp-processing** project in Docker. Check for active work and start the missing services listed in the message. Leave running services and volumes in place. Choose **Start engine** again to reconnect.
+
 1. In **Reconstruction**, choose the active images and whether to keep both files in a RAW/JPEG pair. Verify every exclusion.
 2. Choose the ground control source, including an explicit choice to use none. Inspect camera positions separately. **Embedded** is the normal Mini 4 Pro path.
 3. For a corrected aircraft, review the solution history and camera center reference. An optional `geo.txt` or camera CSV replaces camera position inputs. Match each selected still once by exact filename. Verify time synchronization, lever arms, datum, reference height and uncertainty. Keep the original receiver record.
@@ -130,6 +132,8 @@ Open **Process** and select the button showing CPU or CUDA and the thread count.
 If **Results** reports insufficient memory, open **Review memory settings**. Check what else is using memory and try fewer CPU threads. A large map can still exceed the limit during texturing. For a coarser map, increase **Map · cm/px** under **Reconstruction** and submit a new run. This changes the target pixel size. Check whether the result will still resolve your smallest targets and meet the job's requirements.
 
 **Restart run** keeps the existing task settings and may replace outputs. Save the products you need first. Keep the originals and the previous run while checking a new result.
+
+Finish one download before starting another. A map snapshot, private archive or output download can take several minutes. Wait for the transfer to finish before moving the capture or closing the app. If a transfer fails, discard the partial file and retry. You can still open saved maps in **Analyze** when the engine is off.
 
 ## Analyze a saved map
 

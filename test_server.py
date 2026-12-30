@@ -1,8 +1,10 @@
 """Real loopback requests, isolated local data, and controller access disabled."""
 import json
 import http.client
+import io
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import urllib.request
@@ -110,6 +112,92 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request(url+'wrong')[0],403)
         ticket=url.split('ticket=')[1];self.service.downloads[ticket]['expires']=0
         self.assertEqual(self.request(url)[0],403)
+
+    def asset_ticket(self):
+        code,body=self.request('/api/processing/download-ticket',{'X-ODP-Token':self.service.token},
+                               dict(id='a'*32,run='b'*32,kind='asset',asset='synthetic.tif'))
+        self.assertEqual(code,200)
+        return json.loads(body)['url']
+
+    def test_active_download_blocks_stop_and_releases_on_completion(self):
+        p=self.service.processing
+        url=self.asset_ticket()
+        reading=threading.Event()
+        resume=threading.Event()
+        class Paused(io.BytesIO):
+            headers={'Content-Length':'9'}
+            def read(self,size):
+                reading.set()
+                if not resume.wait(5):raise TimeoutError('Synthetic stream timed out')
+                return super().read(size)
+        source=Paused(b'synthetic')
+        opened=[]
+        def download(*args):
+            opened.append(p.delivery_lock.locked())
+            return source
+        with patch.object(p,'asset_response',side_effect=ValueError('Unexpected request')) as attempted:
+            self.assertEqual(self.request(url)[0],400)
+            p.ready=True
+            with p.engine_lock:self.assertEqual(self.request(url)[0],400)
+            attempted.assert_not_called()
+        with patch.object(p,'asset_response',side_effect=download),patch.object(p,'compose') as compose:
+            with urllib.request.urlopen(self.service.origin+url,timeout=10) as response:
+                try:
+                    self.assertTrue(reading.wait(3))
+                    self.assertEqual(opened,[True])
+                    self.assertTrue(p.active())
+                    self.assertTrue(p.status()['busy'])
+                    with self.assertRaisesRegex(ValueError,'download'):p.stop()
+                    self.assertEqual(self.request(url)[0],400)
+                    self.assertEqual(self.request('/api/processing/stop',{'X-ODP-Token':self.service.token},{})[0],400)
+                    compose.assert_not_called()
+                finally:resume.set()
+                self.assertEqual(response.read(),b'synthetic')
+            self.assertTrue(p.delivery_lock.acquire(timeout=3))
+            p.delivery_lock.release()
+            self.assertTrue(source.closed)
+            self.assertEqual(opened,[True])
+
+    def test_interrupted_output_never_appends_an_error_response(self):
+        p=self.service.processing
+        p.ready=True
+        url=self.asset_ticket()
+        class Broken(io.BytesIO):
+            def read(self,size):
+                block=super().read(size)
+                if not block:raise OSError('Synthetic transfer error')
+                return block
+        for headers in ({},{'Content-Length':'32'}):
+            source=Broken(b'partial')
+            source.headers=headers
+            with self.subTest(headers=headers),patch.object(p,'asset_response',return_value=source):
+                with self.assertRaises(http.client.IncompleteRead) as failure:self.request(url)
+                self.assertEqual(failure.exception.partial,b'partial')
+                self.assertTrue(source.closed)
+                self.assertFalse(p.delivery_lock.locked())
+        with patch.object(p,'asset_response',side_effect=ValueError('Synthetic unavailable')):
+            code,body=self.request(url)
+            self.assertEqual((code,json.loads(body)),(400,{'error':'Synthetic unavailable'}))
+            self.assertFalse(p.delivery_lock.locked())
+
+    def test_chunked_asset_and_saved_archives_work_without_a_live_source_after_copy(self):
+        p=self.service.processing
+        p.ready=True
+        source=io.BytesIO(b'synthetic file')
+        source.headers={}
+        with patch.object(p,'asset_response',return_value=source):
+            self.assertEqual(self.request(self.asset_ticket()),(200,b'synthetic file'))
+        p.ready=False
+        archive=Path(self.temp.name)/'synthetic.zip'
+        archive.write_bytes(b'synthetic archive')
+        for kind,owner,method in [('prepared',p,'delivery_path'),('client',self.service.atlas,'handoff')]:
+            path='/api/processing/download?kind='+kind+'&id=synthetic&delivery=synthetic'
+            with self.subTest(kind=kind),patch.object(owner,method,return_value=archive):
+                with p.delivery_lock:
+                    self.assertEqual(self.request(path,{'X-ODP-Token':self.service.token})[0],400)
+                self.assertEqual(self.request(path,{'X-ODP-Token':self.service.token}),(200,archive.read_bytes()))
+                self.assertTrue(p.delivery_lock.acquire(timeout=3))
+                p.delivery_lock.release()
 
     def test_offline_blocks_controller_mutation(self):
         with self.assertRaisesRegex(ValueError,'disabled'):self.service.usb(lambda:None)

@@ -1,5 +1,6 @@
 """Local-only authenticated planning API. The desktop window owns its lifetime."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -86,6 +87,59 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=f'127.0.0.1:{self.server.server_port}': return False
         origin=self.headers.get('Origin')
         return (not origin or origin==self.server.origin) and secrets.compare_digest(self.headers.get('X-ODP-Token',''),self.server.token)
+    def stream_download(self,cid,kind,q):
+        """Stream a saved archive or live engine output under the capture's delivery guard."""
+        started=False
+        try:
+            with ExitStack() as stack:
+                processing=self.server.processing
+                stack.enter_context(processing.delivery(engine=kind=='asset'))
+                if kind=='asset':
+                    name=q['asset'][0]
+                    source=stack.enter_context(processing.asset_response(cid,q['run'][0],name))
+                    mime='application/octet-stream'
+                    length=source.headers.get('Content-Length')
+                    size=int(length) if length is not None else None
+                else:
+                    if kind=='client':
+                        file=self.server.atlas.handoff(cid,q['delivery'][0]);name='client-map-review.zip'
+                    else:
+                        file=processing.delivery_path(cid,q['delivery'][0]);name='private-flight-record.zip'
+                    source=stack.enter_context(file.open('rb'))
+                    mime='application/zip'
+                    size=os.fstat(source.fileno()).st_size
+                if size is not None and size<0:
+                    raise ValueError('Invalid download size.')
+                self.send_response(200)
+                self.send_header('Content-Type',mime)
+                self.send_header('Content-Disposition','attachment; filename="'+name+'"')
+                self.send_header('Cache-Control','no-store')
+                if size is None:
+                    self.send_header('Transfer-Encoding','chunked')
+                else:
+                    self.send_header('Content-Length',str(size))
+                started=True
+                self.end_headers()
+                sent=0
+                while chunk:=source.read(1024*1024):
+                    sent+=len(chunk)
+                    if size is None:
+                        self.wfile.write(f'{len(chunk):x}\r\n'.encode())
+                        self.wfile.write(chunk)
+                        self.wfile.write(b'\r\n')
+                    elif sent<=size:
+                        self.wfile.write(chunk)
+                    else:
+                        raise ValueError('The output exceeded the declared size.')
+                if size is None:
+                    self.wfile.write(b'0\r\n\r\n')
+                elif sent!=size:
+                    raise ValueError('The output download was incomplete.')
+        except Exception:
+            if not started:raise
+            # No second status line or JSON error inside the download. An
+            # incomplete length or missing last chunk tells the client to retry.
+            self.close_connection=True
     def do_GET(self):
         if self.server.stop_event.is_set():
             return self.respond({'error':'The planner is closing.'},503)
@@ -121,23 +175,8 @@ class Handler(BaseHTTPRequestHandler):
                     q=parse_qs(urlsplit(self.path).query);cid=q['id'][0];kind=q['kind'][0]
                     if kind=='report': data=self.server.processing.report(cid);name='flight-report.html';mime='text/html'
                     elif kind=='packet': data=self.server.processing.package(cid);name='flight-delivery.zip';mime='application/zip'
-                    elif kind in ('prepared','client'):
-                        if kind=='client':
-                            file=self.server.atlas.handoff(cid,q['delivery'][0]);name='client-map-review.zip'
-                        else:
-                            file=self.server.processing.delivery_path(cid,q['delivery'][0]);name='private-flight-record.zip'
-                        self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Length',str(file.stat().st_size));self.send_header('Cache-Control','no-store');self.send_header('Content-Disposition','attachment; filename="'+name+'"');self.end_headers()
-                        with file.open('rb') as source:
-                            while chunk:=source.read(1024*1024):self.wfile.write(chunk)
-                        return
-                    elif kind=='asset':
-                        with self.server.processing.asset_response(cid,q['run'][0],q['asset'][0]) as upstream:
-                            self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Disposition','attachment; filename="'+q['asset'][0]+'"');self.send_header('Cache-Control','no-store')
-                            if upstream.headers.get('Content-Length'):self.send_header('Content-Length',upstream.headers['Content-Length'])
-                            else:self.send_header('Connection','close')
-                            self.end_headers()
-                            while chunk:=upstream.read(1024*1024):self.wfile.write(chunk)
-                        return
+                    elif kind in ('asset','prepared','client'):
+                        return self.stream_download(cid,kind,q)
                     else:raise ValueError('Unknown download.')
                     self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)));self.send_header('Content-Disposition','attachment; filename="'+name+'"');self.end_headers();self.wfile.write(data);return
                 elif path=='/api/library': result={kind:[{**json.loads(p.read_text()),'id':p.stem} for p in (DATA/kind).glob('*.json')] for kind in ('missions','presets')}

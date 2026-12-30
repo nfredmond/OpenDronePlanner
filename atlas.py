@@ -263,8 +263,6 @@ class Atlas:
         if asset not in rasters.ASSETS:
             raise ValueError('Choose a finished orthomosaic, DSM or DTM.')
         info = dict(**product_label(body),kind=rasters.ASSETS[asset],frame=body.get('frame',{}))
-        if not self.owner.ready:
-            raise ValueError('Start the engine to save an output locally. Existing snapshots work offline.')
         def run_info():
             run = survey.lookup(self.owner.refresh(cid)['runs'],rid)
             if run['status']!='Completed' or asset not in run.get('assets',[]):
@@ -275,9 +273,7 @@ class Atlas:
                         camera=imagery.position_source(run),
                         engineFindings=engine_review.codes((run.get('engineReview') or {}).get('codes')),
                         engineImage=run.get('engineImage'))
-        if not self.owner.delivery_lock.acquire(False):
-            raise ValueError('An export or engine download is already active.')
-        try:
+        with self.owner.delivery():
             source = run_info()
             directory = self.folder(cid)/'incoming'
             directory.mkdir(parents=True,exist_ok=True)
@@ -295,8 +291,6 @@ class Atlas:
                 return self.add(cid,temp,info,source)
             finally:
                 temp.unlink(missing_ok=True)
-        finally:
-            self.owner.delivery_lock.release()
 
     def evidence(self,doc,product,surface,book,capture):
         if not book:
