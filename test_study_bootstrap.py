@@ -15,14 +15,20 @@ class StudyHookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exe = str(root/'Synthetic Preview/OpenDronePlanner.exe')
-            original = str(root/'Synthetic original data')
+            # Exercise a non-canonical spelling even on machines where the
+            # temporary directory has no aliases (e.g. /var or RUNNER~1).
+            original = str(root/'Synthetic alias'/'..'/'Synthetic original data')
             hook = HOOK.with_name('preview_bootstrap.py')
             for args in ([exe], [exe,'--offline','--self-test','test.json']):
                 with (patch.object(sys,'executable',exe), patch.object(sys,'argv',args),
                       patch.dict(os.environ,ODP_LOCAL_MAPS='0',ODP_STUDY='1',ODP_DATA_DIR=original)):
                     runpy.run_path(str(hook))
-                    expected = Path(original) if '--self-test' in args else Path(exe).parent/'Preview data'
-                    self.assertEqual(Path(os.environ['ODP_DATA_DIR']),expected.resolve())
+                    if '--self-test' in args:
+                        # The caller owns this setting. The hook must leave it untouched.
+                        self.assertEqual(os.environ['ODP_DATA_DIR'], original)
+                    else:
+                        expected = root.resolve()/'Synthetic Preview'/'Preview data'
+                        self.assertEqual(Path(os.environ['ODP_DATA_DIR']), expected)
                     self.assertEqual(os.environ['ODP_PREVIEW'],'1')
                     self.assertEqual(os.environ['ODP_LOCAL_MAPS'],'1')
                     self.assertNotIn('ODP_STUDY',os.environ)
