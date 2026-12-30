@@ -48,6 +48,8 @@ Planning, KMZ export, capture intake and processing are cross-platform. Automati
 
 ## Build and verification
 
-The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM64 and Ubuntu x64. It launches each bundled app against isolated data, loads the real root interface, tries the synthetic phone visits, opens the processing workspace, captures the rendered window and verifies that the port closes after exit. Logs, screenshots and installers are retained as build artifacts. These launch checks do not establish field flight behavior or reconstruction performance on every OS/GPU.
+The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM64 and Ubuntu x64. Each runner opens the bundled root interface against isolated data. It checks the field guide, synthetic phone visits, a missing-pass rehearsal, mission persistence and area inspection. It reaches Process and Analyze, measures and reopens a line, checks a client archive with an offline viewer and verifies that the port closes after exit. A rendered 3D view adds a terrain screenshot. A platform without WebGL 2 must display the fallback. Logs, screenshots and installers are retained as build artifacts.
+
+The tag workflow prepares a draft. Before publishing, verify the four binaries against the tag, source revision, version and expected architectures. Check `SHA256SUMS.txt`, open the native evidence ZIP and inspect each launch record and screenshot. These checks do not establish aircraft behavior, OS signing status or reconstruction performance on every platform.
 
 Source build: install `packaging/requirements.txt`, run `npm ci`, `npm run build`, then `python packaging/build.py`. Run `python packaging/selftest.py` on the built platform. Linux packages use `packaging/linux.py`; Windows uses Inno Setup; macOS uses `hdiutil`.

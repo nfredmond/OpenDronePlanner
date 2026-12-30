@@ -1,13 +1,13 @@
-# OpenDronePlanner 2.1 beta
+# OpenDronePlanner 2.1.0-beta.3
 
 This beta adds the work between a reconstruction and a client delivery. You can check a map against surveyed points, measure it, compare dates and hand over a report that opens offline. The app is free, runs on your computer and needs no account.
 
-**Try it without a drone.** Open **Analyze** and choose **Open practice site** for a synthetic stockpile yard with two dates. Docker is only needed for reconstruction.
+**Try it without a drone.** Open **Plan → Flight rehearsal** and see what happens when you miss two passes. Then open **Analyze → Open practice site** to measure the synthetic stockpile yard and compare two dates. Docker is only needed for reconstruction.
 
-## Changes after beta.2
+## New in beta.3
 
-These changes are in the source build. The published beta.2 installers predate them.
-
+- **Flight rehearsal.** Change camera resolution, overlap, height and the number of missed passes. Compare the complete grid with the simulated flight. Add a second grid to see how the weak areas change.
+- **Area coverage.** Choose **Check survey area** on a route. After capture, compare the plan with recorded camera positions or draw a temporary outline. Open the original images around a weak spot and save private inspection points. Repeated positions count once. Small camera tilts reduce the modeled area.
 - **Phone scouting.** Try two simulated visits in **Plan → Check phone GPS scatter**. Move the slider to see why a longer average can still miss the mark. The planner checks target IDs and recording times in the logger's CSV files.
 - **Field studies.** A separate example library can open the original photos, maps and control reviews for a saved run. It keeps study measurements separate from ordinary projects. The sample files are separate from the installers.
 - **Map alignment.** In **Analyze → Compare**, choose two orthomosaics and select **Check alignment**. Inspect the same fixed features on both images, review their offsets and see whether lengths differ. Reopen the private record from either map. The app leaves both grids unchanged.
@@ -36,7 +36,7 @@ These changes are in the source build. The published beta.2 installers predate t
 
 ## Accuracy
 
-On one small public Mini 4 Pro sample, a map made from photo GPS alone was 2.5 m out horizontally and about 4 percent too large. With five surveyed boards as control, three held-back boards differed by 2.5 cm horizontally and 2.6 cm in height. This is an exploratory result on a site photographed in fine detail. Your results depend on the flight, the control and the site. Keep independent checks on every job that needs coordinates. See the [verification record](https://github.com/nfredmond/OpenDronePlanner/blob/main/docs/VERIFICATION.md).
+On one small public Mini 4 Pro site, three targets held out of the adjustment had a horizontal RMSE of 2.53 m on the photo GPS map and 2.43 cm on a map with five surveyed controls. The target identities were inferred from their layout and the height reference remains unresolved. Treat this as an exploratory comparison. Keep independent checks on every job that needs coordinates. See the [verification record](https://github.com/nfredmond/OpenDronePlanner/blob/main/docs/VERIFICATION.md#two-mini-4-pro-maps-30-december-2026).
 
 ## Installation
 

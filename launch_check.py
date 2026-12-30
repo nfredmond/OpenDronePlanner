@@ -38,8 +38,11 @@ SCRIPT=r"""
    state.pid=status.pid;state.root=status.root;state.version=status.version;state.ui.plan=!!select('#map');
    state.stage='guide';
    await click('#help');await available('#guide-topic');
-   state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=12&&
+   state.ui.guide=select('dialog.field-guide')?.open&&select('#guide-topic').options.length>=13&&
        select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
+   await click('[data-guide-for="coverage"]');
+   if(!select('#guide-heading').textContent.includes('missing pass')||!select('dialog.field-guide article svg'))
+     throw Error('Missing coverage guide');
    await click('#guide-close');await until(()=>!select('#guide-topic'));
    state.stage='phone';
    await click('#phone-scout');await click('#visit-example');await available('#visit-sample');

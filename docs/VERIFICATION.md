@@ -2,6 +2,25 @@
 
 The latest source checks come first. The published beta and 2.0 records follow.
 
+## Survey area review, 30 December 2026
+
+**Flight rehearsal** used a synthetic 120 by 74 m yard with 63,360 sample locations. The Mini 4 Pro 12 MP example at 32 m, 78% front overlap and 68% side overlap had 108 planned exposures. Omitting the two middle passes left 72 exposures. Of the sampled locations, 7,720 had fewer than three central views, including 3,284 with zero. The complete grid and the two-direction example with those same passes missing each had zero locations below three. The example has no geographic position.
+
+In a separate test, merging camera centers within 1 cm kept 104 distinct positions from 108 rounded crosshatch records. This eliminated 1,128 false threshold changes. A camera pitched at −88° with zero roll at 60 m reduced the central circle to a radius of 28.73 m for that test lens. A 100 m Mini 4 Pro 48 MP case used the shorter realized spacing of 37 m for a 5 s interval, giving 7.40 m/s. A thin extension of a test boundary and another separated from the nearest samples by an exclusion both required a smaller review area.
+
+An independent calculation used WGS 84 geodesics and direct distances to each circle. It matched all 194,880 grid counts on copies of two public photo sets. Each test rectangle extended 5% beyond the camera positions on each side. The following heights and diagonal fields of view were **assumptions** for checking the computation.
+
+| Photos | Assumed height and view | Included positions | Samples | Below three | Zero views |
+|---|---|---:|---:|---:|---:|
+| Iuvanum, Mini 4 Pro | 20 m, 82.1° | 36 | 94,080 | 6,783 | 2,930 |
+| Wards Hill, Phantom 4 RTK | 60 m, 84° | 409 | 100,800 | 46,222 | 43,833 |
+
+The Wards Hill model omitted 21 frames and reduced 366 circles for tilt. The test bounds are arbitrary. These numbers cannot establish actual coverage, matching, obstacle clearance or map accuracy.
+
+Browser checks verified the local service and its shutdown. They covered widths of 320, 390, 710, 830, 1,280 and 1,366 pixels, English and Spanish number formats, keyboard inspection, changing grids and cameras, reset, locating a sample, opening original photos and exporting inspection points. The mission draft, photo selection and file checksums stayed unchanged. The two public site copies opened the expected original photos at four widths and kept all 13 study records unchanged. The illustrated guide printed to 13 pages on both Letter and A4.
+
+The Windows desktop suite ran 332 tests with one macOS resource-link skip. Four assembly tests passed. The planner, processing and analysis mutation runs caught 26, 130 and 106 changes respectively, with 2, 22 and 27 passing controls. The Linux checks cover transfer separately. No real controller, aircraft or new flight was used in this review.
+
 ## Windows planner preview, 30 December 2026
 
 Isolated browser checks opened the local preview and regular planner through the root page at widths of 1,366, 830, 390 and 320 pixels. Each check verified the service root, listening process and port closure. Both interfaces showed the synthetic running distance changing from 2.52 m to 2.39 m and opened the practice map with four observations. The preview omitted controller actions, engine startup, Docker setup and added drives. The regular planner retained those controls. The checks made no external requests and did not operate a controller or processing engine.

@@ -14,6 +14,17 @@ Decide what a client needs to know and what would count as a usable result. A pr
 4. Look for obstacles and steep slopes. Compare takeoff-relative heights to terrain. Check the actual aircraft profile, camera mode and mission in DJI Fly. Imported identity and valid XML alone cannot establish flight behavior.
 5. After landing, inspect original photos before leaving. Check exposure, motion, timestamps, missing strips, visible targets and obstructions. A 48 MP image can have more pixels and a longer interval. The six-second median in the first seven Iuvanum images is one observed sequence, not a camera minimum.
 
+### Check a survey area
+
+1. Try **Plan → Flight rehearsal**. The synthetic yard starts at 32 m with two missing passes. Switch between **Full grid** and **Simulated flight**. Add a perpendicular grid. Watch the percentage below the selected minimum and the number of distinct positions. Reset returns to the original example. The example has no geographic coordinates and cannot change your plan.
+2. Generate a route for an area or corridor. In **Route**, choose **Check survey area**. Adjust the minimum and select an area to see one of its weakest samples. Choose a waypoint to see its circle. **Locate** returns to that sample on the planning map. Regenerate the route after changing spacing or the drawing.
+3. After capture, open **Process → Media → Photo spacing**. Choose a camera group, enter the height above local ground and confirm the diagonal field of view. **Estimate views** draws the full rectangles, including corners and repeat frames. **Check linked area** compares central views with the linked route when possible. **Draw review area** checks a temporary polygon without a plan. Select at least three corners and choose **Check drawing**.
+4. Select a sample and open its original photos. When the model has zero central views, the nearest frames are offered for context. **Save inspection points** writes a private GeoJSON of approximate sample positions for up to 40 areas. Do not use these positions for navigation or ground control.
+
+The area check counts a circle inside each downward frame. It shrinks circles for small recorded camera tilts and merges horizontal centers within 1 cm, keeping the largest circle. A tight group of positions can still give poor viewing geometry. The default of three is a starting point for inspection. It does not guarantee image matching or accuracy.
+
+The reported percentages describe sample locations on a grid. A small gap can land between samples. If a narrow strip or small island cannot be represented, draw a smaller area to review separately. Plan and photo results use different sources for positions, heights and camera settings. Check those assumptions and inspect the original photos before deciding whether to revisit.
+
 ### How far can a phone take you?
 
 A long average can reduce random scatter. It cannot reliably remove a shared offset caused by reflections, satellite geometry, receiver behavior or location fusion. Successive phone positions can repeat. A small circle around their mean says little about the position of the circle itself.

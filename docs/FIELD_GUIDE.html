@@ -77,8 +77,28 @@ a{color:#005d55;text-underline-offset:2px}
 <p>At 5 m/s and 1/1000 s the aircraft moves 5 mm during exposure, about a quarter of a 12 MP pixel here. Check sharpness, exposure and actual timestamps. Regenerate the route after changing spacing.</p>
 <aside><strong>Check the camera itself.</strong> The calculator estimates detail and blur. It cannot configure the camera, account for rolling shutter or confirm that every frame was taken. Waypoint actions and manual timed capture use different timing.</aside>
 </section>
+<section class="guide-sheet" id="coverage" data-title="Flight rehearsal">
+<span class="folio">03 &nbsp; / &nbsp; Coverage</span>
+<h2>Find a missing pass before leaving the site</h2>
+<p>Open <strong>Plan → Flight rehearsal</strong>. The synthetic yard starts with two missing passes. Compare <strong>Full grid</strong> with <strong>Simulated flight</strong>. Select a point in the red strip to see which camera positions are closest.</p>
+<svg viewBox="0 0 576 164" role="img" aria-label="A complete six-pass grid beside a simulation with two central passes omitted. The omission leaves a strip below three central views.">
+<g fill="#d0eeea" stroke="#407377" stroke-width="1.4"><rect x="14" y="33" width="260" height="114" rx="3"/><rect x="302" y="33" width="260" height="114" rx="3"/></g>
+<path fill="#ffc963" d="M303 71H561V109H303Z"/><path fill="#c93c26" d="M303 85H561V95H303Z"/>
+<g fill="none" stroke="#1d575e" stroke-linecap="round">
+<path stroke-width="1.8" d="M28 45H260V63H28V81H260V99H28V117H260V135H28M316 45H548V63H316M316 117H548V135H316"/>
+<path stroke-width="6" stroke-dasharray=".1 19.23" d="M28 45H260M28 63H260M28 81H260M28 99H260M28 117H260M28 135H260M316 45H548M316 63H548M316 117H548M316 135H548"/>
+<path stroke="#8a4818" stroke-width="1.5" stroke-dasharray="7 6" d="M316 81H548M316 99H548"/></g>
+<text x="14" y="22">Full grid</text><text x="302" y="22">Two missed passes</text>
+</svg>
+<h3>Change one setting at a time</h3>
+<p>Keep the minimum at three views and add a perpendicular grid. Check the share below three, then check the number of camera positions. Switch from 12 MP to 48 MP. The same lens covers the same ground here, but the timed interval changes.</p>
+<h3>Check the plan and the photos</h3>
+<p>After generating an area or corridor route, choose <strong>Check survey area</strong>. After capture, open <strong>Photo spacing → Estimate coverage on level ground</strong>. Enter the height above local ground and the lens angle. Choose <strong>Estimate views</strong>, then <strong>Check linked area</strong> or <strong>Draw review area</strong>.</p>
+<p>Red means zero modeled central views. Amber means fewer than your minimum. Select an area and inspect the originals. A nearby image may miss the point. Keep exported inspection points private and separate from ground control.</p>
+<aside><strong>What counts?</strong> Each distinct camera position contributes a circle inside its frame. This leaves out the corners. Slopes, trees, blur and position errors can change the result. Three is a starting value for review. Only the actual images can show what was visible.</aside>
+</section>
 <section class="guide-sheet" id="phone" data-title="Phone & scale">
-<span class="folio">03 &nbsp; / &nbsp; Fieldwork</span>
+<span class="folio">04 &nbsp; / &nbsp; Fieldwork</span>
 <h2>Can a long phone average locate a target?</h2>
 <p>A longer average can steady the displayed position. Trees, reflected signals and repeated sensor errors can still move the entire cluster together. A small spread around the average tells you little about its offset from the true center.</p>
 <svg viewBox="0 0 576 135" role="img" aria-label="A tight cluster of synthetic phone fixes sits well away from the known center. Averaging changes the spread, but bias can remain.">
@@ -98,7 +118,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside><strong>Using a phone with a rover?</strong> Record which receiver produced the coordinates, the correction service, solution type and height reference. Averaging a verified fixed rover solution is a different observation.</aside>
 </section>
 <section class="guide-sheet" id="control" data-title="Survey targets">
-<span class="folio">04 &nbsp; / &nbsp; Ground control</span>
+<span class="folio">05 &nbsp; / &nbsp; Ground control</span>
 <h2>Reserve independent checks first</h2>
 <p>Agree on the deliverable, tolerances and independent testing with the client and survey lead. Space control around the perimeter and interior, including elevation extremes. Distribute separate checks across the same terrain.</p>
 <svg viewBox="0 0 576 154" role="img" aria-label="Example of five triangular control marks and four circular withheld checks distributed across a site. Design the actual layout with the survey lead.">
@@ -117,7 +137,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside>These are software minimums. Plan an appropriate sample for the size, relief, required accuracy and governing standard. Leave heights unknown when their reference cannot be established.</aside>
 </section>
 <section class="guide-sheet" id="receiver" data-title="Receiver files">
-<span class="folio">05 &nbsp; / &nbsp; Field records</span>
+<span class="folio">06 &nbsp; / &nbsp; Field records</span>
 <h2>Read a receiver file before you use it</h2>
 <p>Preserve the controller job, correction records and raw observations. Export one reduced grid coordinate per target for this visit. Keep a separate file for a second occupation. Document how you resolved any disagreement.</p>
 <svg viewBox="0 0 576 122" role="img" aria-label="Two ways to write the same synthetic point. Northing and easting change order.">
@@ -136,7 +156,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside>A small difference indicates repeatability under these conditions. Both visits can share an incorrect base coordinate, antenna setting or datum. Check a known point independently.</aside>
 </section>
 <section class="guide-sheet" id="export" data-title="Flight review">
-<span class="folio">06 &nbsp; / &nbsp; Export</span>
+<span class="folio">07 &nbsp; / &nbsp; Export</span>
 <h2>Check each flight before launch</h2>
 <p>Before working for a client, confirm operating authority, airspace access, insurance, site permission, privacy and any surveying or licensing requirements. Resolve these for the actual location and scope.</p>
 <h3>Read the whole route</h3>
@@ -153,7 +173,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside><strong>Before leaving the site</strong>, check focus and target coverage in the actual photographs. Record any missing areas, back up the originals twice and recover all field materials.</aside>
 </section>
 <section class="guide-sheet" id="spacing" data-title="Photo spacing">
-<span class="folio">07 &nbsp; / &nbsp; Photo review</span>
+<span class="folio">08 &nbsp; / &nbsp; Photo review</span>
 <h2>Find gaps while you can still revisit</h2>
 <p>In <strong>Process → Media</strong>, copy the originals, then run <strong>Check all photos</strong>. Open file warnings first. Inspect the lowest-detail frames at 1:1. Low texture can mean grass, water or pavement as well as blur.</p>
 <svg viewBox="0 0 576 150" role="img" aria-label="Illustrated sequence of six camera positions and one unusually long gap. Check the photographs on either side.">
@@ -174,11 +194,11 @@ a{color:#005d55;text-underline-offset:2px}
 <p>If you linked a plan with photo waypoints, choose <strong>Compare positions</strong>. Start with the largest distances. Select a waypoint to see its nearest photo, then open the image. One photo can be nearest to several waypoints. GPS alone cannot confirm a shot.</p>
 <h3>Try a coverage estimate</h3>
 <p>Enter the height above local ground, which can differ from height above takeoff. Confirm the diagonal field of view. Select a spot or a planned target with few estimated views. Inspect the suggested photos.</p>
-<p>The model assumes flat ground and omits tilted images and unknown orientations. Trees, slopes and shadows can hide a target. Review the selection again after excluding a photo.</p>
+<p>The rectangular estimate includes corners and repeat shots. <strong>Check linked area</strong> counts central circles instead. It allows for small tilts and drops unresolved views. Review again after excluding a photo.</p>
 <aside><strong>Before leaving</strong> &nbsp; Check every critical feature and target in several sharp images from different positions. Back up the card. Plan a safe revisit if evidence is missing.</aside>
 </section>
 <section class="guide-sheet" id="process" data-title="Reconstruction">
-<span class="folio">08 &nbsp; / &nbsp; Process</span>
+<span class="folio">09 &nbsp; / &nbsp; Process</span>
 <h2>Check the photographs before processing</h2>
 <p>Make a capture for each flight or project date. Import the original files in <strong>Media</strong>, confirm the camera and photo counts, and inspect the position map. An EXIF position shows where a camera reported being. It cannot prove coverage or overlap.</p>
 <h3>Resolve problems in the originals</h3>
@@ -194,7 +214,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside>Ground sampling distance (GSD) estimates detail in the images. Output cell size describes the raster. Measure actual error separately on independent checks.</aside>
 </section>
 <section class="guide-sheet" id="analysis" data-title="Measure & compare">
-<span class="folio">09 &nbsp; / &nbsp; Analyze</span>
+<span class="folio">10 &nbsp; / &nbsp; Analyze</span>
 <h2>Measure on the right surface</h2>
 <p>Use a projected, north-up GeoTIFF with square pixels and an embedded EPSG code. Review the date, units and coordinate frame. An orthomosaic shows what was visible. A surface model (DSM) includes objects. A terrain model (DTM) estimates bare earth.</p>
 <svg viewBox="0 0 576 141" role="img" aria-label="Cross section with a mound above an earlier surface and an excavation below it. Positive means the later surface is higher.">
@@ -213,7 +233,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside>Enter a <strong>Height error to test</strong> to see how much a volume could shift. Over 1,000 m², an offset of 0.03 m changes an unthresholded volume by 30 m³. This scenario does not measure the actual error.</aside>
 </section>
 <section class="guide-sheet" id="delivery" data-title="Checks & delivery">
-<span class="folio">10 &nbsp; / &nbsp; Review</span>
+<span class="folio">11 &nbsp; / &nbsp; Review</span>
 <h2>Tell the client what you measured</h2>
 <p>Open the original map and register in <strong>Analyze → Checks</strong>. Use <strong>Find targets</strong> to inspect checkerboards or bright rings with dark centers. Verify each ID and mark its center yourself. Review any suggested shift. Moving a mark toward the expected position biases the result.</p>
 <h3>Explain the evidence</h3>
@@ -229,7 +249,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside><strong>Example wording</strong> &nbsp; “Use this imagery for visual progress review. We did not independently verify elevations. Do not use this map for staking or payment quantities.” Use the actual scope and evidence for your job.</aside>
 </section>
 <section class="guide-sheet" id="handoff" data-title="Client handoff">
-<span class="folio">11 &nbsp; / &nbsp; Delivery</span>
+<span class="folio">12 &nbsp; / &nbsp; Delivery</span>
 <h2>Package one reviewed map at a time</h2>
 <p>Choose the dated product in <strong>Analyze</strong> and open <strong>Deliver</strong>. Confirm the site, client, author and intended use. Write what changed, why it matters and what the evidence cannot support. Flag seams, holes, vegetation and uncertain heights.</p>
 <h3>Choose what the recipient needs</h3>
@@ -244,7 +264,7 @@ a{color:#005d55;text-underline-offset:2px}
 <aside><strong>Keep private</strong> &nbsp; Retain camera originals, controller files, field records, working comparisons and the processing archive separately. A client map can still reveal sensitive locations and people.</aside>
 </section>
 <section class="guide-sheet" id="reference" data-title="Keys & references">
-<span class="folio">12 &nbsp; / &nbsp; Reference</span>
+<span class="folio">13 &nbsp; / &nbsp; Reference</span>
 <h2>Work from the keyboard</h2>
 <h3>Flight planning</h3>
 <p>Outside text fields, use <kbd>Ctrl</kbd> + <kbd>Z</kbd> to undo, add <kbd>Shift</kbd> to redo and press <kbd>Ctrl</kbd> + <kbd>S</kbd> to save. <kbd>Ctrl</kbd> + <kbd>A</kbd> selects waypoints. <kbd>Esc</kbd> leaves drawing mode.</p>

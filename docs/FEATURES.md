@@ -5,6 +5,8 @@
 | Work | Available in ODP | Limits to keep in mind |
 |---|---|---|
 | Prepare a Mini 4 Pro or mapping camera | 12 MP and 48 MP presets, Matrice 4E wide camera, custom geometry, spacing, overlap, blur and target estimates | Planning assumptions require verification against saved images. No automatic flight or firmware validation. |
+| Rehearse a flight | Compare missed passes, overlap, height, resolution and a second grid over the synthetic yard. | The example has no geographic coordinates or aircraft commands. |
+| Inspect weak areas | Compare a boundary or corridor with planned photo positions and a selected camera group. Draw temporary areas, inspect originals and save private GeoJSON points. | The grid samples central circles. Points mark approximate inspection locations. Visibility, actual matching and flight safety require separate checks. |
 | Place and identify targets | Numbered vector checkerboards, tiled or full-size PDFs and a blank field register | Check physical scale and placement. Print visibility is site-specific. |
 | Use a phone | Standalone visit logger, scatter plot, return visits and known-point offsets. The source build checks target IDs and times and shows how the running mean changes. | Scouting only. Missing IDs and timestamps prevent those checks. No raw GNSS processing or automatic promotion to control. |
 | Explore field studies | The source build opens a separate offline library with saved reconstructions, guided comparisons and the original photos behind each run. | Requires a prepared [study library](DISTRIBUTION.md#portable-study-library). Example photos stay outside the software repository and regular installers. |

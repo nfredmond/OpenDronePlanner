@@ -39,6 +39,8 @@ The installers are unsigned, so Windows/macOS may require approval to open them.
 
 - Draw polygons, rectangles, multiple areas, exclusion polygons and corridor centerlines.
 - Generate survey grids, crosshatch coverage, corridor surveys and POI orbits.
+- Try **Plan → Flight rehearsal** in the beta.3 candidate. Miss two passes over a synthetic yard, change overlap or add a perpendicular grid, then compare the results with the complete route.
+- Choose [**Check survey area**](docs/PROCESSING.md#check-a-survey-area) to see where the planned camera positions may leave gaps. After capture, inspect nearby original photos and save private inspection points.
 - Add, drag, reorder, duplicate, reverse and edit individual or grouped waypoints. Undo and redo edits.
 - Set camera dimensions, overlap, capture spacing, speed, gimbal pitch, heading, hover time and photo/video actions.
 - Choose a flight direction or use the longest boundary edge. Route survey connectors around exclusions.
