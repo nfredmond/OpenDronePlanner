@@ -264,7 +264,7 @@ class Atlas:
             raise ValueError('Choose a finished orthomosaic, DSM or DTM.')
         info = dict(**product_label(body),kind=rasters.ASSETS[asset],frame=body.get('frame',{}))
         def run_info():
-            run = survey.lookup(self.owner.refresh(cid)['runs'],rid)
+            run = survey.lookup(self.owner.refresh(cid,in_delivery=True)['runs'],rid)
             if run['status']!='Completed' or asset not in run.get('assets',[]):
                 raise ValueError('This output is unavailable or still processing.')
             return dict(type='run', run=rid, asset=asset, time=run.get('processingTime'),

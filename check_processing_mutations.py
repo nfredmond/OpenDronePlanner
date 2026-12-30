@@ -71,6 +71,22 @@ if __name__=='__main__':
         ('unbounded log activity','processing.py','limit=engine_review.MAX_TAIL','limit=None',
          'test_engine_review.ActivityAPI',False),
     ])
+    fit='test_control_fit.FitTests'
+    run_probes([
+        ('fit control','control_fit.py','reported control observations','returned control marks',fit,True),
+        ('ignore control file hash','control_fit.py',"digest!=control['hash']","False",fit,False),
+        ('ignore frozen submission','control_fit.py',"if any(saved[k]!=run[k] for k in ('id','inputs','control')):",'if False:',fit,False),
+        ('ignore marked photo identity','control_fit.py',"selected[photo]!=image['sha256']","False",fit,False),
+        ('allow shifted marks','control_fit.py','>PIXEL_TOLERANCE','>1',fit,False),
+        ('ignore incomplete fit','control_fit.py','if wrong or extra:', 'if False:',fit,False),
+        ('duplicate control accepted','control_fit.py',' or point in reported:',':',fit,False),
+        ('RMS omits east error','control_fit.py','math.hypot(east,north)','abs(north)',fit,False),
+        ('measure height in width pixels','control_fit.py','(b-y)*h','(b-y)*w',fit,False),
+        ('allow incomplete transfer','control_fit.py','int(length)!=len(data)','False',fit,False),
+        ('use unbounded fit result','control_fit.py','if len(data)>MAX_BYTES or (length','if (length',fit,False),
+        ('reuse stale engine report','control_fit.py','if poll and recent is not None','if recent is not None',fit,False),
+        ('never expire automatic fit reads','control_fit.py','time.monotonic()<expires and stamp==identity','stamp==identity',fit,False),
+    ])
     places='test_storage.PlaceTests'
     imports='test_storage.ImportTests'
     moves='test_storage.MoveTests'

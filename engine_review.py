@@ -1,4 +1,5 @@
 """Summarize selected processing failures without copying private log messages into reports."""
+import http.client
 import re
 
 # Codes are portable. File names, local paths and log text stay in WebODM.
@@ -8,6 +9,8 @@ MESSAGES = {
     'cameraShortfall': 'Fewer cameras were reconstructed than photos submitted. Review coverage before measuring.',
     'classification': 'OpenPointClass did not finish. Review point classes and the terrain model before use.',
     'verticalPrior': 'The engine used a vertical prior during alignment. Check the flight geometry and independent heights.',
+    'controlMismatch': 'Reported ground control differs from the submitted marks. Resolve the discrepancy before relying on this map.',
+    'controlUnknown': 'The submitted ground control could not be verified against the engine result. Review the processing record and check independent points.',
     'logUnknown': 'The engine log could not be checked automatically. Review the processing log and quality report.',
 }
 RULES = (
@@ -150,12 +153,18 @@ def review(run, read_log):
     else:
         try:
             findings = inspect(read_log())
-        except (OSError, ValueError):
+        except (OSError, ValueError, http.client.HTTPException):
             findings = ['logUnknown']
     inputs = run.get('inputs') or []
     photos = sum(item['kind'] == 'photo' for item in inputs)
     count = (run.get('shotRecord') or {}).get('count')
     if count is not None and count < photos and 'cameraShortfall' not in findings:
         findings.append('cameraShortfall')
+    # Output verification can recover even when the cached log stays the same.
+    findings = [v for v in findings if v not in ('controlMismatch','controlUnknown')]
+    if (run.get('control') or {}).get('source')=='register':
+        state = (run.get('controlFit') or {}).get('state')
+        if state!='matched':
+            findings.append('controlMismatch' if state=='mismatch' else 'controlUnknown')
     ordered = codes(findings)
     run['engineReview'] = dict(time=run.get('processingTime'), codes=ordered, messages=messages(ordered))

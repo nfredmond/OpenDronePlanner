@@ -86,7 +86,7 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `open` | Opens the full WebODM desktop tab or provides a private local browser bridge. |
 | GET `options` | Options advertised by the active engine. |
 | `submit` | Creates a job to verify and submit the selected inputs. See below. |
-| `refresh` | `{id}` synchronizes run state, progress, available results and camera counts when available. |
+| `refresh` | `{id, poll?}` synchronizes run state, progress, results, camera counts and guided control fit when available. Only set `poll: true` for automatic status updates. |
 | `control` | `{id, run, action}` with `cancel`, `restart` or `remove`. Preserve a copy of needed products first. `remove` deletes a finished run's task and outputs from WebODM and the processing node. The run keeps its inputs, settings and metrics, gains `engineRemoved` and lists no `assets`. `refresh` records the same state for a task deleted in the full WebODM window. |
 | GET `log?id=…&run=…` | Processing output for one task. Treat as private. |
 | GET `activity?id=…&run=…` | Read a running task's latest log summary. Returns `{stage, lines}` with a fixed label for the most recent recognized step and the total log line count. A null stage means the step is unknown. Both are null if the log is unavailable or malformed. |
@@ -153,6 +153,20 @@ Use `{id, preset, options, reviewRevision?, pairedRaw?, controlSource, revision?
 Choose `controlSource` explicitly as `none`, `uploaded` for the original `gcp_list.txt` or `register` for guided control. Supply the current field register `revision` whenever one exists. Keep camera overrides separate. Use `cameraInput: {source: "embedded"}` for the original camera positions. Do not pass file paths as engine options.
 
 For camera overrides, call `camera-preview` with the capture ID, selection fields and `cameraInput`. Its `source` can be `uploaded` for `geo.txt`, `csv` with a capture `file` name, or experimental `autel` for eligible XT705 originals. Include `heightNote` describing the reference. Review the returned rows and warnings. Include the returned `review` and `confirmed: true` inside `cameraInput` for `camera-export` or `submit`. Export returns the exact text for the engine. Changes to inputs require a fresh review. A camera CSV must cover the selected stills once each. See the [processing guide](PROCESSING.md) for column order.
+
+### Reported control fit
+
+A completed guided run can contain `controlFit`. The reader verifies the saved submission, generated `gcp_list.txt` and input hashes against the capture's photo records. It uses the original dimensions and requires unrotated images. It matches the engine's `ground_control_points.geojson` by point ID, exact photo name and marked position within 0.01 native pixel. The control file and result each have a 16 MiB read limit. An explicit `refresh` and map snapshot recheck the result even when the task duration is unchanged. Automatic polls can reuse a read for up to 60 seconds in the same session. A restart clears the assessment. The last recorded review stays available offline and after engine copy removal.
+
+| `controlFit.state` | Meaning |
+|---|---|
+| `matched` | Every submitted mark has one corresponding observation. `metrics.horizontalM` and `verticalM` are root mean square residuals over controls. `reprojectionPx` is the root mean square image gap over observations. `rows` gives `point`, `marks`, `horizontalM`, signed `upM`, largest gap `maxPx` and its `photo`, in descending gap order. |
+| `mismatch` | Missing, changed, extra or duplicate entries. `affected` contains only known submitted IDs. No metrics or rows. |
+| `notReported` | The engine did not list the result. |
+| `inputUnavailable` | The saved control file or submission records could not be verified. |
+| `unavailable` | The result could not be read completely or interpreted. |
+
+Both `matched` and `mismatch` include the asset `sha256`, submitted `points` and `marks`, recognized distinct controls `reported`, matching marks `matched` and additional or duplicate records `extra`. An unlisted point counts once without inspecting its photos. Runs with external or no control omit `controlFit`. A missing review is unknown. The engine result does not establish solver inlier status or map accuracy. New map snapshots can carry `controlMismatch` or `controlUnknown` in `source.engineFindings`. Keep IDs, original filenames, fit details and the raw asset private.
 
 ## Ground control
 

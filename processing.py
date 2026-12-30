@@ -1,5 +1,5 @@
 """Local capture custody and an on-demand, isolated official WebODM stack."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 import hashlib
@@ -25,6 +25,7 @@ import engine_review
 import engine_budget
 from transfer import read_json,save_json
 import camera_positions
+import control_fit
 import imagery
 import photo_review
 from fieldbook import FieldBook
@@ -75,6 +76,7 @@ class Processing:
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
         self.scan_lock=threading.Lock()
         self.imports={}
+        self.fit_reads={}
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
         self.bridge=secrets.token_urlsafe(32);self.compose_path=self.root/'compose.json';self.open_request=None
         self.config_path=self.root/'settings.json'
@@ -624,14 +626,20 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             conn.send(tail);response=conn.getresponse();content=response.read()
             if response.status>=300:raise ValueError('WebODM rejected '+file.name+': '+content.decode(errors='replace')[:500])
         finally:conn.close()
-    def count_shots(self,cid,run):
+    @contextmanager
+    def review_asset(self,cid,rid,asset,in_delivery):
+        with nullcontext() if in_delivery else self.delivery():
+            with self.asset_response(cid,rid,asset) as response:
+                yield response
+
+    def count_shots(self,cid,run,in_delivery=False):
         """WebODM images_count can include non-image inputs. Count reconstructed features separately."""
         if run.get('status')!='Completed' or 'shots.geojson' not in run.get('assets',[]):
             return
         if run.get('shotRecord') and run['shotRecord']['time']==run.get('processingTime'):
             return
         try:
-            with self.asset_response(cid,run['id'],'shots.geojson') as resp:
+            with self.review_asset(cid,run['id'],'shots.geojson',in_delivery) as resp:
                 data=resp.read(24*1024**2+1)
             if len(data)>24*1024**2:
                 return
@@ -639,13 +647,13 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             if body.get('type')=='FeatureCollection' and isinstance(body['features'],list):
                 run['shotRecord']=dict(count=len(body['features']),sha256=hashlib.sha256(data).hexdigest(),
                                        time=run.get('processingTime'))
-        except (OSError,ValueError,KeyError,TypeError,AttributeError):
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,http.client.HTTPException):
             # Optional output. Preserve an unknown count if unavailable or malformed.
             return
 
-    def refresh(self,cid):
+    def refresh(self,cid,*,in_delivery=False,poll=False):
         waiting={r['id'] for r in self.read(cid)['runs'] if r['status'] in ('Queued','Processing')}
-        c=self.refresh_runs(cid)
+        c=self.refresh_runs(cid,in_delivery=in_delivery,poll=poll)
         if any(r['id'] in waiting and r['status'] not in ('Queued','Processing') for r in c['runs']):self.clear_uploads()
         return c
     def clear_uploads(self):
@@ -663,7 +671,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         except (ValueError,OSError,subprocess.TimeoutExpired,http.client.HTTPException):
             # Leftovers cost space, never results. The next start tries again.
             return False
-    def refresh_runs(self,cid):
+    def refresh_runs(self,cid,*,in_delivery=False,poll=False):
         with self.lock:
             c=self.read(cid)
             if not self.ready:return c
@@ -678,16 +686,25 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                     run['upstreamChanged']=True
                     run.pop('shotRecord',None)
                     run.pop('engineReview',None)
+                    run.pop('controlFit',None)
                 run.update(status=STATUS.get(t.get('status'),'Queued'),progress=t.get('running_progress',0),assets=t.get('available_assets',[]),error=t.get('last_error'),processingTime=t.get('processing_time'),imagesCount=t.get('images_count'),statistics=t.get('statistics'))
             # The asset resolver checks the persisted run allowlist first.
             self.write(c)
             changed=False
             for run in c['runs']:
                 if run.get('engineRemoved'):continue
-                previous=run.get('shotRecord'),run.get('engineReview')
-                self.count_shots(cid,run)
+                previous=run.get('shotRecord'),run.get('engineReview'),run.get('controlFit')
+                self.count_shots(cid,run,in_delivery)
+                if (run.get('control') or {}).get('source')=='register':
+                    path=self.capture_path(cid)/'run-inputs'/ident(run['id'])/'gcp_list.txt'
+                    fit=control_fit.review(run,c['files'],path,
+                            lambda asset:self.review_asset(cid,run['id'],asset,in_delivery),
+                            recent=self.fit_reads,poll=poll and not in_delivery)
+                    if fit is not None:run['controlFit']=fit
+                    else:run.pop('controlFit',None)
+                else:run.pop('controlFit',None)
                 engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG))
-                changed |= previous!=(run.get('shotRecord'),run.get('engineReview'))
+                changed |= previous!=(run.get('shotRecord'),run.get('engineReview'),run.get('controlFit'))
             if changed:self.write(c)
             return c
     @staticmethod
@@ -739,6 +756,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 entry.setdefault('restarts',[]).append(now())
                 entry.pop('shotRecord',None)
                 entry.pop('engineReview',None)
+                entry.pop('controlFit',None)
                 entry.update(status='Queued',assets=[],statistics=None,progress=0)
                 self.write(current)
     def activity(self,cid,rid):
@@ -842,8 +860,22 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         findings=engine_review.messages((r.get('engineReview') or {}).get('codes'))
         notes=('<h3>Processing review</h3><ul>'+''.join(f'<li>{html.escape(item)}</li>' for item in findings)+'</ul>'
                if findings else '')
-        values=[('Input photos',sum(f['kind']=='photo' for f in r['inputs']) if 'inputs' in r else None),('Reconstructed camera features',(r.get('shotRecord') or {}).get('count')),('Engine file count',r.get('imagesCount')),('Dense points',(s.get('pointcloud') or {}).get('points')),('Covered area, m²',s.get('area')),('Average GSD, cm',s.get('gsd')),('Processing time, minutes',round(r['processingTime']/60000,2) if r.get('processingTime') else None)]
-        return notes+'<table>'+''.join('<tr><th>'+html.escape(k)+'</th><td>'+html.escape(str(v) if v is not None else 'Not reported')+'</td></tr>' for k,v in values)+'</table><p>Engine-reported metrics. GSD describes image detail. Consult the quality PDF and independent checkpoints for accuracy evidence.</p>'
+        def metric(n,scale=1):
+            if type(n) not in (int,float) or not math.isfinite(n) or n<0:
+                return 'Not reported'
+            if scale==1 and type(n) is int:
+                return f'{n:,}'
+            value=n/scale
+            return f'{value:.2g}' if 0<value<.01 else f'{value:,.2f}'
+        values=[
+            ('Input photos',sum(f['kind']=='photo' for f in r['inputs']) if 'inputs' in r else None),
+            ('Reconstructed camera features',(r.get('shotRecord') or {}).get('count')),
+            ('Engine file count',r.get('imagesCount')),
+            ('Dense points',(s.get('pointcloud') or {}).get('points')),
+            ('Covered area, m²',s.get('area')),('Average GSD, cm',s.get('gsd')),
+            ('Processing time, minutes',r.get('processingTime'),60000)]
+        rows=''.join(f'<tr><th>{label}</th><td>{metric(*value)}</td></tr>' for label,*value in values)
+        return notes+'<table>'+rows+'</table><p>Engine-reported metrics. GSD describes image detail. Use independent checkpoints to assess the finished map.</p>'
     def position_diagram(self,c):
         gps=[f['gps'] for f in c['files'] if f.get('gps')]
         if not gps:return '<p>No readable photo positions were recorded.</p>'
@@ -874,7 +906,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             <h3>Requested engine options</h3>
             {('<p>Worker memory limit at submission · '+e(r['workerLimitMiB'])+' MiB</p>') if r.get('workerLimitMiB') else ''}
             <pre>{e(json.dumps(r.get('options'),indent=2))}</pre>
-            <p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}
+            <p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}{control_fit.report(r)}
             <p>Available outputs · {e(', '.join(r.get('assets',[])) or 'None recorded')}</p>
             <p>{e(r.get('error'))}</p></section>""" for r in c['runs'])
         mission=c.get('mission') or {};pts=mission.get('points',[])
@@ -888,7 +920,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
 
     def build_delivery(self,body):
         with self.delivery():
-            c=self.refresh(body['id']);selected=body.get('assets',[])
+            c=self.refresh(body['id'],in_delivery=True);selected=body.get('assets',[])
             if not isinstance(selected,list) or not selected:raise ValueError('Choose at least one completed output.')
             rid=body['run'];run=next(r for r in c['runs'] if r['id']==rid)
             if run['status']!='Completed':raise ValueError('Wait for processing to complete before creating a delivery.')

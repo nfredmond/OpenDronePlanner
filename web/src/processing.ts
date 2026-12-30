@@ -1,4 +1,5 @@
 import {count} from './workspace';
+import {controlFit,type ControlFit} from './control_fit';
 import {activityMonitor,bindLogs,keepLogs,logPanel,runProgress} from './run_progress';
 import {cameraForm,cameraDraft,cameraInput,cameraSummary,bindCamera,type CameraDraft} from './camera_positions';
 import {bindRecipe,engineOptions,recipeForm,type Recipe} from './reconstruction';
@@ -15,7 +16,7 @@ import {selectedWarnings} from './photo_check';
 import {mountControl,type Summary} from './control';
 type FileRecord={name:string;size:number;sha256:string;kind:string;width?:number;height?:number;gps?:number[];camera?:string;metadataWarning?:string;orientation?:number;captured?:string;exposure?:number;focalLength?:number;telemetry?:Record<string,number>};
 type Audit={pairedRaw:string[];duplicates:number;withoutGPS:number;withoutTime:number;rotated:number;cameras:string[];sizes:[number,number][];rtkFlags:Record<string,number>;reportedRanges?:Record<string,[number,number,number]>;hasGeo:boolean};
-type Run={id:string;workerLimitMiB?:number;engineRemoved?:string;positions?:Parameters<typeof cameraSummary>[0];photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
+type Run={id:string;controlFit?:ControlFit;workerLimitMiB?:number;engineRemoved?:string;positions?:Parameters<typeof cameraSummary>[0];photoWarnings?:Omitted[];omittedPhotos?:Omitted[];inputs?:{kind:string}[];shotRecord?:{count:number};control?:{hash:string|null;source:string;supplied:number|null};upstreamChanged?:boolean;restarts?:string[];created:string;status:string;task?:string;project?:number;progress?:number;uploaded:number;total:number;mode:string;assets?:string[];error?:string;options:Record<string,unknown>;statistics?:{gsd?:number;area?:number;pointcloud?:{points?:number}};imagesCount?:number;processingTime?:number};
 type Capture=Reviewed&{id:string;register?:Summary;audit?:Audit;name:string;created:string;files:FileRecord[];runs:(Run & {engineReview?:{messages:string[]}})[];mission?:{name:string;points:unknown[]};notes:string;client:string;operator:string;findings:string;limitations:string};
 type Engine=EngineStatus&{busy:boolean;task?:string;freeGB:number;storage:Place[];engineSpace?:EngineSpace;presets:Record<string,Recipe>};
 type Option={name:string;type:string;domain?:unknown[];help?:string;value?:unknown};
@@ -90,6 +91,10 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
   restore();
   const scroll=preserve?root.querySelector('.capture-main')?.scrollTop||0:0;
   const checks=new Map(preserve?Array.from(root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]')).map(el=>[el.dataset.run+':'+el.dataset.deliveryAsset,el.checked]):[]);
+  const fits=new Map(preserve?Array.from(root.querySelectorAll<HTMLElement>('[data-fit]')).map(el=>{
+    const details=el.querySelector('details');
+    return [el.dataset.fit,{open:details?.open,scroll:el.querySelector('.fit-rows')?.scrollTop||0}];
+  }):[]);
   const logs=preserve?keepLogs(root):undefined;
   if(!preserve)activity.clear();
   cleanup?.();cleanup=undefined;
@@ -99,6 +104,10 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    ${selected&&!practice&&stage==='media'?'<input id="capture-files" type="file" multiple class="hidden" accept=".jpg,.jpeg,.png,.tif,.tiff,.dng,.mp4,.mov,.lrv,.ts,.srt,.mrk,.txt,.csv,.json,.geojson,.kml,.kmz,.pdf"><input id="capture-folder" type="file" webkitdirectory multiple class="hidden">':''}`;
   root.querySelectorAll<HTMLInputElement>('[data-delivery-asset]').forEach(el=>{const value=checks.get(el.dataset.run+':'+el.dataset.deliveryAsset);if(value!==undefined)el.checked=value;});
   if(selected&&stage==='outputs'){
+    root.querySelectorAll<HTMLElement>('[data-fit]').forEach(el=>{
+      const saved=fits.get(el.dataset.fit),details=el.querySelector('details'),table=el.querySelector('.fit-rows');
+      if(saved?.open&&details&&table){details.open=true;table.scrollTop=saved.scroll;}
+    });
     if(engine?.ready)bindLogs(root,api,selected.id,logs);
     activity.update(root,selected.id,!!engine?.ready);
   }
@@ -265,6 +274,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
      : '<p>Start the engine to check runs, download outputs or save a new map. Maps already saved in Analyze are available offline.</p><button class="engine-jump" id="engine-jump">Open engine settings</button>';
    return `${instructions}${c.runs.map(r=>`<article class="run-card"><div class="run-heading"><h2>${esc(r.status)}</h2><small>${new Date(r.created).toLocaleString()} · ${r.mode==='cpu'?'CPU':'CUDA enabled'}</small></div>${runProgress(r)}<p>${r.status==='Uploading'?r.uploaded+' / '+r.total+' files uploaded':''}${esc(r.error||'')}</p>${workerRecord(r)}${r.statistics?`<div class="capture-metrics"><article><b>${r.shotRecord?.count??'Unknown'} / ${r.inputs?.filter(f=>f.kind==='photo').length??'?'}</b>camera records / input photos</article><article><b>${r.statistics.pointcloud?.points?.toLocaleString()??'—'}</b>dense points</article><article><b>${r.statistics.gsd?.toFixed(2)??'—'} cm</b>engine GSD</article><article><b>${r.statistics.area?.toFixed(0)??'—'} m²</b>engine coverage</article></div><small>Engine metrics. Pixel size and processing completion do not establish survey accuracy.</small>`:''}${cameraSummary(r.positions)}<p>Control input · ${esc(r.control?.source||'Not recorded')}${r.control?.supplied?' · '+count(r.control.supplied,'target'):''}${r.control?.hash?' · SHA-256 '+esc(r.control.hash):''}</p>
  ${r.engineReview?.messages?.length?`<section class="run-review"><b>Review before measuring</b><ul>${r.engineReview.messages.map(note=>`<li>${esc(note)}</li>`).join('')}</ul></section>`:''}
+ ${controlFit(r)}
  ${r.omittedPhotos?.length?`<details><summary>${count(r.omittedPhotos.length,'original')} omitted from this run</summary>${r.omittedPhotos.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.photoWarnings?.length?`<details><summary>${r.photoWarnings.length} file warnings accepted for this run</summary>${r.photoWarnings.map(f=>`<p>${esc(f.name)} · ${esc(f.reason)}</p>`).join('')}</details>`:''}
  ${r.upstreamChanged||r.restarts?.length?'<p class="notice">Upstream task changed. Reopen each output as a new snapshot to review the current version.</p>':''}
@@ -353,7 +363,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
          if(!busy&&active==='process'&&stage==='outputs'&&previousReady!==engine.ready)render(true);
          if($('engine-status'))$('engine-status').textContent=engine.message;
          if(selected&&stage==='outputs'&&active==='process'&&engine.ready){
-           const refreshed=await p<Capture>('refresh',{id:selected.id});
+           const refreshed=await p<Capture>('refresh',{id:selected.id,poll:true});
            if(!busy&&stage==='outputs'&&refreshed.id===selected?.id&&active==='process'&&JSON.stringify(refreshed.runs)!==JSON.stringify(selected.runs)){
              selected=refreshed;
              captures=captures.map(c=>c.id!==refreshed.id?c:{...c,runs:refreshed.runs.map(({id,status,progress,assets})=>({id,status,progress,assets}))});

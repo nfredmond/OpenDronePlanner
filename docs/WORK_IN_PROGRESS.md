@@ -14,6 +14,8 @@ The pinned CPU engine confirmed removal of canceled and completed tasks on a dis
 
 Two Windows volumes passed synthetic moves and recovery. Three public Phantom 4 RTK sequences exposed whole-second photo clock rounding. See the [timing comparison](VERIFICATION.md#phantom-4-rtk-exposure-timing) and [Mini 4 Pro model check](VERIFICATION.md#mini-4-pro-planning-assumptions).
 
+The [Wards Hill Quarry trial](VERIFICATION.md#wards-hill-quarry) completed with 409 photos after the requested map pixel size changed from 3 to 5 cm. The source build now compares submitted control marks with engine output and separates the fit from finished map checks. The private comparison used all 48 withheld targets. The horizontal operation's 1 m nominal accuracy and unchanged heights limit interpretation.
+
 ## Before a stable 2.1
 
 1. Try the native Windows shell folder picker. Confirm the library reconnects after physically removing and returning an idle removable drive.
@@ -23,7 +25,7 @@ Two Windows volumes passed synthetic moves and recovery. Three public Phantom 4 
 
 ## Known gaps
 
-- Guided control has one successful controlled run with held-back checks. Repeat it with separately surveyed checks on a larger site before calling it more than experimental.
+- Guided control remains experimental. The Iuvanum and Wards Hill trials both used held-back targets. A separate, documented survey with compatible horizontal and height references is still needed for a defensible accuracy test.
 - Receiver import has been tested with files only. Verify the export layout of the actual receiver when one is available.
 - Docker on Windows does not return freed space to the drive by itself. Large sites need a roomy Docker drive.
 

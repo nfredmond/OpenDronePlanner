@@ -1,0 +1,31 @@
+.run-card>small{display:block;margin:5px 0;line-height:1.5}
+.run-card .control-fit{container-type:inline-size;overflow-wrap:anywhere;border-top:1px solid var(--line);margin:16px 0;padding:14px 0 0;color:var(--ink);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+.run-card .control-fit h3{font-size:16px;font-weight:650;margin:0 0 4px}
+.run-card .control-fit p{white-space:normal;max-width:80ch;color:var(--muted);margin:4px 0}
+.control-fit dl{display:flex;flex-wrap:wrap;gap:10px 26px;padding:12px 16px;margin:12px 0;background:#edf4f6}
+.control-fit dl>div{flex:1 1 120px;min-width:0}
+.control-fit dt{font-size:12px;color:#415d69}
+.control-fit dd{font-size:19px;line-height:1.35;font-weight:625;margin:2px 0 0}
+.control-fit summary{color:var(--green);cursor:pointer;font-weight:600;padding:4px 0}
+.control-fit .fit-rows{max-height:380px;overflow:auto;margin:12px 0}
+.control-fit table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+.control-fit :is(th,td){padding:8px;border-bottom:1px solid var(--line);text-align:right}
+.control-fit th{font-weight:600}
+.control-fit thead th{background:#edf4f6;position:sticky;top:0}
+.control-fit tr>:first-child,.control-fit tr>:last-child{text-align:left}
+.control-fit tr>:last-child{width:28%}
+.control-fit tr>:nth-child(2){width:10%}
+.control-fit tbody tr:hover{background:#f5f9fa}
+@container (max-width:620px){
+ .control-fit :is(table,tbody,tr){display:block}
+ .control-fit thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .control-fit tbody th{display:block;background:#edf4f6;padding:6px 8px}
+ .control-fit tbody tr td:nth-child(n){display:flex;justify-content:space-between;gap:12px;width:auto;text-align:right;border:0;padding:3px 8px}
+ .control-fit td::before{content:attr(data-label);color:var(--muted);text-align:left;flex:none}
+ .control-fit tbody td:last-child{margin-bottom:6px}
+}
+@container (max-width:456px){
+ .control-fit dl{display:block;padding:9px 12px}
+ .control-fit dl>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;padding:4px 0}
+ .control-fit dd{font-size:15px;margin:0}
+}

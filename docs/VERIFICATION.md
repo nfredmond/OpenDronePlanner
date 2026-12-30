@@ -2,6 +2,40 @@
 
 The 2.1 beta checks come first. The 2.0 record follows.
 
+## Control fit and delivered maps, 29 December 2026
+
+### Wards Hill Quarry
+
+The [EuroSDR benchmark](https://doi.org/10.5281/zenodo.10059050) by Mills and colleagues (2023, CC BY 4.0) includes a Phantom 4 RTK survey of Wards Hill Quarry, UK, on 25 August 2021. The source build processed 409 near-nadir photos from sequence `100_0004`. The selection excluded 21 tilted views. Seven control IDs agreed with the Phase 3 list. GF8 was omitted because the source records disagreed. The engine received 69 marks on those seven controls. A1 through F8, 48 other targets, stayed out of the control file.
+
+A [3 cm request failed during texturing](#worker-memory-and-recovery). A new submission changed only the requested orthophoto resolution to 5 cm. The original hashes, control file, selected views, embedded camera positions and settings otherwise matched. Both requests used a 5 cm DSM, medium feature quality, 8,000 minimum features, low point cloud quality and no textured 3D model output. The CPU worker used three threads, a 7,972 MiB memory limit and 512 MiB of additional swap allowance.
+
+WebODM reported 44 minutes 16 seconds for the completed run. It reconstructed 409 cameras and 5,991,699 dense points. Reported coverage was 188,569 m² and average image GSD was 1.74 cm. Analyze saved a 10,969 × 10,373 orthomosaic and a 10,969 × 10,371 surface. One successful run does not establish a memory requirement for another site.
+
+| Evidence from the completed run | Points | Horizontal RMSE | Vertical RMSE |
+|---|---:|---:|---:|
+| Internal fit in the engine control file | 7 fitted | 0.54 mm | 3.17 mm |
+| Differences on the finished orthomosaic and DSM | Same 7 fitted | 4.80 cm | 9.93 cm |
+| Differences on the finished orthomosaic and DSM | 48 withheld | 5.54 cm | 15.40 cm |
+
+**These are exploratory differences.** The published ETRS89 coordinates used UTM zone 30N (EPSG:25830) and GRS80 ellipsoidal heights. The delivered grids declare WGS 84 / UTM zone 30N (EPSG:32630). The app refused the original register against those grids. The comparison used copies with a documented horizontal transformation. PROJ reported 1 m nominal accuracy for `ETRS89 to WGS 84 (1)`. The published heights were retained without a vertical transformation. This procedure cannot establish centimeter agreement between datums, survey accuracy or expected aircraft performance.
+
+**Control fit.** The engine GeoJSON listed all seven IDs and 69 photo marks. Each name matched exactly. The largest difference from a submitted pixel was below 0.000001 px. The image reprojection RMS was 0.172 px. The largest gap was 0.465 px at GC6. The engine PDF rounded its control error to 0.00 m. In the pinned CPU image, OpenSfM's `stats.py` computes triangulated minus supplied control in local east, north and up meters. The image coordinates are fractions of width and height. ODX can omit controls with no error, and its exported list does not distinguish the solver's retained marks or point roles.
+
+**Map measurements.** The review used 55 shuffled five-meter patches with varying offsets. Ring centers were picked without displayed IDs or reference locations and locked before computing differences. Heights came from the DSM cells at transformed reference positions. All 48 withheld targets yielded both readings. The largest horizontal difference was 8.69 cm. The largest absolute height difference was 32.19 cm. Mean map minus reference height was −8.20 cm. An alternate brightness centroid gave 5.38 cm horizontal RMSE. It did not replace the locked picks.
+
+Independent Rasterio cell reads and NumPy calculations agreed with every app difference and summary to within 0.00000001 m. This checks the arithmetic only. The app used **private reference comparisons** on separate copies. It created no formal checkpoint or client record.
+
+**Separate incomplete run.** The earlier 3 cm task retained a camera solution but no finished map. Ring search found 262 of 336 selected photo windows, with three to seven views per withheld point. Triangulating these views before and after the engine's coordinate export gave horizontal RMSE of 1.16 and 5.48 cm and vertical RMSE of 9.51 and 9.35 cm, respectively. The two horizontal solutions differed by 5.03 cm RMS. This comparison illustrates why a model statistic cannot substitute for checking the delivered files. It does not isolate a cause for the completed run's differences.
+
+### Control fit software checks
+
+In an isolated profile, a replay of the verified engine GeoJSON reproduced the seven controls and 69 observations. Synthetic variants covered a changed mark, missing output, unreadable response, damaged input, uploaded control and no control. At 1,366, 390 and 320 pixels the browser loaded both application and Leaflet scripts, kept the expanded table and its scroll position during a poll, and downloaded the private record while disconnected. No page overflow, external requests or script errors were observed. Tests also changed the asset without changing its duration and checked that only approved warnings crossed into a client report.
+
+The production frontend built successfully. A local Windows bundle launched offscreen from a folder with spaces, opened the planner, guide, Process and Analyze, measured and reopened the practice site, verified the viewer and export, and closed its port. WebGL 2 was unavailable in this offscreen test. No installer was published from this build.
+
+After a print layout adjustment, the private report kept the seven control rows, explanation and summary together on Letter and A4. Windows ran 258 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 282 with one Windows-only skip. All four mutation suites detected 189 deliberate faults and retained 37 unchanged controls.
+
 ## Capture recovery and practice workflow, 29 December 2026
 
 These checks used local source builds, temporary data folders and synthetic files or identified public samples. They do not cover a new installer or a new flight.

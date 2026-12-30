@@ -12,6 +12,7 @@
 | Bring corrected positions | Mapped survey records, headerless controller layouts, explicit units, named height references, return comparison and per-image overrides | File exchange only. No live receiver driver, network correction subscription, geoid conversion or PPK solver. |
 | Mark a control | Original photo windows, checkerboard or bright ring search, optional center refinement and skipped marks | The operator identifies each target. Guided control and the Autel XT705 adapter remain experimental. |
 | Reconstruct | Local WebODM and ODX with CPU or supported CUDA stages, selectable settings, logs and results | Docker is separate. See [verified samples](VERIFICATION.md). |
+| Review control fit | Compare reported observations with submitted marks and locate each control's largest image gap | Guided runs only. Check the delivered map with separate checkpoints. |
 | Inspect site products | Independent GeoTIFF copies, native detail windows, swipe, plan blend, 3D terrain, draped imagery and visual contours | Measurement uses the projected raster. Full textured models and point clouds open in WebODM. |
 | Record quantities | Notes, lines, taped spans, profiles, area, fitted or level bases, volumes, material estimates, reusable shapes and archives | Grid lengths and sampled areas. Missing cells, assumed bases and bias affect the outcome. |
 | Review repeat flights | Separate date snapshots, stable-ground check, thresholds, signed changes and difference grids | Requires matching frames. No automatic horizontal or vertical adjustment. |

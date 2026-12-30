@@ -217,7 +217,8 @@ class RegisterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'used as control'):
                 p.field.history(p.read(self.cid),changed,fake)
             p.control({'id':self.cid,'run':run['id'],'action':'restart'})
-            self.assertEqual(p.read(self.cid)['runs'][0]['engineReview']['codes'],[])
+            self.assertEqual(p.read(self.cid)['runs'][0]['engineReview']['codes'],['controlUnknown'])
+            self.assertEqual(p.read(self.cid)['runs'][0]['controlFit']['state'],'notReported')
             self.assertIn('changed',str(p.field.history(p.read(self.cid),self.current,fake)))
             inputs.clear()
             p.submit(args|{'controlSource':'none','revision':self.current['revision']})

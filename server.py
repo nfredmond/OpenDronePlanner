@@ -275,7 +275,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.server.processing.active():raise ValueError('Cancel or finish active processing before stopping the engine.')
                 result=self.server.job(self.server.processing.stop)
             elif path=='/api/processing/submit': result=self.server.job(lambda:self.server.processing.submit(body))
-            elif path=='/api/processing/refresh': result=self.server.processing.refresh(body['id'])
+            elif path=='/api/processing/refresh':
+                result=self.server.processing.refresh(body['id'],poll=body.get('poll') is True)
             elif path=='/api/processing/control': result=self.server.processing.control(body)
             elif path=='/api/processing/open':
                 if not self.server.processing.ready:raise ValueError('Start processing first.')

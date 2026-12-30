@@ -121,6 +121,18 @@ filename,longitude,latitude,altitude_m,horizontal_m,vertical_m,solution
 
 The experimental Autel XT705 path reads supported original JPEGs. It checks the position tags against EXIF and uses uncertainty weights derived from the reported standard deviations. Its raw flag value is not independent evidence of a fixed solution. See the [public-data comparison](VERIFICATION.md) before using the adapter.
 
+### Review the control fit
+
+For a completed run that used the register, open **Results → Control fit**. The app compares the engine's observations with the marks submitted for that run. Later edits to the register do not change those marks.
+
+- **Horizontal RMSE** summarizes the distances between the reconstructed and supplied controls in the local east and north plane. **Vertical RMSE** summarizes their height differences. Both are in millimeters. In the table, positive **Up** means the reconstructed point is higher.
+- **Reprojection RMS** summarizes how far the projected points fell from the marks in the original photos. Expand the table to see the largest gap for each control, in pixels. Start with the first row. Check the photo, point identity and placement. A large gap alone does not establish which observation is wrong.
+- If marks are missing, duplicated or different, the app withholds the averages. Check the listed IDs, original photos, processing log and engine control GeoJSON. For an unreadable result, reconnect and choose **Refresh status**. An uploaded control file needs manual review because it can contain different point roles.
+
+The engine does not identify every observation it kept in the fit. Even a close fit can coexist with errors on the map. At [Wards Hill](VERIFICATION.md#wards-hill-quarry), the seven controls fit within 1 mm horizontal RMSE in the reconstruction. Positions read from the finished orthomosaic at those same controls differed by about 5 cm. The coordinate transformation also had a larger stated uncertainty.
+
+Check withheld points in **Analyze → Checks** using compatible horizontal and height references. Keep the **Private record** with the original images. The fit table names photos. A new saved map carries any control warning into the reviewed handoff without including that table.
+
 ### Memory and failed runs
 
 Open **Process** and select the button showing CPU or CUDA and the thread count. **Worker RAM** limits one reconstruction worker. Docker may have less memory than the computer, and its total includes memory other services are using.
