@@ -20,9 +20,9 @@ MAX_DIMENSION = 2048
 
 
 class BackgroundMaps:
-    def __init__(self, root):
+    def __init__(self, root, *, local_only=False):
         self.path = root / 'map-provider.json'
-        self.locked = os.environ.get('ODP_LOCAL_MAPS') == '1'
+        self.locked = local_only or os.environ.get('ODP_LOCAL_MAPS') == '1'
         self.lock = threading.Lock()
         self.render_lock = threading.Lock()
         choice = 'street'

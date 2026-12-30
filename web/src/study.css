@@ -1,0 +1,66 @@
+/* The two maps in the guide are cropped from the same verified layers as Analyze. */
+.study-guide,.study-detail{height:calc(100dvh - var(--shell-height));overflow:auto;background:#f1f5f6;color:var(--ink)}
+.study-tag{margin-left:auto;color:#aeebdb;font-size:12px;font-weight:600;white-space:nowrap}
+.study-tag::before{display:inline-block;width:7px;height:7px;border-radius:50%;background:#8ce4cc;content:'';margin:0 8px 1px 0}
+.study-inner,.study-detail>.capture-main{max-width:1190px;padding:28px clamp(16px,3vw,42px) 36px;margin:auto;overflow:visible}
+.study-intro,.study-selector{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 22px}
+.study-intro small,.study-selector small{color:var(--green);font-size:11px;font-weight:700;letter-spacing:.1em}
+.study-intro h1,.study-selector h1{font-size:clamp(28px,3vw,36px);line-height:1.1;letter-spacing:-1px;margin:4px 0 0}
+.study-intro p{max-width:460px;margin:0;color:var(--muted);font-size:15px;line-height:1.55}
+.study-sites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,368px),1fr));gap:22px}
+.study-sites>article{background:white;border:1px solid #ccdde1;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px #12314508;min-width:0}
+.study-cover{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;align-items:start;padding:19px 23px;height:clamp(182px,16vw,226px);background:#184451;color:white}
+.study-cover img,.study-cover::after{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;z-index:-2}
+.study-cover::after{content:'';z-index:-1;background:linear-gradient(0deg,#071b27de 0%,#0d273458 37%,transparent 74%)}
+.study-cover .study-kind{display:inline-flex;gap:7px;align-items:center;line-height:1.35;padding:5px 9px;border-radius:5px;background:#0b2639e3;font-size:12px;font-weight:570;color:#fff}
+.study-cover h2{font-size:clamp(24px,2.3vw,30px);line-height:1.2;letter-spacing:-.65px;color:#fff;margin:3px 0 0}
+.study-cover div span{font-size:13px;font-weight:500;color:#effcfc}
+.study-body{padding:19px 23px 22px}
+.study-camera,.study-open{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.study-camera{font-size:13px;color:#426171;font-weight:550}
+.study-camera svg{color:var(--green)}
+.study-body h3{line-height:1.35;font-size:19px;letter-spacing:-.3px;margin:10px 0 16px}
+.study-open button{padding:10px 16px}
+.study-body ol{padding:0;list-style:none;margin:18px -7px}
+.study-body li{border-top:1px solid #dfebed}
+.study-body li:last-child{border-bottom:1px solid #dfebed}
+.study-body li button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:12px;white-space:normal;text-align:left;border:0;background:transparent;padding:13px 7px;width:100%;font-size:14px;color:var(--ink)}
+.study-body li button:hover{background:#f0f8f7}
+.study-body li button>span:first-child{display:grid;place-items:center;border-radius:50%;height:24px;width:24px;background:#e1f3ef;color:#006256;font:600 12px var(--sans)}
+.study-body li b{font-weight:630;line-height:1.5}
+.study-body li small{display:block;margin-top:3px;color:var(--muted);font-size:13px;line-height:1.43;font-weight:400}
+.study-body li svg{align-self:center;color:#17786b}
+.study-guide .study-note,.study-detail .study-note{padding:12px 15px;border-left:3px solid #cc9047;color:#70420c;background:#fff6e4;font-size:13px;line-height:1.55;margin:16px 0}
+.study-source,.study-body footer{font-size:12px;color:#526b79;line-height:1.6;margin:14px 0 0}
+.study-source{margin:20px 0 0}
+.study-guide a{color:#00695e;text-underline-offset:3px}
+.study-selector label{min-width:180px}
+.study-detail .capture-metrics{display:none}
+.study-detail .run-card .control-fit{margin:0;padding:0;border:0}
+.study-detail .run-card .control-fit h3{font-size:19px}
+.study-detail .run-card .control-fit p{max-width:96ch}
+#app[data-study] .analysis-select{width:min(35vw,430px)}
+@media(max-width:800px){
+ .study-tag{grid-area:actions}
+ .study-intro,.study-selector{flex-wrap:wrap;gap:10px;margin-bottom:16px}
+ .study-intro p{max-width:100%;font-size:14px}
+ .study-inner,.study-detail>.capture-main{padding:20px 14px 26px}
+ .study-sites{gap:17px}
+ .study-cover{padding:16px 18px}
+ .study-body,.study-detail .run-card{padding:16px}
+ #app[data-study] .analysis-select{width:auto;flex:1}
+}
+@media(max-width:540px){
+ .study-selector label{width:100%}
+ .study-tag{font-size:11px}
+ #app[data-study] .workflow-nav .ui-icon{display:none}
+ .study-body li button{gap:8px}
+ .study-open button{padding:10px 11px;font-size:12px}
+ .study-body h3{font-size:18px}
+}
+@media(max-width:360px){
+ .study-open button{flex:1;min-width:0;padding:10px 4px}
+ .study-camera{gap:5px;font-size:12px}
+ .study-tag::before{display:none}
+ .study-body{padding:13px}
+}

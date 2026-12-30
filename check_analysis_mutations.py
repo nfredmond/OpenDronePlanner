@@ -14,6 +14,7 @@ SPACING = 'test_capture_spacing.CameraReview.'
 TIMING = 'test_exposure_log.TimingTests.'
 ALIGN = 'test_map_alignment.AlignmentTests.'
 RASTER = 'test_raster_bytes.VerifiedRasterTests.'
+STUDY = 'test_study.StudyTests.'
 
 
 def group(file, baseline, cases):
@@ -25,6 +26,24 @@ def group(file, baseline, cases):
 
 if __name__ == '__main__':
     run_probes([
+        *group('study.py', 'test_study', [
+            ('ignore a missing portable library', "not marker.is_symlink() and os.environ.get('ODP_STUDY') != '1'",
+             "not marker.is_symlink()", STUDY+'test_invalid_manifest_and_settings'),
+            ('admit live engine settings', "'settings.json','storage.json','compose.json'",
+             "'storage.json','compose.json'", STUDY+'test_invalid_manifest_and_settings'),
+            ('show an unrelated capture', 'if cid not in self.ids:', 'if False:', STUDY+'test_only_manifest_captures'),
+            ('allow original selection changes', "'thumbnail','inspect-photo'", "'photo-review','thumbnail','inspect-photo'",
+             STUDY+'test_denied_routes_precede_actions'),
+        ]),
+        *group('server.py', STUDY+'test_isolated_without_launcher', [
+            ('allow controller access on direct launch', 'self.offline=offline or bool(self.study)', 'self.offline=offline',
+             STUDY+'test_isolated_without_launcher'),
+            ('read a planner draft from study mode', 'path not in study.GET:', "path not in study.GET and path!='/api/draft':",
+             STUDY+'test_denied_routes_precede_actions'),
+            ('submit a live processing request in study mode', 'urlsplit(self.path).path not in study.POST:',
+             "urlsplit(self.path).path not in study.POST and self.path!='/api/processing/start':",
+             STUDY+'test_denied_routes_precede_actions'),
+        ]),
         *group('capture_index.py', 'test_capture_index', [
             ('include original records in switcher', 'fileCount=len(files)', 'files=files,fileCount=len(files)',
              'test_capture_index.IndexTests.test_metadata_only_for_many_photos_and_client_changes'),

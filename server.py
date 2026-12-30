@@ -25,6 +25,7 @@ from terrain import apply_terrain
 from processing import Processing
 from atlas import Atlas
 from background_maps import BackgroundMaps
+import study
 from app_version import VERSION
 import photo_review
 import capture_spacing
@@ -39,14 +40,16 @@ class Service(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=64
     def __init__(self,port=0,offline=False):
-        self.token=secrets.token_urlsafe(32); self.offline=offline; self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
+        self.study=study.load(DATA)
+        self.token=secrets.token_urlsafe(32); self.offline=offline or bool(self.study); self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
         self.stop_event=threading.Event(); self.usb_lock=threading.Lock(); self.data_lock=threading.Lock(); self.started=time.time()
-        for folder in ('missions','presets','terrain','exports'): (DATA/folder).mkdir(parents=True,exist_ok=True,mode=0o700)
+        if not self.study:
+            for folder in ('missions','presets','terrain','exports'): (DATA/folder).mkdir(parents=True,exist_ok=True,mode=0o700)
         super().__init__(('127.0.0.1',port),Handler)
         self.origin=f'http://127.0.0.1:{self.server_port}'
-        self.processing=Processing(DATA);self.native=False;self.downloads={}
+        self.processing=Processing(DATA,study=self.study);self.native=False;self.downloads={}
         self.atlas=Atlas(self.processing)
-        self.maps=BackgroundMaps(DATA)
+        self.maps=BackgroundMaps(DATA,local_only=bool(self.study))
     def job(self,work):
         ident=uuid.uuid4().hex; future=self.pool.submit(work); self.jobs[ident]=future
         # Drop only completed old jobs; active copies must remain queryable.
@@ -76,7 +79,8 @@ class Handler(BaseHTTPRequestHandler):
             # An early refusal can leave the request body unread.
             self.send_header('Connection','close')
         self.send_header('Cross-Origin-Resource-Policy','same-origin'); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        images = "'self' data: blob:" + ("" if self.server.study else " https:")
+        self.send_header('Content-Security-Policy',f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src {images}; connect-src 'self'; object-src 'none'; frame-ancestors 'none'")
         try:
             self.end_headers()
             self.wfile.write(data)
@@ -160,7 +164,11 @@ class Handler(BaseHTTPRequestHandler):
             download_ok=path=='/api/processing/download' and grant and grant['expires']>time.time() and grant['query']==urlsplit(self.path).query.split('&ticket=')[0]
             if not self.authorized() and not download_ok: return self.respond({'error':'Session token required'},403)
             try:
-                if path=='/api/status': result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
+                if self.server.study and path not in study.GET:
+                    return self.respond({'error':study.NOTICE},403)
+                if path=='/api/status':
+                    result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
+                    if self.server.study:result['study']=self.server.study
                 elif path=='/api/processing/status': result=self.server.processing.status()
                 elif path=='/api/processing/captures': result=self.server.processing.captures()
                 elif path=='/api/processing/library': result=self.server.atlas.index.library(self.server.atlas)
@@ -198,6 +206,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.stop_event.is_set():
             return self.respond({'error':'The planner is closing.'},503)
         if not self.authorized(): return self.respond({'error':'Session token or origin invalid'},403)
+        if self.server.study and urlsplit(self.path).path not in study.POST:
+            return self.respond({'error':study.NOTICE},403)
         if self.headers.get('Transfer-Encoding') or len(self.headers.get_all('Content-Length',[]))!=1:
             return self.respond({'error':'A single content length is required.'},400)
         try:

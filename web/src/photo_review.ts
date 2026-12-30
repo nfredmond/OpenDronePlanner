@@ -22,7 +22,7 @@ export function reviewSelection(c:Capture){
 }
 
 /** Page through photos without generating thumbnails for an entire survey at once. */
-export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
+export function mountPhotos(c:Capture,api:Api,updated?: (v:Reviewed)=>void){
  const photos=c.files.filter(f=>f.kind==='photo');
  const host=document.createElement('section');host.className='photo-browser';
  document.querySelector('.capture-main .capture-metrics')!.after(host);
@@ -34,7 +34,7 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
  const finder={width:32,inspectOnly:true};
  let urls:string[]=[];
  const filter:[string,string][]=[['','All photos'],['in','Included'],['out','Excluded'],['gps','No GPS'],['duplicates','Matching bytes'],['meta','Metadata issues']];
- filter.push(['warning','File warnings'],['unknown','Other viewer needed'],['texture','Lowest detail first']);
+ if(updated||photos.some(f=>f.inspection))filter.push(['warning','File warnings'],['unknown','Other viewer needed'],['texture','Lowest detail first']);
  host.innerHTML=`<div class="photo-heading"><div><h2>Inspect originals</h2><small id="photo-count"></small></div>
    <div class="studio-actions"><button id="spacing-jump">${icon('map',15)}Photo spacing</button><input type="search" id="photo-query" placeholder="Filename or camera" aria-label="Search photos">
    <select id="photo-filter" aria-label="Filter photos">${options(filter)}</select></div></div>
@@ -58,7 +58,8 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    batch?.abort();urls.forEach(x=>URL.revokeObjectURL(x));urls=[];
  }
  function selection(){
-   $('photo-count').textContent=count(photos.length,'original')+' · '+(c.excludedPhotos?.length||0)+' excluded from the next run';
+   $('photo-count').textContent=count(photos.length,'original')+' · '+(c.excludedPhotos?.length||0)+
+     (updated?' excluded from the next run':' excluded from the reconstruction');
  }
  function render(){
    clear();selection();
@@ -127,16 +128,17 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
      ${f.orientation!==1?'<p>Display uses the camera orientation. Ground control marking requires an unrotated original.</p>':''}
      ${f.metadataWarning?`<p class="map-warning">${esc(f.metadataWarning)}</p>`:''}
      ${photoEvidence(f)}
-     <button id="inspect-check" class="wide">${f.inspection?'Recheck this photo':'Check this photo'}</button>
+     ${updated?`<button id="inspect-check" class="wide">${f.inspection?'Recheck this photo':'Check this photo'}</button>`:''}
      <details><summary>Camera tags and checksum</summary>
        ${f.shutter?`<p>Shutter · ${esc(f.shutter)}</p>`:''}${f.altitudeType?`<p>Height source · ${esc(f.altitudeType)}</p>`:''}
        ${Object.entries(f.telemetry||{}).map(([k,v])=>`<p>${esc(k)} · ${esc(v)}</p>`).join('')}
        <small>SHA-256</small><code>${esc(f.sha256)}</code></details>
-     <h3>${excluded?'Excluded from next run':'Included in photo selection'}</h3>
+     ${updated?`<h3>${excluded?'Excluded from next run':'Included in photo selection'}</h3>
      ${excluded?`<p>${esc(excluded.reason)}</p>`:'<label>Reason for exclusion<input id="inspect-reason" maxlength="180" placeholder="Motion blur, duplicate, obstruction"></label>'}
-     <button id="inspect-choice" class="wide ${excluded?'primary':''}">${excluded?'Restore to selection':'Exclude from next run'}</button>
+     <button id="inspect-choice" class="wide ${excluded?'primary':''}">${excluded?'Restore to selection':'Exclude from next run'}</button>`:
+       `<h3>${excluded?'Excluded from the reconstruction':'Included in the reconstruction'}</h3>${excluded?`<p>${esc(excluded.reason)}</p>`:''}`}
      <div id="inspect-info" role="status"></div>
-     <small>Inspect sharpness at 1:1. Review nearby coverage before excluding a frame. Originals and earlier runs stay unchanged.</small></aside></div>`;
+     <small>Inspect sharpness at 1:1. ${updated?'Review nearby coverage before excluding a frame. Originals and earlier runs stay unchanged.':'Use Page Up and Page Down to compare neighboring frames.'}</small></aside></div>`;
    const previous=()=>$('inspect-prev').click(),next=()=>$('inspect-next').click();
    modal.onkeydown=e=>{
      if((e.target as HTMLElement).matches('input,textarea'))return;
@@ -147,18 +149,18 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    $('inspect-close').onclick=()=>{if(leave())modal?.close();};
    if($('inspect-reason'))$('inspect-reason').oninput=()=>{dirty=!!val('inspect-reason');};
    const notes=$('inspect-info');
-   $('inspect-check').onclick=async()=>{
+   if(updated)$('inspect-check').onclick=async()=>{
      if(locked||!leave())return;
      locked=true;notes.textContent='Checking original…';
      const finishCheck=spacing.beginCheck();
      try{
        f.inspection=await api<NonNullable<Scannable['inspection']>>('processing/scan-photo',{id:c.id,name:f.name,sha256:f.sha256});
        if(!live)return;
-       scanner.update();dirty=false;locked=false;inspect(active);
+       scanner?.update();dirty=false;locked=false;inspect(active);
      }catch(e){notes.textContent=e instanceof Error?e.message:String(e);notes.className='map-warning';}
      finally{locked=false;finishCheck();}
    };
-   $('inspect-choice').onclick=async()=>{
+   if(updated)$('inspect-choice').onclick=async()=>{
      if(locked)return;locked=true;
      try{
        const answer=await api<Reviewed>('processing/photo-review',{id:c.id,name:f.name,sha256:f.sha256,
@@ -193,8 +195,8 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    }
    const index=rows.findIndex(f=>f.name===name);
    if(index>=0)inspect(index);
- });
- const scanner=mountCheck($('scan-box'),c.id,photos,api,spacing.beginCheck,issues=>{
+ },!!updated);
+ const scanner=updated&&mountCheck($('scan-box'),c.id,photos,api,spacing.beginCheck,issues=>{
    if(issues){
      $<HTMLInputElement>('photo-query').value='';
      $<HTMLSelectElement>('photo-filter').value='warning';page=0;
@@ -202,5 +204,5 @@ export function mountPhotos(c:Capture,api:Api,updated:(v:Reviewed)=>void){
    if(!modal)render();
  });
  render();
- return ()=>{live=false;scanner.close();spacing.close();clear();detail?.destroy();modal?.remove();};
+ return ()=>{live=false;scanner?.close();spacing.close();clear();detail?.destroy();modal?.remove();};
 }

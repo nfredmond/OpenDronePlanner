@@ -41,7 +41,7 @@ function inside(point:L.Point,ring:L.Point[]){
  return inRing;
 }
 
-export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
+export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canScan=true){
  const host=$('spacing-review'),jump=$('spacing-jump');
  const records=new Map(c.files.filter(f=>f.kind==='photo').map(f=>[f.name,f]));
  const logs=c.files.filter(f=>f.kind==='sidecar'&&/\.mrk$/i.test(f.name)).map(f=>f.name).sort();
@@ -301,7 +301,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
        ${h?`Reported relative heights range from ${numberText(h[0],1)} to ${numberText(h[1],1)} m in ${h[2]} photos. The camera’s reference may differ from the ground here.`:''}</p>
        </details>`:''}
      <details class="spacing-method"><summary>Which photos count?</summary>
-       <p>${choice.count} distinct files in this camera group · ${review.decoded} fully decoded. Run the photo check before relying on the selection.</p>
+       <p>${choice.count} distinct files in this camera group · ${review.decoded} fully decoded. ${canScan?'Run the photo check before relying on the selection.':'The selection was saved with this study.'}</p>
        <p>${omissions?'Omitted across this capture · '+omissions+'. ':''}Matching JPEGs take priority over RAW pairs for this review. Processing choices stay separate.</p>
        <p>Compare camera times within the same date and time offset. Different cameras of the same model can share a group.
        ${review.unknownTime} invalid or missing times · ${review.tied} tied times. Ties break the sequence. Missing positions prevent distance comparisons.

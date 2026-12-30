@@ -20,6 +20,18 @@ CPU processing is the default. The pinned processing images target Linux x64. Ap
 
 The desktop does not start at login. Close the app to stop its processing services and local ports. During an upload, active reconstruction or delivery build, finish/cancel that operation before closing. Data stays on disk. Reopening after an interrupted session reconnects to the running ODP stack when available.
 
+## Portable study library
+
+The source build supports a separate library for guided examples. The published 2.1.0-beta.2 installers predate this mode. The example photographs and processing records stay outside this repository.
+
+On Windows, run `npm run build` and `python packaging/build.py --study` in a clean source copy with the usual packaging requirements. Copy the **contents** of `dist/OpenDronePlanner` to `Application` and place the complete example data in the adjacent `Library` folder. Open `Application/OpenDronePlanner.exe`. The executable finds `Library` relative to itself even when launched from a different directory. Keep both folders together in a writable location. The app saves observations, browser settings and caches there.
+
+Use a dedicated library built from materials cleared for that use. Retain image credits, licenses, site dates, original photo hashes, saved product catalogs, field sources and the exact submissions behind any control fit. Exclude engine connections, credentials, controller records and personal projects. Keep the source copy unchanged. Test on a second copy before distribution.
+
+The `Library/study.json` manifest uses `format` set to `odp-study-1` and an array of 1 to 24 `sites`. Each site provides its capture `id`, default map `product`, `title`, `camera`, `location`, `date`, original `photos` count, `description`, interpretation `note`, `credit`, `doi` and `crop`. The four crop edges are integer pixels on the cover layer, in left, top, right, bottom order. The optional `surface` chooses an elevation layer for the cover. Each of the 1 to 12 `steps` has `title`, `detail`, `product` and `view`. Views are `map`, `relief`, `alignment`, `reference`, `photos` or `fit`. Saved comparisons also need the matching `record` ID. See the [API restrictions](API.md#study-libraries).
+
+Run the ordinary isolated synthetic launch test on the executable. Then launch the actual study build directly. Verify the study guide, each example, the saved comparison links, the offline control photos and shutdown of its loopback port. The synthetic launch test uses a separate empty data directory and cannot prove that the example library works.
+
 ## Controller compatibility
 
 Planning, KMZ export, capture intake and processing are cross-platform. Automatic DJI controller replacement currently uses KDE MTP on Linux and requires the system KDE/Python USB packages. Windows/macOS users export KMZ and use their controller's file-transfer workflow. No unsupported native USB implementation is claimed.

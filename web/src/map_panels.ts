@@ -42,7 +42,7 @@ export function draftInfo(kind:MeasureKind,points:XY[],p:Product,us?:QuantitySch
  return points.length+' vertices · '+summary+equivalent;
 }
 
-export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],surface:string){
+export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],surface:string,canImport=true){
  const needed=['volume','stable','change'].includes(kind);
  const hints:Record<MeasureKind,string>={
   point:'Locate an issue, add a description and choose a priority.',
@@ -60,12 +60,13 @@ export function measureForm(kind:MeasureKind,count:number,surfaces:Product[],sur
  const callout=!has?warning('Add an overlapping DSM or DTM with a known height reference. Match the grid, realization and epoch.'):'';
  return `<h2>${kind==='line'?'Line & profile':kind==='point'?'Field note':tools[kind]}</h2>
  <p>${hints[kind]}</p>${callout}
- ${!has?'<button id="need-layer">Add an elevation surface</button>':''}
+ ${!has&&canImport?'<button id="need-layer">Add an elevation surface</button>':''}
  ${compare?`<div class="mode-toggle"><button data-measure-mode="stable" class="${kind==='stable'?'active':''}">1 · Stable area</button><button data-measure-mode="change" class="${kind==='change'?'active':''}">2 · Change</button></div>`:''}
  <div class="draft-box"><div id="draft-info"></div><div id="shape-editor"></div></div>
  <label>Name<input id="obs-name" maxlength="120" value="${esc(tools[kind])} ${count+1}"></label>
  ${surfaces.length?`<label>${compare?'Later surface':'Elevation surface'}<select id="obs-surface">${options(picks,surface)}</select></label>`:''}
- ${!surfaces.length&&!needed?'<small>Horizontal only. Add a matching, referenced surface to read heights.</small>':''}
+ ${!surfaces.length&&!needed?(canImport?'<small>Horizontal only. Add a matching, referenced surface to read heights.</small>':
+   '<small>Horizontal only. This example has no surface with a confirmed height reference.</small>'):''}
  ${['line','volume','change'].includes(kind)?quantityChoice():''}
  ${kind==='line'?`<label><span>Measured horizontal span · <span data-unit>m</span></span><input type="number" min="0" step="any" id="obs-tape" placeholder="Optional, two targets only"></label>
  <small>Compare a level taped distance with grid distance. Scale can differ between ground and grid. This cannot establish position or height.</small>`:''}

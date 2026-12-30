@@ -24,6 +24,7 @@ class Window(QMainWindow):
     def __init__(self,service):
         super().__init__(); self.service=service;service.native=True
         self.setWindowTitle(f'OpenDronePlanner {VERSION}'); self.setWindowIcon(QIcon(str(ROOT/'web/public/icon.svg'))); self.resize(1480,960)
+        if service.study:self.setWindowTitle('OpenDronePlanner · Study library')
         self.view=QWebEngineView(); self.profile=QWebEngineProfile('opendroneplanner',self)
         self.profile.setPersistentStoragePath(str(DATA/'browser')); self.profile.setCachePath(str(DATA/'cache'))
         self.tabs=QTabWidget()

@@ -10,7 +10,7 @@ const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 
 /** Temporary visual layer. Unmounting reveals the same 2D extent and cancels pending reads. */
 export function mountRelief(panel:HTMLElement,cid:string,p:Product,products:Product[],view:PixelView,
-    close:()=>void,add:()=>void){
+    close:()=>void,add?:()=>void){
  const surfaces=products.filter(q=>isSurface(q)&&q.frame.zUnit!=='unknown'&&overlap(p,q));
  const visible=view.window();
  const preferred=surfaces.find(q=>q.id===p.id)||surfaces.find(q=>q.date===p.date&&q.source.run===p.source.run)||surfaces[0];
@@ -19,9 +19,15 @@ export function mountRelief(panel:HTMLElement,cid:string,p:Product,products:Prod
  const back='<button class="back-list" id="relief-back">← Back to map</button>';
  const photos=products.filter(q=>q.kind==='ortho');
  if(!preferred){
-   panel.innerHTML=back+'<h2>3D terrain</h2>'+warning('Add an overlapping DSM or DTM with the same grid, realization and epoch. Declare its elevation units for a scaled view.')+
-   '<button id="relief-import" class="primary">Add GeoTIFF</button><p>Use a surface model for buildings, trees and piles. Use bare earth to inspect the ground.</p>';
-   $('relief-back').onclick=close;$('relief-import').onclick=add;
+   panel.innerHTML=back+'<h2>3D terrain</h2>';
+   $('relief-back').onclick=close;
+   if(!add){
+     panel.insertAdjacentHTML('beforeend',warning('No compatible elevation surface is available for this study.'));
+     return ()=>{};
+   }
+   panel.insertAdjacentHTML('beforeend',warning('Add an overlapping DSM or DTM with the same grid, realization and epoch. Declare its elevation units for a scaled view.')+
+   '<button id="relief-import" class="primary">Add GeoTIFF</button><p>Use a surface model for buildings, trees and piles. Use bare earth to inspect the ground.</p>');
+   $('relief-import').onclick=add;
    return ()=>{};
  }
  panel.innerHTML=back+`<h2>3D terrain</h2>

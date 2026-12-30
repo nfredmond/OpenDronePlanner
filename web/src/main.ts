@@ -9,6 +9,7 @@ import {addTarget,kit,preserveNames,renameTarget} from './target_kit';
 import './design.css';
 import {icon} from './icons';
 import {openFieldGuide} from './field_guide';
+import {mountStudy,type Study} from './study';
 
 declare global { interface Window { ODP_TOKEN: string } }
 type Coord=[number,number];
@@ -436,7 +437,14 @@ let dragDepth=0;window.addEventListener('dragenter',e=>{if(document.querySelecto
 window.addEventListener('keydown',e=>{if(document.querySelector('.workspace.hidden,dialog[open]'))return;const editing=(e.target as HTMLElement).matches('input,textarea,select');if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();void save().catch(err=>toast(err.message,true));}if(editing)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selected=new Set(m.points.map((_,i)=>i));tab='points';renderPanel();renderMap();}if(e.key==='Escape')setTool('select');});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();void (async()=>{const query=$<HTMLInputElement>('search').value.trim();if(!query)return;const values=query.split(',').map(v=>v.trim()?Number(v):NaN);if(values.length===2&&values.every(Number.isFinite)&&Math.abs(values[0])<=85&&Math.abs(values[1])<=180){map.setView([values[0],values[1]],17);return;}if(localMaps())throw new Error('Enter latitude, longitude in decimal degrees. For a place name, choose an online background.');const results=await job<{display_name:string;lat:string;lon:string}[]>('search',{query},'Searching places…');if(localMaps())return;$('search-results').innerHTML=results.map((r,i)=>`<button data-search-result="${i}">${esc(r.display_name)}</button>`).join('');if(!results.length)toast('No matching place found. Try latitude, longitude.');document.querySelectorAll<HTMLButtonElement>('[data-search-result]').forEach(b=>b.onclick=()=>{const result=results[Number(b.dataset.searchResult)];map.setView([Number(result.lat),Number(result.lon)],16);$('search-results').innerHTML='';});})().catch(err=>toast(err.message,true));});
 async function init(){
- const status=await api<{defaults:Settings;offline:boolean;maps:MapSetting;cameras:Record<string,Camera>}>('status');
+ const status=await api<{defaults:Settings;offline:boolean;maps:MapSetting;cameras:Record<string,Camera>;study?:Study}>('status');
+ if(status.study){
+   document.querySelector('.workspace')!.classList.add('hidden');
+   map.remove();
+   mountStudy(api,status.study);
+   return;
+ }
+ mountProcessing(api,()=>clone(m),(review)=>{tab=review?'review':'plan';renderPanel();setTimeout(()=>map.invalidateSize(),0);});
  setBackground(status.maps);cameras=status.cameras;defaults=status.defaults;profile=await api<Profile|null>('profile');
  m=base();
  const serverDraft=await api<Mission|null>('draft');
@@ -462,5 +470,4 @@ async function init(){
  tab=m.points.length?'points':'plan';await changed(true,false);fit();
  if(status.offline&&!invalid)toast('Test session: controller access is disabled.');
 }
-mountProcessing(api,()=>clone(m),(review)=>{tab=review?'review':'plan';renderPanel();setTimeout(()=>map.invalidateSize(),0);});
 void init().catch(err=>{showDialog('Could not open the planner',`<p>${esc(err.message)}</p><p>Close and reopen OpenDronePlanner from its desktop icon.</p>`);});

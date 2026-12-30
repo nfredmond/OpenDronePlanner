@@ -55,14 +55,14 @@ function content(fit:ControlFit|undefined){
  }
 }
 
-export function controlFit(run:{id:string;control?:{source:string};status:string;controlFit?:ControlFit}){
+export function controlFit(run:{id:string;control?:{source:string};status:string;controlFit?:ControlFit},study=false){
  if(run.status!=='Completed')return '';
  if(run.control?.source==='uploaded')return '<p>Check the external control file and quality report together. The app cannot confirm point roles from the upload.</p>';
  if(run.control?.source!=='register')return '';
  const inspection=run.controlFit?.state==='matched'?run.controlFit.inspection:'';
  return `<section class="control-fit" data-fit="${esc(run.id)}" data-inspection="${esc(inspection)}" aria-label="Control fit">
    <h3>Control fit</h3>
-   <p>Control points help position the model. Measure accuracy on the finished map using separate targets in <b>Analyze → Checks</b>.</p>
+   <p>Control points help position the model. ${study?'These numbers describe the fit to the controls. Choose a point below to inspect its original photos, then compare separate targets on the finished map.':'Measure accuracy on the finished map using separate targets in <b>Analyze → Checks</b>.'}</p>
    ${content(run.controlFit)}
  </section>`;
 }

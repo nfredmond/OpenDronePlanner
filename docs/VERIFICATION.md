@@ -2,6 +2,16 @@
 
 The 2.1 beta checks come first. The 2.0 record follows.
 
+## Offline field studies, 30 December 2026
+
+A separate Windows library combined the public [Iuvanum](#two-mini-4-pro-maps-30-december-2026) and [Wards Hill](#wards-hill-quarry) examples below. The copy retained 466 original photos, three completed submissions, six GeoTIFFs, six private reference comparisons and one map alignment. The study registers contain references only. The original analysis records and the real-time processing connections were kept separate.
+
+The service verified each copied product and reopened both control reviews. At all 104 submitted marks, lossless crops from the authenticated photo endpoint matched separate reads from the original photos. The six reference diagrams returned the expected point counts. The two height layers for Iuvanum retain an unknown height reference.
+
+At widths of 1,366, 830, 390 and 320 pixels, browser checks opened both 3D surfaces, the saved alignment, map targets at native resolution, control photos and images excluded from the quarry run. A 240-pixel horizontal line on the 1 cm Iuvanum grid measured 2.40 m and reopened after changing workspaces. No external requests or page errors were observed. The original photo, control, product and reference records stayed unchanged. The test ports closed.
+
+Windows ran 307 tests with one skip and the three platform exclusions described under [capture recovery](#capture-recovery). The analysis mutation suite caught 81 faults and retained all 24 controls. These results cover software and the saved examples. No new flight or independent field survey took place.
+
 ## Two Mini 4 Pro maps, 30 December 2026
 
 The same 36 downward photos of the [Iuvanum theater](https://doi.org/10.5281/zenodo.16902954) produced two 1 cm orthomosaics. The survey by Pepe, Dewedar and Palombo (2025, CC BY 4.0) included an eight-point coordinate file. This source-build replay used the saved outputs of the [December 23 reconstructions](#mini-4-pro-positions-with-and-without-control). It involved no new flight or adjustment.

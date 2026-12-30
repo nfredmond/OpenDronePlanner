@@ -53,6 +53,22 @@ GET `/session.js` from the same origin supplies a token for this service session
 
 Confirm the root and PID from `/api/status` against the process listening on the selected port. POST requests need a single Content-Length. Send JSON objects up to 40 MiB unless a route specifies a binary body. A background operation returns `{job}`. Poll `/api/job/{id}` until `done`, then use `result`. Treat HTTP errors and their `error` field as failures. A completed upload job can still have an active reconstruction upstream.
 
+### Study libraries
+
+A separate data directory with a valid `study.json` opens in study mode. Setting `ODP_STUDY=1` also requires that file. An absent or invalid required file stops startup. Keep the example library separate from regular projects. The service refuses a study folder containing processing settings, connected drive settings or a Compose definition.
+
+In this mode, `GET /api/status` includes `study.sites`. The service forces offline controller mode and local backgrounds. The root page still obtains its session token in the usual way. The only other available API reads are `GET /api/processing/library` and `GET /api/processing/capture?id=…`. Both use the capture IDs in the manifest. The service ignores added drives.
+
+POST requests under `/api/processing/` are limited to the following operations.
+
+| Purpose | Operations |
+|---|---|
+| Inspect originals and submitted marks | `thumbnail`, `inspect-photo`, `spacing`, `find-targets`, `control-views`, `control-photo` |
+| Inspect saved products | `maps/read`, `maps/preview`, `maps/verify`, `maps/relief`, `maps/probe`, `maps/difference`, `maps/refine`, `maps/reference-residuals` |
+| Work in the local catalog | `maps/measure`, `maps/archive`, `maps/restore`, `maps/alignment`, `maps/references` |
+
+Other API routes return HTTP 403. The study interface can save local observations and download private comparison JSON. It cannot publish a client report, change the photo selection, modify the control register or run a reconstruction.
+
 ## Field planning
 
 | Endpoint | POST body and response |
