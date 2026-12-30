@@ -6,12 +6,12 @@ import './phone.css';
 
 type Timing={firstUtc:string;lastUtc:string;elapsedSeconds:number;longestGapSeconds:number};
 type Session={
-  count:number; target:string|null; timing:Timing|null; radius95:number;
+  count:number; distinct:number; target:string|null; timing:Timing|null; radius95:number;
   reference?:{distance:number;east:number;north:number}|null;
 };
 type Sample={count:number;elapsedSeconds:number|null;fromFirstM:number;distance?:number};
 type Visit=Session&{
-  latitude:number; longitude:number; distinct:number; maximum:number; drift:number;
+  latitude:number; longitude:number; maximum:number; drift:number;
   offsets:[number,number][]; warning:string; running:Sample[];
   repeat?:Session&{distance:number;gapSeconds:number|null};
 };
@@ -116,7 +116,9 @@ function returnVisit(v:Visit){
   if(!b)return '';
   return `<section class="visit-return"><h4>Return visit</h4>
     <b>${meters(b.distance)} between the two means</b>
-    <p>${visitLabel(b)} · ${count(b.count,'fix','fixes')}<br>95% scatter radius ${meters(b.radius95)}${b.reference?' · Offset from known point '+meters(b.reference.distance):''}</p>
+    <p>${visitLabel(b)} · ${count(b.count,'fix','fixes')} · ${count(b.distinct,'distinct position')}<br>95% scatter radius ${meters(b.radius95)}${b.reference?' · Offset from known point '+meters(b.reference.distance):''}</p>
+    ${b.distinct===1?'<p class="caution">Every return fix has the same coordinates. The phone may be repeating a position.</p>':''}
+    ${b.timing?`<p>Longest recording gap · ${duration(b.timing.longestGapSeconds)}</p>`:''}
     ${b.gapSeconds===null?'<p class="caution">Missing timestamps. Check that these are separate visits in order.</p>':`<p>${duration(b.gapSeconds)} between the end of the first visit and the start of the second.</p>`}
     ${!v.target||!b.target?'<p class="caution">Missing target ID. Check that both visits used the same mark.</p>':''}
     <small>Shared errors can affect both visits.</small>
@@ -155,12 +157,14 @@ export function phoneDialog(open:(title:string,html:string)=>void, api:Api){
     </div></details>
     <label class="field">Stationary fixes · WGS 84 decimal degrees<input type="file" id="visit-file" accept=".csv,.txt"></label>
     <label class="field">Or paste CSV<textarea rows="3" id="visit-csv" placeholder="latitude,longitude"></textarea></label>
-    <small>Use latitude and longitude in time order. Include target and time_utc to check visit identity and duration.</small>
+    <small>Use UTF-8 CSV with latitude and longitude in time order. Include target and time_utc to check visit identity and duration.</small>
     <details id="phone-compare"><summary>Compare a return visit or known position</summary><div>
       <label class="field">Second visit to this target · optional CSV<input id="visit-repeat" type="file" accept=".csv,.txt"></label>
       <div class="grid"><label class="field">Known latitude<input id="ref-lat" type="number" min="-90" max="90" step="any"></label>
       <label class="field">Known longitude<input id="ref-lon" type="number" min="-180" max="180" step="any"></label></div>
       <small>Use an independently known WGS 84 position in decimal degrees. Check datum, epoch and mark identity. Leave both blank if unavailable.</small>
+      <label id="visit-review" hidden><input id="visit-verify" type="checkbox"> I checked that the comparison inputs apply to this first visit.</label>
+      <button type="button" id="visit-reset">Clear comparison</button>
     </div></details>
     <div class="row"><button class="primary" id="visit-run">Measure scatter</button><button id="visit-example">Synthetic example</button></div>
     <div id="visit-result" aria-live="polite"></div>
@@ -169,42 +173,72 @@ export function phoneDialog(open:(title:string,html:string)=>void, api:Api){
   const input=$<HTMLTextAreaElement>('visit-csv'), out=$('visit-result');
   const primary=$<HTMLInputElement>('visit-file'),repeat=$<HTMLInputElement>('visit-repeat');
   const lat=$<HTMLInputElement>('ref-lat'),lon=$<HTMLInputElement>('ref-lon');
+  const review=$('visit-review'),verify=$<HTMLInputElement>('visit-verify'),compare=$<HTMLDetailsElement>('phone-compare');
   $('phone-logger').onclick=()=>download('OpenDronePlanner-phone-logger.html',logger,'text/html;charset=utf-8');
-  let sequence=0;
-  function invalidate(){sequence++;out.replaceChildren();}
+  let sequence=0,pending:File|undefined;
+  function invalidate(){
+    sequence++;out.replaceChildren();
+    if(pending&&primary.files?.[0]===pending)primary.value='';
+    pending=undefined;
+  }
   function active(id:number){return id===sequence&&out.isConnected&&!!out.closest('dialog[open]');}
+  function hasComparison(){return !!(repeat.files?.length||lat.value||lon.value||lat.validity.badInput||lon.validity.badInput);}
+  function requireReview(){
+    review.hidden=false;verify.checked=false;compare.open=true;
+    out.textContent='First visit changed. Check the known point and return file above or clear the comparison.';
+  }
   async function read(file:File){
     if(file.size>4_000_000)throw Error('Limit each visit to a 4 MB CSV file.');
-    return file.text();
+    const bytes=await file.arrayBuffer();
+    try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+    catch{throw Error('Unreadable text. Export the original file as UTF-8 CSV and try again.');}
   }
-  async function run(example=false){
-    const id=++sequence;
+  async function run(example=false,file?:File){
+    invalidate();
+    const id=sequence;pending=file;
     out.textContent='Reading fixes…';
     try{
-      const file=primary.files?.[0], other=repeat.files?.[0];
+      const other=repeat.files?.[0];
       if(!example&&(!lat.validity.valid||!lon.validity.valid||Boolean(lat.value)!==Boolean(lon.value)))
         throw Error('Enter a valid latitude and longitude for the known point or leave both blank.');
       const reference=example?{latitude:39,longitude:-121}:lat.value?{latitude:lat.value,longitude:lon.value}:undefined;
       const csv=example?syntheticVisit(1,.000020):file?await read(file):input.value;
       if(!active(id))return;
       if(!csv.trim())throw Error('Choose a CSV file or paste the first visit.');
-      if(file&&!example)input.value=csv;
+      // Check the new file by itself before replacing a pasted visit or using old comparison inputs.
+      if(file&&hasComparison()&&(!review.hidden||(input.value&&csv.replace(/\r\n?/g,'\n')!==input.value))){
+        await api<Visit>('phone',{csv});
+        if(!active(id))return;
+        pending=undefined;input.value=csv;requireReview();
+        review.scrollIntoView({block:'nearest'});return;
+      }
+      if(!example&&!review.hidden&&!verify.checked){
+        requireReview();review.scrollIntoView({block:'nearest'});return;
+      }
       const second=example?syntheticVisit(2,.000021):other?await read(other):undefined;
       if(!active(id))return;
       const visit=await api<Visit>('phone',{csv,repeat:second,reference});
-      if(active(id))showResult(out,visit,example);
+      if(!active(id))return;
+      if(file){pending=undefined;input.value=csv;}
+      if(!example){review.hidden=true;verify.checked=false;}
+      showResult(out,visit,example);
     }catch(e){
       if(!active(id))return;
+      if(file){pending=undefined;primary.value='';}
       out.textContent=e instanceof Error?e.message:String(e);
       out.scrollIntoView({block:'nearest'});
     }
   }
-  input.oninput=()=>{primary.value='';invalidate();};
-  for(const el of [repeat,lat,lon])el.oninput=invalidate;
-  primary.onchange=()=>{
-    invalidate();input.value='';
-    if(primary.files?.length)void run();
+  input.oninput=()=>{primary.value='';invalidate();if(hasComparison())requireReview();};
+  for(const el of [repeat,lat,lon])el.oninput=()=>{
+    invalidate();verify.checked=false;
+    if(!hasComparison())review.hidden=true;
   };
+  verify.onchange=invalidate;
+  $('visit-reset').onclick=()=>{
+    repeat.value=lat.value=lon.value='';review.hidden=true;verify.checked=false;invalidate();
+  };
+  primary.onchange=()=>{const file=primary.files?.[0];if(file)void run(false,file);};
   $('visit-run').onclick=()=>void run();
   $('visit-example').onclick=()=>void run(true);
 }

@@ -10,6 +10,8 @@ An isolated browser downloaded the standalone logger and opened it as a local fi
 
 At widths of 1,366, 830, 390 and 320 pixels, the planner exercised the running mean, a known point, a return visit and plain coordinate pairs with no clock. It rejected mixed IDs, conflicting visits and a repeated file. Tests covered 50,000 fixes, offset time zones and a visit spanning midnight. The API left the isolated data directory unchanged. The planner tests caught seven deliberate changes to the phone checks and calculations. The unchanged phone control passed.
 
+An independent review found that a changed first visit could keep an earlier reference, failed imports could erase pasted readings and some legacy encodings could merge distinct target names. It also identified missing return-visit diagnostics. The revised dialog passed all four widths with the comparison controls closed during a target change. Failed replacements preserved the pasted CSV, two different accented IDs remained distinct in UTF-8 and invalid bytes stopped the import. The return view showed the longest gap and warned when all coordinates repeated.
+
 These checks used simulated inputs. No physical phone, receiver, aircraft or controller was used.
 
 ## Offline field studies, 30 December 2026

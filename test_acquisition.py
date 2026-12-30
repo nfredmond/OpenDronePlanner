@@ -77,6 +77,8 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(visit['running'][-1]['shift'], 0)
         self.assertEqual(visit['repeat']['gapSeconds'], 86400-60.5)
         self.assertEqual(visit['repeat']['target'], '001')
+        self.assertEqual(visit['repeat']['distinct'], 3)
+        self.assertEqual(visit['repeat']['timing']['longestGapSeconds'], 59.75)
         self.assertAlmostEqual(visit['repeat']['distance'], 0)
         self.assertIsNone(visit['accuracy'])
         self.assertEqual(visit['role'], 'scouting')
@@ -94,6 +96,13 @@ class FieldTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'time_utc'):
                 phone_summary(csv.replace('2026-01-10T16:01:00Z', value))
         later = csv.replace('01-10', '01-11')
+        repeated = later.replace('39.00001', '39')
+        self.assertEqual(phone_summary(csv,repeat=repeated)['repeat']['distinct'],1)
+        self.assertEqual(phone_summary(csv.replace('S01','Aé'))['target'],'Aé')
+        with self.assertRaisesRegex(ValueError, 'UTF-8'):
+            phone_summary(csv.replace('S01','A\ufffd'))
+        with self.assertRaisesRegex(ValueError, 'target changes'):
+            phone_summary(csv.replace('S01','Aé',1).replace('S01','Aè'))
         with self.assertRaisesRegex(ValueError,'Target IDs differ'):
             phone_summary(csv, repeat=later.replace('S01','S1'))
         for wrong in (csv, csv.replace('08:00','08:01',1).replace('16:01','16:02'),

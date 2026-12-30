@@ -143,6 +143,8 @@ def _phone_rows(text):
             raise ValueError(f'Check row {n}. Use up to 50,000 fixes with consistent columns.')
         if target_index is not None:
             name = row[target_index].strip()
+            if '\ufffd' in name:
+                raise ValueError(f'Unreadable target ID at row {n}. Export the original file as UTF-8 CSV.')
             if not name or len(name) > 80 or not name.isprintable():
                 raise ValueError(f'Check the target ID at row {n}. Use 1 to 80 visible characters.')
             if target is not None and name != target:
@@ -237,7 +239,7 @@ def phone_summary(text, reference=None, repeat=None):
     delta=GEOD.inv(result['longitude'],result['latitude'],second['longitude'],second['latitude'])[2]
     if delta>1000:
         raise ValueError('The two visits are over 1 km apart. Choose the same target.')
-    result['repeat']=dict(distance=delta,radius95=second['radius95'],count=second['count'],
+    result['repeat']=dict(distance=delta,radius95=second['radius95'],count=second['count'],distinct=second['distinct'],
                           reference=second.get('reference'),target=marker,timing=second['timing'],
                           gapSeconds=(clock[0]-times[-1]).total_seconds() if times and clock else None)
     return result

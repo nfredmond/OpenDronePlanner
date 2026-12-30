@@ -7,6 +7,9 @@
 .phone-scout input::file-selector-button{background:#eef4f5;border:0;border-radius:4px;padding:5px 8px;color:#164b56;cursor:pointer}
 .phone-scout details{margin:12px 0}
 .phone-scout details>div{padding:0 12px 12px}
+#visit-review:not([hidden]){display:flex;align-items:flex-start;gap:8px;padding:9px;background:#fff4de;border-radius:6px;margin-top:10px}
+#visit-verify{width:17px;height:17px;flex:none;margin:1px 0;accent-color:#00695e}
+#visit-reset{margin-top:10px;padding:6px 9px;font-size:12px}
 .phone-scout h3,.phone-scout h4{letter-spacing:-.02em;font-size:17px;line-height:1.3;margin:0}
 .phone-scout h4{font-size:15px;margin:0 0 4px}
 #visit-csv{border:1px solid #bdcbd0;border-radius:6px;padding:10px;resize:vertical;font:13px ui-monospace,monospace;max-width:100%}
