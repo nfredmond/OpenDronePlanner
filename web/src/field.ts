@@ -44,7 +44,7 @@ export function targetRows(targets:Target[],r:FieldReport|null,print=false){
       return `<tr><td>${print?id:`<button data-name-target="${i}" title="Rename target" aria-label="Rename target ${id}">${id}</button>`}</td><td>${roleNames[t.role]}<small>${t.lat.toFixed(6)}, ${t.lon.toFixed(6)}</small></td>
        <td class="${count==null||count<3?'caution':''}">${count??'Unknown'}</td><td>${print?'☐ ______':`<button data-remove-target="${i}" aria-label="Remove target ${i+1}">×</button>`}</td></tr>`;
     }).join('')}</tbody></table>
-    <small>* Planned nadir shots within the inscribed circle of the frame, assuming flat terrain near the target. Inspect the actual images for visibility. Pins are approximate and stay out of flight files and surveyed control.</small>`;
+    <small>* Distinct downward camera positions whose central circle reaches the target on level ground. Centers within 1 cm count once. Inspect the actual images for visibility. Pins are approximate and stay out of flight files and surveyed control.</small>`;
 }
 
 export function fieldBrief(r:FieldReport|null,targets:Target[]){

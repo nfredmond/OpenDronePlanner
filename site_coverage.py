@@ -83,16 +83,36 @@ class Grid:
             # total area. Check each component independently, including holes.
             # Every half-cell of boundary must have an interior sample in its
             # cell or one of the eight adjacent cells.
-            if part.length / self.cell > 200_000:
-                raise ValueError('This boundary is too detailed. Review a smaller area separately.')
-            edge = shapely.get_coordinates(shapely.segmentize(part.boundary, self.cell / 2))
-            col = np.floor((edge[:, 0] - self.left) / self.cell).astype(int) - cols.start + 1
-            row = np.floor((self.top - edge[:, 1]) / self.cell).astype(int) - rows.start + 1
-            adjacent = np.lib.stride_tricks.sliding_window_view(np.pad(inside, 2), (3, 3))
-            if not adjacent[row, col].any(axis=(1, 2)).all():
+            if not self.edge_resolved(part, inside, rows, cols):
                 raise ValueError('Part of this boundary is too narrow for the grid. Review a smaller area separately.')
             self.mask[rows, cols] |= inside
         self.total = int(self.mask.sum())
+
+    def edge_resolved(self, part, inside, rows, cols):
+        """A nearby sample across a hole or exterior gap cannot represent this edge."""
+        if part.length / self.cell > 200_000:
+            raise ValueError('This boundary is too detailed. Review a smaller area separately.')
+        edge = shapely.get_coordinates(shapely.segmentize(part.boundary, self.cell / 2))
+        col = np.floor((edge[:, 0] - self.left) / self.cell).astype(int)
+        row = np.floor((self.top - edge[:, 1]) / self.cell).astype(int)
+        # A boundary can be one cell beyond the range of possible centers.
+        # Allow tiny floating-point deviations on interpolated edge points.
+        padded = np.pad(inside, 2)
+        area = part.buffer(self.cell * 1e-8)
+        shapely.prepare(area)
+        pending = np.arange(len(edge))
+        for dr, dc in ((0,0), (0,1), (0,-1), (1,0), (-1,0), (1,1), (-1,-1), (1,-1), (-1,1)):
+            r, c = row[pending] + dr, col[pending] + dc
+            sampled = padded[r - rows.start + 2, c - cols.start + 2]
+            if not sampled.any():
+                continue
+            centers = np.column_stack((self.x[c[sampled]], self.y[r[sampled]]))
+            links = shapely.linestrings(np.stack((edge[pending[sampled]], centers), axis=1))
+            sampled[sampled] = shapely.covers(area, links)
+            pending = pending[~sampled]
+            if not len(pending):
+                return True
+        return False
 
     def describe(self):
         return dict(left=self.left, top=self.top, columns=self.cols, rows=self.rows,
@@ -269,12 +289,13 @@ def practice(body):
     extent = [0, 0, training.WIDTH*training.DX, training.HEIGHT*training.DX]
     left, bottom, right, top = 16., 14., 136., 88.
     grid = Grid(box(left, bottom, right, top))
-    all_views, retained, lines = [], [], []
+    all_views, retained, lines, intervals = [], [], [], []
     removed = 0
     for vertical in ([False, True] if cross else [False]):
         span, across = (top-bottom, right-left) if vertical else (right-left, top-bottom)
         passes = math.ceil(across / fp['spacing'])
         steps = math.ceil(span / fp['photoSpacing'])
+        intervals.append(span / steps)
         skip = 0 if vertical else min(missed, passes)
         start = (passes-skip)//2
         for row in range(passes):
@@ -293,7 +314,8 @@ def practice(body):
             lines.append(dict(start=track[0], end=track[-1], missing=missing))
     result = grid.compare('practice', retained, threshold, all_views)
     result['practice'] = dict(extent=extent, passes=lines, skipped=removed, gsd=fp['gsd'],
-                              interval=camera['interval'], speedLimit=fp['photoSpacing']/camera['interval'],
+                              interval=camera['interval'], speedLimit=min(intervals)/camera['interval'],
+                              shortestStepM=min(intervals),
                               width=fp['width'], depth=fp['height'])
     if body.get('image') is True:
         result['practice']['image'] = yard_image()

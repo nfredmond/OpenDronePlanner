@@ -1,6 +1,7 @@
 /** Explore recorded camera centers. Only explicit assumptions produce a footprint. */
 import L from 'leaflet';
 import {captureBackground} from './background_maps';
+import {photoCoverage} from './coverage_review';
 import {bindTiming,timingPanel} from './exposure_log';
 import {icon} from './icons';
 import {$,count,esc,numberText,options,val,type Api,type XY} from './workspace';
@@ -54,12 +55,14 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
  let map:L.Map|undefined,seq=0,live=true,current:Review|undefined,checking=0;
  let selected='',estimate:{agl:number;diagonal:number}|undefined;
  let marks:L.LayerGroup|undefined,footprint:L.Layer|undefined,pin:L.Layer|undefined;
+ let area:L.LayerGroup|undefined,outline:XY[]=[],drawing=false,closeCoverage:(()=>void)|undefined;
  let extent:L.LatLngBounds|undefined;
  let rings:{name:string;points:L.Point[]}[]=[];
  const fits=(g:L.LatLngBounds)=>map?.fitBounds(g,{padding:[26,26],maxZoom:21,animate:false});
  const inspectButton=(name:string)=>`<button type="button" data-pick-photo="${esc(name)}">${icon('photo',14)}${esc(name)}</button>`;
  jump.onclick=()=>{host.scrollIntoView({block:'start'});host.focus({preventScroll:true});};
  function clean(){
+   endArea();
    current=undefined;
    map?.remove();map=undefined;marks=undefined;pin=undefined;footprint=undefined;rings=[];extent=undefined;
  }
@@ -73,12 +76,75 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
    const tap=map.project(pos,18);
    const hits=rings.filter(r=>inside(tap,r.points));
    pin=L.circleMarker(pos,{radius:6,weight:3,color:'#fff',fillColor:'#192e42',fillOpacity:1,interactive:false}).addTo(map);
-   $('spacing-pick').innerHTML=`<div class="spacing-tools"><b>${hits.length} estimated ${hits.length===1?'view':'views'} at this spot</b>
+   $('spacing-pick').innerHTML=`<div class="spacing-tools"><b>${count(hits.length,'full frame')} at this spot</b>
     <button id="clear-spacing-pick" aria-label="Clear selection">${icon('close',16)}</button></div>
-    <p>${hits.length?'Check the originals for actual visibility.':'No eligible frame covers this spot in the model. Review nearby photos and the height assumption.'}</p>
+    <p>${hits.length?'These rectangles include corners and repeated shots. Inspect the originals for actual visibility.':'No eligible frame covers this spot in the model. Review nearby photos and the height assumption.'}</p>
     <div class="spacing-hits">${hits.slice(0,100).map(h=>inspectButton(h.name)).join('')}</div>
     ${hits.length>100?'<small>Showing the first 100 photos.</small>':''}`;
    $('clear-spacing-pick').onclick=clearPoint;
+ }
+ function endArea(){
+   closeCoverage?.();closeCoverage=undefined;
+   area?.remove();area=undefined;
+   drawing=false;outline=[];
+   map?.doubleClickZoom.enable();
+   map?.getContainer().classList.remove('spacing-drawing');
+ }
+ function checkArea(custom=false){
+   if(!live||!map||!estimate||!current||custom&&outline.length<3)return;
+   closeCoverage?.();
+   closeCoverage=photoCoverage(api,{...body(),model:estimate},custom?outline.slice():undefined,xy=>{
+     if(!map||!live)return;
+     drawing=false;
+     map.doubleClickZoom.enable();
+     areaControls();
+     map.setView(ll(xy),Math.max(18,map.getZoom()),{animate:false});
+     pointReview(ll(xy));
+     $('capture-map').scrollIntoView({block:'nearest'});
+   },name=>{if(live)inspect(name);});
+ }
+ function addCorner(p:L.LatLng){
+   const lon=p.wrap().lng;
+   if(!drawing||!map||!locatable([lon,p.lat]))return;
+   if(outline.length&&ll(outline.at(-1)!).distanceTo(p)<.05)return;
+   if(outline.length>=10000){$('spacing-area-status').textContent='Use at most 10,000 corners.';return;}
+   outline.push([lon,p.lat]);
+   areaControls();
+ }
+ function areaControls(){
+   if(!map||!estimate)return;
+   const bar=$('spacing-area');
+   map.getContainer().classList.toggle('spacing-drawing',drawing);
+   const linked=Array.isArray(c.mission?.shapes)&&c.mission.shapes.some(s=>s?.kind==='area'||s?.kind==='corridor');
+   const has=outline.length>0;
+   const enough=outline.length>=3;
+   bar.innerHTML=`<div class="spacing-tools">
+     ${!drawing&&linked?'<button id="spacing-linked">Check linked area</button>':''}
+     ${!drawing?`<button id="spacing-draw">${icon('polygon',15)}${has?'Edit review area':'Draw review area'}</button>`:
+       `<button id="spacing-undo" ${has?'':'disabled'}>${icon('undo',15)}Undo corner</button>`}
+     ${drawing||has?`<button id="spacing-check" class="primary" ${enough?'':'disabled'}>Check drawing</button>
+       <button id="spacing-cancel">${has?'Clear drawing':'Cancel'}</button>`:''}
+     </div>
+     <p id="spacing-area-status" role="status">${drawing?`${count(outline.length,'corner')}. Click at least three corners, or pan with arrow keys and press Enter at the center. The outline stays temporary.`:
+       'Check distinct camera positions using the central portion of each frame. This leaves the saved plan and photos unchanged.'}</p>`;
+   if($('spacing-linked'))$('spacing-linked').onclick=()=>checkArea();
+   if($('spacing-draw'))$('spacing-draw').onclick=()=>{
+     drawing=true;clearPoint();map?.doubleClickZoom.disable();areaControls();
+     bar.scrollIntoView({block:'start'});
+   };
+   if($('spacing-undo'))$('spacing-undo').onclick=()=>{
+     outline.pop();areaControls();
+     bar.scrollIntoView({block:'start'});
+     $('capture-map').focus({preventScroll:true});
+   };
+   if($('spacing-check'))$('spacing-check').onclick=()=>checkArea(true);
+   if($('spacing-cancel'))$('spacing-cancel').onclick=()=>{endArea();clearPoint();areaControls();};
+   area?.remove();area=L.layerGroup().addTo(map);
+   const vertices=outline.map(ll);
+   const style={color:'#102d44',weight:3,fillColor:'#efffff',fillOpacity:.16,interactive:false};
+   if(enough)L.polygon(vertices,style).addTo(area);
+   else if(has)L.polyline(vertices,style).addTo(area);
+   for(const p of vertices)L.circleMarker(p,{color:'white',fillColor:'#102d44',fillOpacity:1,radius:5,weight:2,interactive:false}).addTo(area);
  }
  function drawPlan(){
    const plan=c.mission;
@@ -175,13 +241,19 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
    extent=L.latLngBounds(points.map(p=>ll(p.gps!)));
    fits(extent);
    L.control.scale({imperial:false,maxWidth:110}).addTo(map);
-   map.on('click',e=>pointReview(e.latlng));
+   map.on('click',e=>drawing?addCorner(e.latlng):pointReview(e.latlng));
+   map.getContainer().onkeydown=e=>{
+     if(!drawing||!map||e.target!==map.getContainer())return;
+     if(e.key==='Enter'){e.preventDefault();addCorner(map.getCenter());}
+     if(e.key==='Escape'){endArea();areaControls();$('spacing-draw').focus({preventScroll:true});}
+   };
    const flagged=new Set(review.gaps.flatMap(pair=>[pair.first,pair.second]));
    const renderer=L.layerGroup().addTo(map);marks=renderer;
    for(const f of points){
      const alert=flagged.has(f.name),position=ll(f.gps!);
      L.circleMarker(position,{radius:alert?5.5:4.5,color:'#fff',weight:1.4,fillColor:alert?'#b94d16':'#006c63',fillOpacity:.97,
-       bubblingMouseEvents:false}).bindTooltip(esc(f.name)).on('click',()=>{
+       bubblingMouseEvents:false}).bindTooltip(esc(f.name)).on('click',e=>{
+        if(drawing){addCorner((e as L.LeafletMouseEvent).latlng);return;}
         clearPoint();
         $('spacing-pick').innerHTML=`<b>${esc(f.captured||'Time unknown')}</b> ${inspectButton(f.name)}
            ${rings.length?'<button id="spacing-near">Find nearby views</button>':''}`;
@@ -196,6 +268,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
    };
  }
  function hideModel(){
+   endArea();
    seq++;estimate=undefined;rings=[];
    if(!live||!$('spacing-result'))return;
    footprint?.remove();footprint=undefined;clearPoint();
@@ -205,6 +278,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
  }
  function drawModel(model:Model){
    if(!map)return;
+   endArea();
    footprint?.remove();clearPoint();
    const [w,s,e,n]=model.bounds;
    extent=L.latLngBounds([s,w],[n,e]);
@@ -217,14 +291,16 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void,canSc
      const at=map!.project(ll(t.xy),18);
      return {i,id:t.id,count:rings.filter(r=>inside(at,r.points)).length};
    }).sort((a,b)=>a.count-b.count);
-   $('spacing-result').innerHTML=`<div class="spacing-legend"><b>Estimated views</b>
+   $('spacing-result').innerHTML=`<div class="spacing-legend"><b>Full frames</b>
      ${legend.map(([color,label])=>`<span><i style="background:${color}"></i>${label}</span>`).join('')}
      <button id="spacing-clear">Show positions only</button></div>
      <p>${model.footprints.length} modeled frames · ${numberText(model.width,1)} × ${numberText(model.depth,1)} m each ·
-       ${numberText(model.cmPerPixel)} cm/px at ${model.agl} m. Select a spot to find possible views.</p>
+       ${numberText(model.cmPerPixel)} cm/px at ${numberText(model.agl,1)} m. These rectangles assume straight down and include repeat shots.</p>
      ${counts.length?`<div class="spacing-targets"><b>Planned targets</b>${counts.map(t=>`<button data-view-target="${t.i}" class="${t.count?'':'spacing-zero'}">
        ${esc(t.id)} · ${count(t.count,'view')}</button>`).join('')}</div>
-       <p>Fewest estimated views first. Pins are approximate. Inspect the originals for visibility.</p>`:''}`;
+       <p>Fewest full frames first. Pins are approximate. Inspect the originals for visibility.</p>`:''}
+     <div id="spacing-area"></div>`;
+   areaControls();
    $('spacing-clear').onclick=hideModel;
    fits(extent);
  }

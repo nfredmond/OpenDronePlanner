@@ -51,6 +51,19 @@
 .spacing-targets button{padding:5px 8px;font-variant-numeric:tabular-nums}
 .spacing-targets .spacing-zero{color:#84400f;background:#fff4e4;border-color:#c87c36}
 #spacing-review #capture-map{scroll-margin-top:10px}
+#spacing-area{margin:8px 0 10px;padding:10px 12px;background:#eaf3f4;border-radius:5px;scroll-margin-top:10px}
+#spacing-area .spacing-tools{justify-content:start;gap:6px}
+#spacing-area #spacing-area-status{margin:6px 0 0;font-size:12px}
+#spacing-area button{font-size:12px;padding:7px 9px}
+#spacing-area #spacing-linked{color:#00675e;border-color:#89bbb6}
+#capture-map.spacing-drawing:focus-visible::after{
+ content:"+";font:600 23px/1 system-ui;position:absolute;left:50%;top:50%;z-index:600;
+ transform:translate(-50%,-50%);color:#102d44;text-shadow:0 0 2px white,1px 1px 1px white;pointer-events:none
+}
+@media(max-height:560px){
+ #spacing-review #capture-map{height:clamp(180px,calc(100dvh - 244px),310px)}
+ #spacing-area{padding:6px 8px}
+}
 #spacing-comparison small{font-size:11px;color:#6b471c}
 #spacing-comparison[open]{padding-bottom:6px}
 @container (max-width:590px){

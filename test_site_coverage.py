@@ -113,6 +113,10 @@ class CoverageTests(unittest.TestCase):
         self.assertTrue(grid.mask[:, 160].any())
         with self.assertRaisesRegex(ValueError, 'too small'):
             coverage.Grid(box(0,0,320,1.4))
+        # The sample at y=595 is near the top edge but across the exclusion.
+        m['shapes'] = [polygon(0,0,3200,600),polygon(1000,596,1000,2,'exclusion')]
+        with self.assertRaisesRegex(ValueError, 'too narrow'):
+            coverage.site(m)
 
     def test_crosshatch_rounding_and_position_tolerance(self):
         m = mission()
@@ -256,6 +260,9 @@ class CoverageTests(unittest.TestCase):
         self.assertAlmostEqual(more['practice']['gsd']*2,practice['practice']['gsd'])
         self.assertEqual(more['current']['counts'],practice['current']['counts'])
         self.assertLess(more['practice']['speedLimit'],practice['practice']['speedLimit'])
+        cross = coverage.practice(dict(camera='mini48',height=100,front=50,side=60,crosshatch=True))
+        self.assertEqual(cross['practice']['shortestStepM'],37)
+        self.assertAlmostEqual(cross['practice']['speedLimit'],7.4)
         all_missed = coverage.practice(dict(height=100,side=45))
         self.assertEqual(all_missed['practice']['skipped'],1)
         self.assertEqual(all_missed['current']['empty'],all_missed['grid']['samples'])

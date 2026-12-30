@@ -5,6 +5,7 @@ import {localMaps,planningBackground,type MapSetting} from './background_maps';
 import './style.css';
 import {fieldBrief, flightEstimate, targetRows, targetName, type Camera, type Target, type Estimate} from './field';
 import {phoneDialog} from './phone';
+import {flightCoverage,flightPractice} from './coverage_review';
 import {mountProcessing} from './processing';
 import {addTarget,kit,preserveNames,renameTarget} from './target_kit';
 import './design.css';
@@ -74,7 +75,19 @@ function persist(){
    if(seq===draftSequence)draftStatus('failed','Draft not saved. Use Save or export an ODP project.');
  });
 }
-async function changed(render=true,saveDraft=true){stopSimulation();if(saveDraft)persist();if(render){renderPanel();renderMap();}const seq=++reviewSequence;try{const value=await api<Report>('review',{mission:m});if(seq===reviewSequence){report=value;renderStats();if(tab==='review')renderPanel();}}catch(e){if(seq===reviewSequence){report=null;renderStats();toast(String(e),true);}}}
+async function changed(render=true,saveDraft=true){
+ stopSimulation();
+ clearInspection();
+ report=null;
+ if(coverageVisible)renderCoverage();
+ if(saveDraft)persist();
+ if(render){renderPanel();renderMap();}
+ const seq=++reviewSequence;
+ try{
+   const value=await api<Report>('review',{mission:m});
+   if(seq===reviewSequence){report=value;renderStats();if(tab==='review')renderPanel();}
+ }catch(e){if(seq===reviewSequence){report=null;renderStats();toast(String(e),true);}}
+}
 function newPoint(c:Coord):Waypoint{return {lon:c[0],lat:c[1],alt:numeric('altitude'),speed:numeric('speed'),gimbal:numeric('gimbal'),heading:null,action:String(m.settings.action),hover:0,ground:null};}
 function refreshField(){
  if ($('estimate')) $('estimate').innerHTML=flightEstimate(report,unit);
@@ -133,6 +146,36 @@ $('fit').insertAdjacentHTML('afterbegin',icon('expand',14));
 $('fit').insertAdjacentHTML('afterend',`<button id="coverage" aria-pressed="false">${icon('process',15)}Coverage</button>`);
 $('map-help').insertAdjacentHTML('afterend','<div class="coverage-key hidden" id="coverage-key"></div>');
 let coverageVisible=false;
+let inspection:L.Marker|undefined,closePlanReview:(()=>void)|undefined;
+const hasBoundary=()=>m.shapes.some(s=>s.kind==='area'||s.kind==='corridor');
+function clearInspection(){
+ closePlanReview?.();closePlanReview=undefined;
+ inspection?.remove();inspection=undefined;
+}
+function reviewCoverage(){
+ stopSimulation();clearInspection();
+ closePlanReview=flightCoverage(api,clone(m),([lon,lat])=>{
+   $('sidebar').classList.remove('open');
+   if(coverageVisible){coverageVisible=false;renderMap();renderCoverage();}
+   map.setView([lat,lon],Math.max(map.getZoom(),18),{animate:false});
+   const bounds=$('map').getBoundingClientRect();
+   const top=Math.max($('map-help').getBoundingClientRect().bottom,
+     document.querySelector('.map-tools')!.getBoundingClientRect().bottom)-bounds.top;
+   const bottom=document.querySelector('.map-bottom-tools')!.getBoundingClientRect().top-bounds.top;
+   const room=bottom-top;
+   map.panBy([0,Math.round((bounds.height-top-bottom)/2-Math.min(40,room/4))],{animate:false});
+   const marker=L.marker([lat,lon],{zIndexOffset:1500,title:'Approximate coverage sample',
+     icon:L.divIcon({className:'coverage-pin',html:icon('checks',22),iconSize:[30,30]})});
+   inspection=marker;
+   marker.addTo(map).bindPopup('Check coverage here. Approximate sample only.',{maxWidth:174,autoPan:false})
+     .once('popupclose',()=>{if(inspection===marker)inspection=undefined;marker.remove();})
+     .openPopup();
+ });
+}
+function rehearse(){
+ stopSimulation();
+ flightPractice(api);
+}
 function renderCoverage(){
  coverageLayer.clearLayers();
  const disks=report?.acquisition.coverage||[];
@@ -144,9 +187,12 @@ function renderCoverage(){
    L.circle([lat,lon],{radius,interactive:false,stroke:false,fillColor:'#055cb7',fillOpacity:.135}).addTo(coverageLayer);
  }
  $('coverage-key').innerHTML=`<b>Estimated central coverage</b><div><i></i> More views →</div>
- <small>${disks.length} downward photos · ${report?.acquisition.excludedPhotos||0} omitted<br>Conservative circles. Terrain and obstructions can reduce coverage.</small>`;
+ <small>${count(disks.length,'camera position')} · ${report?.acquisition.excludedPhotos||0} shots omitted<br>Terrain and obstructions can reduce coverage.</small>
+ ${hasBoundary()?'<button id="coverage-details">Check survey area</button>':''}`;
+ bind('coverage-details',reviewCoverage);
 }
 bind('coverage',()=>{
+ if(!m.points.length){rehearse();return;}
  if(!report?.acquisition.coverage.length){toast('Generate downward photo waypoints to preview estimated coverage.');return;}
  coverageVisible=!coverageVisible;renderMap();renderCoverage();
 });
@@ -233,8 +279,12 @@ function renderPanel(){
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
  });
  let html='';
+ const audit=m.points.length&&hasBoundary()?
+   `<button id="review-coverage" class="wide" aria-haspopup="dialog">${icon('process',16)}Check survey area</button>`:'';
  if(tab==='plan'){
- html=`<h2>Flight plan</h2><p>Choose a camera, draw the survey area and mark takeoff on the map.</p>
+ html=`<div class="plan-heading"><h2>Flight plan</h2>
+ <button id="flight-practice" aria-haspopup="dialog">${icon('play',13)}Flight rehearsal</button></div>
+ <p>Choose a camera, draw the survey area and mark takeoff on the map.</p>
  <div class="section"><label class="field">Mission pattern<select id="mode"><option value="survey" ${m.mode==='survey'?'selected':''}>Area survey</option><option value="corridor" ${m.mode==='corridor'?'selected':''}>Corridor survey</option><option value="orbit" ${m.mode==='orbit'?'selected':''}>Orbit / point of interest</option><option value="manual" ${m.mode==='manual'?'selected':''}>Manual waypoints</option></select></label>
  <label class="field">Camera model<select id="camera-model">
    <option value="custom">Custom camera</option>${Object.entries(cameras).map(([k,c])=>`<option value="${k}" ${m.settings.cameraModel===k?'selected':''}>${esc(c.name)}</option>`).join('')}
@@ -247,7 +297,7 @@ function renderPanel(){
  <div class="plan-status"><button id="quick-shape">${icon(m.mode==='corridor'?'corridor':'polygon',15)}${m.shapes.length?m.shapes.length+' shape'+(m.shapes.length===1?'':'s'):'Draw on map'}</button>
  <button id="quick-home">${icon('home',15)}${m.home?'Move takeoff':'Set takeoff'}</button></div></div>
  <div class="section"><h3>Image coverage</h3><div class="grid">${field('Front overlap · %','frontOverlap')}${field('Side overlap · %','sideOverlap')}</div>${check('Photo at each capture position','dense')}${check('Crosshatch: add a second grid at 90°','crosshatch')}
- <div class="estimate" id="estimate" aria-live="polite"></div>
+ ${audit}<div class="estimate" id="estimate" aria-live="polite"></div>
  <div class="row"><label class="field">Target GSD · cm/px<input id="desired-gsd" type="number" min=".01" step=".1" value="2"></label><button id="set-gsd">Set height</button></div>
  <div class="grid">${field('Shutter · 1/s','shutterDenominator') }${field('Target width · cm','targetWidthCm')}</div>
  <button id="phone-scout" class="wide">Check phone GPS scatter</button></div>
@@ -266,6 +316,7 @@ function renderPanel(){
  if(tab==='points'){
  const p=selected.size===1?m.points[[...selected][0]]:null;
  html=`<div class="eyebrow">02 / Refine the route</div><h2>Every point, in reach.</h2><p>Click a waypoint on the map or below. Drag it to move it. Ctrl-click selects a group.</p><div class="row"><button id="select-all">Select all</button><button id="reverse">Reverse route</button></div><div class="row" style="margin-top:8px"><button id="add-manual">Add points</button><button id="clear-selection">Clear selection</button></div>`;
+ html+=audit;
  if(selected.size){html+=`<div class="section"><h3>${p?'Waypoint '+([...selected][0]+1):selected.size+' waypoints selected'}</h3><div class="grid">${p?`<label class="field">Latitude<input id="point-lat" type="number" step="any" value="${p.lat}"></label><label class="field">Longitude<input id="point-lon" type="number" step="any" value="${p.lon}"></label>`:''}<label class="field">Height · ${unit}<input id="point-alt" type="number" step="any" value="${p?p.alt*factor():''}" placeholder="Keep current"></label><label class="field">Speed · ${unit}/s<input id="point-speed" type="number" step="any" value="${p?p.speed*factor():''}" placeholder="Keep current"></label><label class="field">Gimbal · degrees<input id="point-gimbal" type="number" value="${p?p.gimbal:''}" placeholder="Keep current"></label><label class="field">Hover · seconds<input id="point-hover" type="number" value="${p?p.hover:''}" placeholder="Keep current"></label><label class="field">Heading · degrees<input id="point-heading" type="number" value="${p?.heading??''}" placeholder="Follow route"></label></div><label class="field">Camera action<select id="point-action"><option value="">Keep current</option>${cameraOptions.map(([v,l])=>`<option value="${v}" ${p?.action===v?'selected':''}>${l}</option>`).join('')}</select></label><div class="row"><button id="apply-point" class="primary">Apply edits</button><button id="delete-points" class="danger">Delete selected</button></div>${p?'<div class="row" style="margin-top:8px"><button id="point-up">Move earlier</button><button id="point-down">Move later</button><button id="point-duplicate">Duplicate</button></div>':''}<button id="clear-unsupported" class="wide" style="margin-top:8px">Clear unsupported imported actions</button></div>`;}
  html+=`<div class="wp-list" aria-label="Waypoint list">${m.points.map((p,i)=>`<button class="wp-row ${selected.has(i)?'active':''}" data-point="${i}"><b>${String(i+1).padStart(2,'0')}</b><span>${heightLabel(p.alt)} · ${esc(p.action==='takePhoto'?'Photo':p.action==='none'?'Transit':p.action)}</span>${p.unsupported?'<span class="danger">!</span>':''}</button>`).join('')}</div>${!m.points.length?'<div class="hint">Generate a route, import a KMZ, or add waypoints on the map.</div>':''}`;
  }
@@ -299,6 +350,8 @@ function renderPanel(){
 function bind(id:string,fn:()=>void|Promise<void>){$(id)?.addEventListener('click',handle(fn));}
 function bindPanel(){
  refreshField();
+ bind('flight-practice',rehearse);
+ bind('review-coverage',reviewCoverage);
  bind('quick-home',()=>{setTool('home');$('sidebar').classList.remove('open');});
  bind('quick-shape',()=>{setTool(({corridor:'corridor',orbit:'poi',manual:'waypoint'} as Record<string,string>)[m.mode]||'area');$('sidebar').classList.remove('open');});
  $('camera-model')?.addEventListener('change',()=>{
