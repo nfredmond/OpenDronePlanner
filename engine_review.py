@@ -48,6 +48,14 @@ SFM = {
     'undistort': 'Correcting lens distortion',
     'export_openmvs': 'Preparing the dense reconstruction',
 }
+DEPTH = {
+    'Estimated': 'Estimating depth maps',
+    'Geometric-consistent estimated': 'Checking depth maps',
+    'Filtered': 'Filtering depth maps',
+    'Fused': 'Combining depth maps',
+}
+DEPTH_LINE = re.compile(r'(Estimated|Geometric-consistent estimated|Filtered|Fused) depth-maps '
+                        r'([0-9]{1,8}) \([0-9]{1,3}(?:\.[0-9]+)?%, ')
 
 
 def activity(output):
@@ -63,9 +71,17 @@ def activity(output):
     stage = None
     for line in reversed(lines):
         text = ANSI.sub('', line).strip()
+        # OpenMVS reports per-pass progress without an INFO prefix. Multiple
+        # passes may repeat. Never treat the local percentage as run progress.
+        depth = DEPTH_LINE.match(text)
+        if depth:
+            return dict(lines=count,stage=DEPTH[depth[1]],depthMaps=int(depth[2]))
         if not text.startswith('[INFO]'):
             continue
         detail = text[6:].strip()
+        if detail=='Estimating depthmaps':
+            stage=DEPTH['Estimated']
+            break
         marker = re.fullmatch(r'Running (\S+) stage', detail)
         if marker:
             stage = STAGES.get(marker[1])

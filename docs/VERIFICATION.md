@@ -62,6 +62,8 @@ The pinned CPU engine ran three disposable previews of the same ten [Wards Hill 
 
 At Wards Hill, the engine estimate stayed at 3.825 percent across feature detection and matching. The processing log distinguished those steps. The source of the pinned WebODM image was checked for the JSON output format, negative tail limit and full line count.
 
+The same run held at 21.0375 percent across depth estimation and repeated consistency passes. Replaying the log confirmed that the count restarts for each pass. The app displays that count separately from the overall progress estimate.
+
 In an isolated capture, replaying successive 80-line samples from that log identified feature detection, matching, camera reconstruction and lens correction. The browser replay used synthetic tasks and the real log format. At 1,366, 390 and 320 pixels, a queued task stayed separate from the running task. Opening a multiline log showed plain text only in the selected run. A status refresh kept the snapshot and scroll position. Simulated disconnection, recovery, unavailable log and a delayed reply after switching projects were checked on desktop. No raw log appeared in the capture record.
 
 ### Practice site and delivery

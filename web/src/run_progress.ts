@@ -3,7 +3,7 @@ import {count,esc,type Api} from './workspace';
 import './run_progress.css';
 
 type Run={id:string;status:string;task?:string;progress?:number;restarts?:string[];engineRemoved?:string};
-type Activity={lines:number|null;stage:string|null};
+type Activity={lines:number|null;stage:string|null;depthMaps?:number};
 type Sample={at:number;since:number;activity:Activity;increase:number|null};
 type RecordState={last?:Sample;pending?:boolean;paint?:()=>void};
 const clock=(ms:number)=>new Date(ms).toLocaleTimeString();
@@ -55,6 +55,7 @@ export function activityMonitor(api:Api){
        const label=stage?'Latest step · '+stage:lines==null?'Log unavailable':lines===0?'Waiting for log output':'Step unknown';
        if(step.textContent!==label)step.textContent=label;
        const details=['Checked '+clock(at)];
+       if(sample.activity.depthMaps!=null)details.unshift(count(sample.activity.depthMaps,'depth map')+' this pass');
        if(lines!=null){
          details.push(count(lines,'log line'));
          if(increase!=null&&increase>0)details.push('+'+increase.toLocaleString()+' since last check');

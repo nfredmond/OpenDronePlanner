@@ -41,6 +41,16 @@ class ActivityTests(unittest.TestCase):
             with self.subTest(item=item), self.assertRaises(ValueError):
                 engine_review.activity(item)
 
+    def test_depth_maps_are_a_pass_not_overall_progress(self):
+        for label,stage in [('Estimated','Estimating'),('Geometric-consistent estimated','Checking'),
+                            ('Filtered','Filtering'),('Fused','Combining')]:
+            row=label+' depth-maps 42 (70.00%, 1m, ETA 2m)...'
+            self.assertEqual(engine_review.activity(dict(count=2,lines=['[INFO] Running openmvs stage',row])),
+                             dict(lines=2,stage=stage+' depth maps',depthMaps=42))
+        for row in ['Estimated depth-maps PRIVATE', 'Unknown depth-maps 50 (90%, 1m)',
+                    '[WARNING] Estimated depth-maps 12 (60.00%, 34s)']:
+            self.assertEqual(engine_review.activity(dict(count=1,lines=[row])),dict(stage=None,lines=1))
+
 
 class ActivityAPI(unittest.TestCase):
     setUp = test_server.ApiTests.setUp

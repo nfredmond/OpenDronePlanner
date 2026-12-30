@@ -97,7 +97,7 @@ Download kinds `report` and `packet` contain private processing records. `asset`
 
 ### Run activity
 
-Call `refresh` for task state and the engine's progress estimate. Only query `activity` for a connected task in the `Processing` state. The server requests the last 80 lines as JSON and limits the response to 128 KiB. It saves no samples in the capture. Step labels and line counts provide context only. Log growth cannot predict time remaining. An unchanged count does not establish a stall.
+Call `refresh` for task state and the engine's progress estimate. Only query `activity` for a connected task in the `Processing` state. The server requests the last 80 lines as JSON and limits the response to 128 KiB. It saves no samples in the capture. When available, `depthMaps` counts maps in one OpenMVS pass and may start over. Step labels and line counts provide context only. Log growth cannot predict time remaining. An unchanged count does not establish a stall.
 
 ### Capture moves
 
