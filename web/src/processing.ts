@@ -1,5 +1,6 @@
 import {count} from './workspace';
 import {controlFit,type ControlFit} from './control_fit';
+import {controlPhotos} from './control_photos';
 import {activityMonitor,bindLogs,keepLogs,runControls,runProgress} from './run_progress';
 import {cameraForm,cameraDraft,cameraInput,cameraSummary,bindCamera,type CameraDraft} from './camera_positions';
 import {bindRecipe,engineOptions,recipeForm,type Recipe} from './reconstruction';
@@ -27,6 +28,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
  let lastCapture='',active='plan',polling=false;
  const settings=engineSettings();
  const activity=activityMonitor(api);
+ const photos=controlPhotos(api);
  const filters={query:'',client:'',place:0};
  let edited=false;
  const drafts=new Map<string,{preset:string;options:string;choice:string;pair:string;camera:CameraDraft}>();
@@ -108,9 +110,10 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
       const saved=fits.get(el.dataset.fit),details=el.querySelector('details'),table=el.querySelector('.fit-rows');
       if(saved?.open&&details&&table){details.open=true;table.scrollTop=saved.scroll;}
     });
+    photos.bind(root,selected.id);
     if(engine?.ready)bindLogs(root,api,selected.id,logs);
     activity.update(root,selected.id,!!engine?.ready);
-  }
+  }else photos.close();
   root.querySelector('.capture-main')!.scrollTop=scroll;
   bindLibrary(captures,filters);
   const changeStorage=(fn:()=>Promise<void>)=>{
@@ -336,7 +339,7 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
    if(active===name&&['analyze','process'].includes(name))return;
    if(active==='process'){
      if(!canSwitch())return;
-     remember();openSequence++;activity.clear();cleanup?.();cleanup=undefined;
+     remember();openSequence++;activity.clear();photos.close();cleanup?.();cleanup=undefined;
    }
    if(active==='analyze'&&!analysis.canLeave())return;
    if(active==='analyze')analysis.hide();

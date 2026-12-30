@@ -234,6 +234,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(result,mime='image/jpeg')
             elif path=='/api/processing/photo-review':
                 result=photo_review.change(self.server.processing,body)
+            elif path=='/api/processing/control-views':
+                result=self.server.processing.control_views(body)
+            elif path=='/api/processing/control-photo':
+                data=self.server.processing.control_views(body,image=True)
+                return self.respond(data,mime='image/png' if body.get('window') is not None else 'image/jpeg')
             elif path=='/api/processing/scan-photo':
                 result=photo_review.scan(self.server.processing,body)
             elif path=='/api/processing/spacing':

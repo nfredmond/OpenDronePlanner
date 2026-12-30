@@ -50,6 +50,14 @@ An additional synthetic test made the engine report a restart only during the fi
 
 The additional checks passed in 98 targeted Windows tests and 294 Linux tests, with one skip on each platform. The processing mutation suite detected 116 faults and retained 20 unchanged controls. The isolated Wards Hill replay used the verified 409-feature camera file and 69 observations. The browser retained the review during polling and offline at all three widths.
 
+### Original photos in control review
+
+With the engine disconnected, the authenticated API returned all 69 matched Wards Hill observations, ordered by image gap within each of seven controls. Independent calculations using the verified GeoJSON, submitted coordinates and original image dimensions agreed to within 0.00000001 pixel. All 69 native 71 × 71 RGB windows matched separate crops from the original photos byte for byte. The capture and frozen submission files stayed unchanged.
+
+At 1,366, 830, 390 and 320 pixels, the browser opened the largest gap for GC6 (0.465 px, rounded). At 40× zoom the test compared 75 samples from the canvas with the original image and located the turquoise cross and gold circle independently. The checks covered hidden marks, keyboard panning, successive photo changes, polling, offline access, a simulated missing photo and a simulated change of run evidence. A new review invalidated the open image. The test recorded no page errors, overflow in the reviewed controls, edits to survey marks or external requests.
+
+The frontend production build passed. Windows ran 277 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 301 with one Windows-only skip. The four mutation suites detected 213 deliberate faults and retained 44 unchanged controls.
+
 ### Native Windows checks
 
 On an isolated Windows desktop, the source app opened the Windows shell folder chooser twice. Cancel left the path empty. Selecting a temporary folder with spaces returned it to the app. The new storage marker and first synthetic capture were verified under that folder. No physical drive was removed.

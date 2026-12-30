@@ -73,6 +73,7 @@ if __name__=='__main__':
     ])
     fit='test_control_fit.FitTests'
     cameras='test_engine_review.EngineReviewTests'
+    photos='test_control_photos.PhotoTests'
     run_probes([
         ('fit control','control_fit.py','reported control observations','returned control marks',fit,True),
         ('ignore control file hash','control_fit.py',"digest!=control['hash']","False",fit,False),
@@ -122,6 +123,27 @@ if __name__=='__main__':
         ('map evidence control','atlas.py','source,revision = run_info()', 'source,revision = (run_info())',fit,True),
         ('save map after evidence changes','atlas.py','if (source,revision) != run_info():','if source != run_info()[0]:',
          fit+'.test_changed_evidence_blocks_map_and_archive_without_exposing_digest',False),
+        ('photo cache control','control_photos.py','One bounded private copy','A bounded private file',photos,True),
+        ('unverified engine cache','control_photos.py',"if hashlib.sha256(data).hexdigest()!=fit['sha256']:",
+         'if False:',photos+'.test_verify_every_source_and_attempt_before_serving',False),
+        ('reuse another task attempt','control_photos.py','if revision(folder,run,summary,marks)!=expected:',
+         'if False:',photos+'.test_verify_every_source_and_attempt_before_serving',False),
+        ('ignore storage headroom for previews','control_photos.py','if free_bytes(folder)<MARGIN+len(data):',
+         'if False:',photos+'.test_disk_pressure_or_cache_damage_never_changes_engine_metrics',False),
+        ('photo read control','processing.py','without opening or changing','without editing',photos,True),
+        ('inspect an unrelated image','processing.py',"survey.lookup(views,name,'photo')",'pass',
+         photos+'.test_skip_wrong_run_missing_ids_and_other_photos',False),
+        ('reuse a superseded photo','processing.py',"control_photos.require_review(survey.lookup(current['runs'],rid),expected)",
+         'pass',photos+'.test_reject_replacement_during_decode',False),
+        ('origin offset in submission','control_fit.py','submitted=[u,v],annotated=','submitted=[u+.5,v+.5],annotated=',
+         photos+'.test_exact_original_pixels_and_signed_projection_without_register_or_engine',False),
+        ('height scaled by image width','control_fit.py','projected=[a*w,b*h]', 'projected=[a*w,b*w]',
+         photos+'.test_exact_original_pixels_and_signed_projection_without_register_or_engine',False),
+        ('small image gaps first','control_fit.py',"v['gapPx'],v['photo']),reverse=True","v['gapPx'],v['photo']),reverse=False",
+         photos+'.test_exact_original_pixels_and_signed_projection_without_register_or_engine',False),
+        ('lossless window control','survey.py','if lossless:part.convert','if (lossless):part.convert',photos,True),
+        ('compress a native crop again','survey.py','if lossless:part.convert','if False:part.convert',
+         photos+'.test_exact_original_pixels_and_signed_projection_without_register_or_engine',False),
     ])
     places='test_storage.PlaceTests'
     imports='test_storage.ImportTests'

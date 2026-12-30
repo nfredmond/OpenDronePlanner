@@ -23,7 +23,7 @@ def response(data):
     return stream
 
 
-class FitTests(MapCase):
+class FitCase(MapCase):
     def setUp(self):
         super().setUp()
         p=self.processing
@@ -81,6 +81,8 @@ class FitTests(MapCase):
         self.assertEqual(c,p.read(self.cid))
         return c['runs'][0]
 
+
+class FitTests(FitCase):
     def test_full_match_uses_submitted_pixels_and_local_meter_errors(self):
         self.task.update(statistics=dict(area=188569.1963267491,gsd=1.7409863434,
                                          pointcloud=dict(points=5991699)))

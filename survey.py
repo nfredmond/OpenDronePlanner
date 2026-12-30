@@ -329,7 +329,7 @@ def usable_photo(f, *, for_odm=True):
         raise ValueError('Photo names with whitespace or %20 are ambiguous in ODM. Use a separate capture with simple filenames.')
 
 
-def photo_preview(f, path, window):
+def photo_preview(f, path, window, *, lossless=False):
     usable_photo(f)
     with path.open('rb') as stream:
         if hashlib.file_digest(stream,'sha256').hexdigest()!=f['sha256']:
@@ -343,7 +343,8 @@ def photo_preview(f, path, window):
             part=image.crop(window) if window else image
             part.thumbnail((2000,2000),Image.Resampling.LANCZOS)
             data=io.BytesIO()
-            part.convert('RGB').save(data,format='JPEG',quality=94)
+            if lossless:part.convert('RGB').save(data,format='PNG')
+            else:part.convert('RGB').save(data,format='JPEG',quality=94)
             return data.getvalue()
 
 

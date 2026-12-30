@@ -26,6 +26,7 @@ import engine_budget
 from transfer import read_json,save_json
 import camera_positions
 import control_fit
+import control_photos
 import imagery
 import photo_review
 from fieldbook import FieldBook
@@ -759,7 +760,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             # histories. Review never-read runs first, then the oldest read.
             now_time=time.monotonic()
             self.fit_reads={k:v for k,v in self.fit_reads.items() if v[0]>now_time-300}
-            base=self.capture_path(cid)/'run-inputs'
+            folder=self.capture_path(cid)
+            base=folder/'run-inputs'
             def order(run):
                 return self.fit_reads.get(base/run['id']/'gcp_list.txt',(0,))[0]
             remaining=control_fit.POLL_READS
@@ -775,7 +777,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                     path=base/ident(run['id'])/'gcp_list.txt'
                     try:
                         fit=control_fit.review(run,c['files'],path,lambda asset:read_fit(run['id'],asset),
-                                               recent=self.fit_reads,poll=poll)
+                                               recent=self.fit_reads,poll=poll,
+                                               save_review=lambda *args:control_photos.save(folder,run,*args))
                     except ReviewDeferred:
                         pass  # No transfer took place. Preserve the most recent review.
                     else:
@@ -786,6 +789,34 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 changed |= previous!=(run.get('engineReview'),run.get('controlFit'))
             if changed:self.write(c)
             return c
+
+    def control_views(self,body,*,image=False):
+        """A submitted point and its originals, without opening or changing the current register."""
+        cid,rid=ident(body.get('id')),ident(body.get('run'))
+        expected=body.get('inspection')
+        point=body.get('point')
+        with self.lock:
+            c=self.read(cid)
+            run=survey.lookup(c['runs'],rid)
+            folder=self.capture_path(cid)
+            views=control_photos.observations(folder,run,c['files'],point,expected)
+            if not image:
+                return dict(id=cid,run=rid,point=point,inspection=expected,views=views)
+            name=filename(body.get('photo'))
+            survey.lookup(views,name,'photo')
+            f=survey.lookup(c['files'],name,'name')
+            window=survey.window_bounds(body,f['width'],f['height'])
+        try:
+            data=survey.photo_preview(f,folder/'media'/name,window,lossless=window is not None)
+        except (OSError,ValueError):
+            raise ValueError('Cannot verify the original photo. Restore the original bytes and try again.') from None
+        with self.lock:
+            current=self.read(cid)
+            control_photos.require_review(survey.lookup(current['runs'],rid),expected)
+            if survey.lookup(current['files'],name,'name')['sha256']!=f['sha256']:
+                raise ValueError('The original changed. Reopen Results.')
+        return data
+
     @staticmethod
     def forget_task(run):
         """The recorded inputs, settings and metrics stay. The engine no longer has outputs to offer."""

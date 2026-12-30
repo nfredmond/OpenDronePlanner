@@ -154,7 +154,11 @@ def output_revision(run):
     """Compare private evidence within a transfer. Never add this digest to a saved map."""
     keys=('id','project','task','status','processingTime','restarts','upstreamChanged',
           'engineRemoved','shotRecord','controlFit','engineReview','control','positions','statistics','imagesCount')
-    return hashlib.sha256(json.dumps({key:run.get(key) for key in keys},sort_keys=True).encode()).digest()
+    snapshot={key:run.get(key) for key in keys}
+    if snapshot['controlFit']:
+        # Availability of an optional local preview is independent of the engine evidence.
+        snapshot['controlFit']={k:v for k,v in snapshot['controlFit'].items() if k!='inspection'}
+    return hashlib.sha256(json.dumps(snapshot,sort_keys=True).encode()).digest()
 
 
 def review(run, read_log):

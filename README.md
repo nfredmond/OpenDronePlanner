@@ -82,7 +82,7 @@ These historical WebODM views use [Piero Toffanin’s public Brighton Beach phot
 - Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads, [worker memory](docs/PROCESSING.md#memory-and-failed-runs) and optional NVIDIA CUDA. The app checks GPU access before startup. Only supported stages use CUDA.
 - Open the full WebODM workspace inside the desktop app for its upstream viewers, processing controls, GCP tools, measurements and exports. Features depend on the imagery, task options and installed upstream version.
 - Download actual completed orthomosaics, DSM/DTM, point clouds, textured models, camera records and engine quality reports. Outputs appear when the engine creates them.
-- In the source build, [review the control fit](docs/PROCESSING.md#review-the-control-fit) and see which photo has the largest gap for each target. Use separate checkpoints to test the delivered map.
+- In the source build, [review the control fit](docs/PROCESSING.md#review-the-control-fit). Select **Inspect photos** to compare each submitted mark with the model’s projection on the original image. Use separate checkpoints to test the delivered map.
 - Save an independent local copy of a finished map or elevation product. Preserve the **Private record** and large processing archives in protected storage.
 
 ## Analyze and deliver

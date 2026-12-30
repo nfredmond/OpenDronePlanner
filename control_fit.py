@@ -82,7 +82,7 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True).encode()).digest()
 
 
-def summarize(data,marks):
+def summarize(data,marks,*,detail_point=None):
     """The engine exports ENU errors in meters and per-image fractions of width and height."""
     obj = json.loads(data,object_pairs_hook=unique_fields)
     features = obj['features']
@@ -93,6 +93,7 @@ def summarize(data,marks):
     wrong = set()
     extra = 0
     rows = []
+    views = []
     errors = []
     for feature in features:
         info = feature['properties']
@@ -130,6 +131,9 @@ def summarize(data,marks):
             gap = math.hypot((a-x)*w,(b-y)*h)
             gaps.append((gap,photo))
             errors.append(gap)
+            if point==detail_point:
+                views.append(dict(photo=photo,width=w,height=h,submitted=[u,v],annotated=[x*w,y*h],
+                                  projected=[a*w,b*h],gapPx=gap))
         if len(gaps)!=len(marks[point]):
             wrong.add(point)
         elif gaps:
@@ -147,10 +151,13 @@ def summarize(data,marks):
     if not all(map(math.isfinite,metrics.values())):
         raise ValueError('Non-finite control fit.')
     rows.sort(key=lambda row:(-row['maxPx'],row['point']))
+    if detail_point is not None:
+        # Use the same tie break as max(gaps) for the first photo.
+        result['views']=sorted(views,key=lambda v:(v['gapPx'],v['photo']),reverse=True)
     return dict(result,state='matched',metrics=metrics,rows=rows)
 
 
-def review(run,files,path,open_asset,*,recent=None,poll=False):
+def review(run,files,path,open_asset,*,recent=None,poll=False,save_review=None):
     """Keep only private diagnostics and digests. Uploaded control can mix point roles."""
     control = run.get('control') or {}
     if run.get('status')!='Completed' or control.get('source')!='register':
@@ -183,6 +190,10 @@ def review(run,files,path,open_asset,*,recent=None,poll=False):
         raise
     except invalid:
         result = dict(state='unavailable')
+    else:
+        if result['state']=='matched' and save_review is not None:
+            revision=save_review(data,result,marks)
+            if revision:result['inspection']=revision
     if recent is not None:
         # Bound even failed reads so an unavailable 16 MiB output is not
         # downloaded again on every five-second status poll.

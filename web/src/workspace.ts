@@ -96,8 +96,9 @@ export class PixelView {
    const [x,y,r,b]=tile.rect;
    return tile.bitmap.width===r-x&&tile.bitmap.height===b-y&&p[0]>=x&&p[0]<r&&p[1]>=y&&p[1]<b;
  }
- constructor(private host:HTMLElement, public width:number, public height:number, private layer:Layer, label:string){
-   host.innerHTML=`<canvas tabindex="0" aria-label="${esc(label)}. Drag to pan. Scroll to zoom. Arrow keys move the pointer. Enter selects."></canvas>
+ constructor(private host:HTMLElement, public width:number, public height:number, private layer:Layer, label:string,navigateOnly=false){
+   const hint=navigateOnly?'Arrow keys pan. Plus and minus zoom.':'Arrow keys move the pointer. Enter selects.';
+   host.innerHTML=`<canvas tabindex="0" aria-label="${esc(label)}. Drag to pan. Scroll to zoom. ${hint}"></canvas>
      <div class="pixel-controls"><button type="button" aria-label="Zoom out">−</button><button type="button" aria-label="Zoom in">+</button>
      <button type="button">Fit</button><button type="button">1:1</button></div><span class="pixel-status" role="status">Loading image…</span>`;
    const canvas=this.canvas=host.querySelector('canvas')!;
@@ -140,7 +141,14 @@ export class PixelView {
      const step=e.shiftKey?10:1;
      const key=e.key;
      if(key==='+'||key==='-')this.zoomBy(key==='+'?1.5:.67);
-     else if(key.startsWith('Arrow')){
+     else if(navigateOnly&&key.startsWith('Arrow')){
+       const amount=e.shiftKey?120:32;
+       if(key==='ArrowUp')this.offset[1]+=amount;
+       if(key==='ArrowDown')this.offset[1]-=amount;
+       if(key==='ArrowLeft')this.offset[0]+=amount;
+       if(key==='ArrowRight')this.offset[0]-=amount;
+       this.changed();
+     }else if(key.startsWith('Arrow')){
        // A previous Enter may have saved this position as a measurement or
        // checkpoint. Moving the cursor must never edit the accepted geometry.
        const p:XY=this.hover?[...this.hover]:this.point([this.size[0]/2,this.size[1]/2]);

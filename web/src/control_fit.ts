@@ -1,4 +1,5 @@
 import {count,esc,numberText} from './workspace';
+import {icon} from './icons';
 import './control_fit.css';
 
 type PointFit={point:string;marks:number;horizontalM:number;upM:number;maxPx:number;photo:string};
@@ -6,7 +7,7 @@ type Totals={points:number;reported:number;marks:number;matched:number;extra:num
 export type ControlFit=
  | {state:'notReported'|'inputUnavailable'|'unavailable'}
  | (Totals&{state:'mismatch';affected:string[]})
- | (Totals&{state:'matched';metrics:{horizontalM:number;verticalM:number;reprojectionPx:number};rows:PointFit[]});
+ | (Totals&{state:'matched';inspection?:string;metrics:{horizontalM:number;verticalM:number;reprojectionPx:number};rows:PointFit[]});
 
 function display(value:number,unit:string){
  if(!Number.isFinite(value))return 'Unknown';
@@ -16,10 +17,12 @@ function display(value:number,unit:string){
 const mm=(m:number)=>display(m*1000,'mm');
 const px=(n:number)=>display(n,'px');
 const cell=(label:string,value:string)=>`<td data-label="${label}">${value}</td>`;
-function pointRow(row:PointFit){
+function pointRow(row:PointFit,inspect:boolean){
+ const photo=`<div class="fit-photo">${esc(row.photo)}${inspect?`<button type="button" data-control-photos="${esc(row.point)}"
+   aria-label="Inspect photos for ${esc(row.point)}" aria-haspopup="dialog">${icon('photo',14)}Inspect photos</button>`:''}</div>`;
  return `<tr><th scope="row">${esc(row.point)}</th>
    ${cell('Marks',esc(row.marks))}${cell('Horizontal',mm(row.horizontalM))}${cell('Up',mm(row.upM))}
-   ${cell('Largest gap',px(row.maxPx))}${cell('Photo',esc(row.photo))}</tr>`;
+   ${cell('Largest gap',row.maxPx<.01?px(row.maxPx):numberText(row.maxPx,3)+' px')}${cell('Photo',photo)}</tr>`;
 }
 
 function content(fit:ControlFit|undefined){
@@ -43,8 +46,9 @@ function content(fit:ControlFit|undefined){
          <div class="fit-rows" tabindex="0" role="region" aria-label="Control differences">
            <table aria-label="Reported ground control fit"><thead><tr><th>Point</th><th>Marks</th><th>Horizontal</th>
            <th>Up</th><th>Largest gap</th><th>Photo</th></tr></thead>
-           <tbody>${fit.rows.map(pointRow).join('')}</tbody></table>
+           <tbody>${fit.rows.map(r=>pointRow(r,!!fit.inspection)).join('')}</tbody></table>
          </div>
+         ${fit.inspection?'':'<p>To inspect the photos, check free disk space, connect to the engine and refresh this run.</p>'}
          <p>The check compares point IDs, photo names and marked pixels. The engine lists observations without identifying which ones it kept in the fit.</p>
        </details>`;
    }
@@ -55,7 +59,8 @@ export function controlFit(run:{id:string;control?:{source:string};status:string
  if(run.status!=='Completed')return '';
  if(run.control?.source==='uploaded')return '<p>Check the external control file and quality report together. The app cannot confirm point roles from the upload.</p>';
  if(run.control?.source!=='register')return '';
- return `<section class="control-fit" data-fit="${esc(run.id)}" aria-label="Control fit">
+ const inspection=run.controlFit?.state==='matched'?run.controlFit.inspection:'';
+ return `<section class="control-fit" data-fit="${esc(run.id)}" data-inspection="${esc(inspection)}" aria-label="Control fit">
    <h3>Control fit</h3>
    <p>Control points help position the model. Measure accuracy on the finished map using separate targets in <b>Analyze → Checks</b>.</p>
    ${content(run.controlFit)}

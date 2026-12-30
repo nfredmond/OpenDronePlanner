@@ -174,6 +174,15 @@ An explicit `refresh` and a map or archive transfer recheck the result even when
 
 Both `matched` and `mismatch` include the asset `sha256`, submitted `points` and `marks`, recognized distinct controls `reported`, matching marks `matched` and additional or duplicate records `extra`. An unlisted point counts once without inspecting its photos. Runs with external or no control omit `controlFit`. A missing review is unknown. The engine result does not establish solver inlier status or map accuracy. New map snapshots can carry `controlMismatch` or `controlUnknown` in `source.engineFindings`. Keep IDs, original filenames, fit details and the raw asset private.
 
+For a matched run, a private copy of the verified result can be saved in `control-reviews` under the capture. The app keeps at most one file per run, up to 16 MiB. Low disk space or an unavailable cache leaves the summary usable. A saved review includes `controlFit.inspection`. Pass this opaque revision rather than the register revision. Both calls below work offline and recheck the run, frozen input and saved result. Neither call reads or changes the current register.
+
+| Route | Request and result |
+|---|---|
+| `control-views` | `{id,run,inspection,point}` returns the same identifiers and `views`, highest `gapPx` first. Each entry includes `photo`, `width`, `height` and the coordinate pairs `submitted`, `annotated` and `projected`. The image gap uses the engine annotation and projection. |
+| `control-photo` | Send the same fields with the exact `photo` from that point and an optional integer `window` of left, top, right and bottom edges. Returns a JPEG overview or a PNG window, at most 2,000 pixels on the longer side. The reader checks the original hash, dimensions and orientation. |
+
+All three pairs use native image coordinates. The center of the upper left pixel is `[0,0]`. Only the image viewer adds half a pixel when drawing them on a canvas with an edge origin. A projection can fall outside the image. Never move it to the nearest edge.
+
 ## Ground control
 
 Routes use `field/` after the processing prefix. Pass capture `id` on every call. Field `revision`, capture `reviewRevision`, map `revision` and delivery `review` are different values. Refresh the relevant record after an edit.
