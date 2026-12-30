@@ -1,5 +1,6 @@
 """Field planning estimates. No flight identity, hardware access or certified accuracy."""
 import csv
+from datetime import datetime, timezone
 import io
 import math
 import re
@@ -114,8 +115,17 @@ def estimate(m, s, points, fp):
                     (not s['terrain'] and p['alt'] != s['altitude']) for p in points))
 
 
-def phone_summary(text, reference=None, repeat=None):
-    """Center and scatter in a local azimuthal equidistant frame, never a control fix."""
+def _fix_time(value, row):
+    """Use the logger's ISO timestamps. Compare instants, including any UTC offset."""
+    try:
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)', value):
+            raise ValueError
+        return datetime.fromisoformat(value).astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        raise ValueError(f'Check time_utc at row {row}. Include the date, seconds and Z or a UTC offset.') from None
+
+
+def _phone_rows(text):
     if not isinstance(text, str) or len(text) > 4_000_000:
         raise ValueError('Use a CSV of up to 4 million characters for one stationary visit.')
     reader = csv.reader(io.StringIO(text.lstrip('\ufeff')), strict=True)
@@ -123,16 +133,35 @@ def phone_summary(text, reference=None, repeat=None):
     if len(set(header)) != len(header) or not {'latitude', 'longitude'} <= set(header):
         raise ValueError('Use a CSV header with latitude and longitude in decimal degrees.')
     idx = [header.index(k) for k in ('longitude', 'latitude')]
-    raw = []
+    target_index = header.index('target') if 'target' in header else None
+    time_index = header.index('time_utc') if 'time_utc' in header else None
+    raw, times, target = [], [], None
     for n, row in enumerate(reader, 2):
         if not row:
             continue
         if len(row) != len(header) or len(raw) >= 50000:
             raise ValueError(f'Check row {n}. Use up to 50,000 fixes with consistent columns.')
+        if target_index is not None:
+            name = row[target_index].strip()
+            if not name or len(name) > 80 or not name.isprintable():
+                raise ValueError(f'Check the target ID at row {n}. Use 1 to 80 visible characters.')
+            if target is not None and name != target:
+                raise ValueError(f'The target changes at row {n}. Use one target per visit.')
+            target = name
+        if time_index is not None:
+            stamp = _fix_time(row[time_index].strip(), n)
+            if times and stamp <= times[-1]:
+                raise ValueError(f'Check time_utc at row {n}. Each fix must be later than the previous fix.')
+            times.append(stamp)
         raw.append((finite(row[idx[0]], f'Row {n} longitude', -180, 180),
                     finite(row[idx[1]], f'Row {n} latitude', -90, 90)))
     if len(raw) < 2:
         raise ValueError('Include at least two fixes in time order from one stationary visit.')
+    return raw, times, target
+
+
+def _visit(raw, times, target, reference):
+    """Center and scatter in a local azimuthal equidistant frame, never a control fix."""
     xy = []
     for pt in raw:
         a, _, d = GEOD.inv(*raw[0], *pt)
@@ -146,12 +175,17 @@ def phone_summary(text, reference=None, repeat=None):
     distances = sorted(math.dist(v, (x, y)) for v in xy)
     half = len(xy) // 2
     stride = max(1, math.ceil(len(xy) / 600))
-    result = dict(role='scouting', count=len(xy), distinct=len(set(raw)), latitude=lat, longitude=lon,
+    result = dict(role='scouting', target=target, timing=None,
+                count=len(xy), distinct=len(set(raw)), latitude=lat, longitude=lon,
                 radius95=distances[math.ceil(.95 * len(xy)) - 1], maximum=distances[-1],
                 drift=math.dist(center(xy[:half]), center(xy[-half:])),
                 offsets=[[a - x, b - y] for a, b in xy[::stride]],
                 accuracy=None, warning='The radius describes scatter around this visit’s mean. '
                 'Repeated fixes can share the same bias. No absolute accuracy or height is established.')
+    if times:
+        result['timing'] = dict(firstUtc=times[0].isoformat(), lastUtc=times[-1].isoformat(),
+                                elapsedSeconds=(times[-1]-times[0]).total_seconds(),
+                                longestGapSeconds=max((b-a).total_seconds() for a,b in zip(times,times[1:])))
     if reference is not None:
         if not isinstance(reference,dict):
             raise ValueError('Enter the independently known WGS 84 position of the same target.')
@@ -161,26 +195,49 @@ def phone_summary(text, reference=None, repeat=None):
         if d>1000:
             raise ValueError('Reference is over 1 km from the visit. Check the point, datum and coordinate order.')
         result['reference']=dict(distance=d,east=d*math.sin(math.radians(a)),north=d*math.cos(math.radians(a)))
-    if repeat is not None:
-        second=phone_summary(repeat, reference)
-        delta=GEOD.inv(lon,lat,second['longitude'],second['latitude'])[2]
-        if delta>1000:
-            raise ValueError('The two visits are over 1 km apart. Choose the same target.')
-        result['repeat']=dict(distance=delta,radius95=second['radius95'],count=second['count'],
-                              reference=second.get('reference'))
-    # Selected cumulative means show drift or convergence. No assumption of independent samples.
-    sequence=[]
-    count=1
-    while count<len(xy):
-        sequence.append(count)
-        count*=2
-    sequence.append(len(xy))
+    # Keep the early doublings and sample the rest of the visit. Each mean includes
+    # all fixes so far, regardless of recording interval. No time weighting or interpolation.
+    counts = set(range(1, len(xy), math.ceil(len(xy)/60)))
+    counts.update(1 << i for i in range(len(xy).bit_length()))
+    counts.add(len(xy))
     result['running']=[]
-    for count in sequence:
-        mx,my=center(xy[:count])
-        item=dict(count=count,shift=math.hypot(mx-x,my-y))
+    sx = sy = 0.
+    for count,(dx,dy) in enumerate(xy,1):
+        sx += dx
+        sy += dy
+        if count not in counts:
+            continue
+        mx,my = (x,y) if count == len(xy) else (sx/count,sy/count)
+        item=dict(count=count,shift=math.hypot(mx-x,my-y),fromFirstM=math.hypot(mx,my),
+                  elapsedSeconds=(times[count-1]-times[0]).total_seconds() if times else None)
         if reference is not None:
             cx,cy,_=GEOD.fwd(*raw[0],math.degrees(math.atan2(mx,my)),math.hypot(mx,my))
             item['distance']=GEOD.inv(ref_lon,ref_lat,cx,cy)[2]
         result['running'].append(item)
+    return result
+
+
+def phone_summary(text, reference=None, repeat=None):
+    """Keep separate visits separate, including when both files have identical coordinates."""
+    try:
+        raw, times, target = _phone_rows(text)
+        result = _visit(raw, times, target, reference)
+        if repeat is None:
+            return result
+        other, clock, marker = _phone_rows(repeat)
+        if target is not None and marker is not None and marker != target:
+            raise ValueError('Target IDs differ. Choose a return visit to the same target.')
+        if times and clock and clock[0] <= times[-1]:
+            raise ValueError('The return visit must start after the first visit ends. Check for a repeated file or reversed visits.')
+        if not (times and clock) and raw == other:
+            raise ValueError('The fixes are identical. Use two separate visits with time_utc to confirm their order.')
+        second = _visit(other, clock, marker, reference)
+    except csv.Error:
+        raise ValueError('Check CSV quoting and column lengths in each phone visit.') from None
+    delta=GEOD.inv(result['longitude'],result['latitude'],second['longitude'],second['latitude'])[2]
+    if delta>1000:
+        raise ValueError('The two visits are over 1 km apart. Choose the same target.')
+    result['repeat']=dict(distance=delta,radius95=second['radius95'],count=second['count'],
+                          reference=second.get('reference'),target=marker,timing=second['timing'],
+                          gapSeconds=(clock[0]-times[-1]).total_seconds() if times and clock else None)
     return result

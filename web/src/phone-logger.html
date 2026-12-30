@@ -64,8 +64,10 @@ el('start').onclick=()=>{
  try{
    watch=navigator.geolocation.watchPosition(point=>{
      if(generation!==visit)return;
-     const c=point.coords,t=point.timestamp;
-     if(!Number.isFinite(t)||!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||rows.length&&t<=rows.at(-1).timestamp)return;
+     const c=point.coords,t=Math.trunc(point.timestamp);
+     if(!Number.isFinite(point.timestamp)||!Number.isFinite(new Date(t).getTime())||
+        !Number.isFinite(c.latitude)||Math.abs(c.latitude)>90||!Number.isFinite(c.longitude)||Math.abs(c.longitude)>180||
+        rows.length&&t<=rows.at(-1).timestamp)return;
      rows.push({timestamp:t,latitude:c.latitude,longitude:c.longitude,accuracy:c.accuracy});
      el('position').textContent=c.latitude.toFixed(7)+', '+c.longitude.toFixed(7);
      el('reported').textContent='Device estimate · '+(Number.isFinite(c.accuracy)?c.accuracy.toFixed(1)+' m':'unknown')+'. No independent check.';

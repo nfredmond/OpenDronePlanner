@@ -58,6 +58,70 @@ class FieldTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 phone_summary('latitude,longitude\n39,-121\n'+line)
 
+    def test_phone_logger_visit(self):
+        # Synthetic logger rows include a long pause and unequal reported uncertainties.
+        csv = ('\ufefflatitude,longitude,time_utc,device_estimate_m,target,role\r\n'
+               '0,0,2026-01-10T23:59:00.000Z,2,001,scouting\r\n'
+               '0,.00001,2026-01-10T23:59:00.750Z,99,001,scouting\r\n'
+               '0,.00002,2026-01-11T00:00:00.500Z,1,001,scouting\r\n')
+        other = csv.replace('2026-01-11','2026-01-12').replace('2026-01-10','2026-01-11')
+        visit = phone_summary(csv, dict(latitude=0, longitude=.00002), other)
+        self.assertEqual(visit['target'], '001')
+        self.assertEqual(visit['timing']['elapsedSeconds'], 60.5)
+        self.assertEqual(visit['timing']['longestGapSeconds'], 59.75)
+        self.assertAlmostEqual(visit['longitude'], .00001, places=10)
+        self.assertEqual([v['elapsedSeconds'] for v in visit['running']], [0,.75,60.5])
+        self.assertAlmostEqual(visit['running'][1]['fromFirstM'], .55659745, places=6)
+        self.assertAlmostEqual(visit['running'][1]['distance'], 1.66979236, places=6)
+        self.assertAlmostEqual(visit['running'][-1]['distance'], visit['reference']['distance'])
+        self.assertEqual(visit['running'][-1]['shift'], 0)
+        self.assertEqual(visit['repeat']['gapSeconds'], 86400-60.5)
+        self.assertEqual(visit['repeat']['target'], '001')
+        self.assertAlmostEqual(visit['repeat']['distance'], 0)
+        self.assertIsNone(visit['accuracy'])
+        self.assertEqual(visit['role'], 'scouting')
+
+    def test_phone_target_identity_and_clocks(self):
+        csv = ('target,time_utc,latitude,longitude\n'
+               'S01,2026-01-10T08:00:00-08:00,39,-121\n'
+               'S01,2026-01-10T16:01:00Z,39.00001,-121\n')
+        self.assertEqual(phone_summary(csv)['timing']['elapsedSeconds'], 60)
+        for value in ('', 'S02', 's01'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'target'):
+                phone_summary(csv.replace('S01', value, 1))
+        for value in ('', '2026-02-29T00:00:00Z', '2026-01-10T16:00:00Z',
+                      '2026-01-10T15:59:59Z','2026-01-10T16:01:00', '2026-01-10T16:01:00+00:60'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'time_utc'):
+                phone_summary(csv.replace('2026-01-10T16:01:00Z', value))
+        later = csv.replace('01-10', '01-11')
+        with self.assertRaisesRegex(ValueError,'Target IDs differ'):
+            phone_summary(csv, repeat=later.replace('S01','S1'))
+        for wrong in (csv, csv.replace('08:00','08:01',1).replace('16:01','16:02'),
+                      csv.replace('01-10','01-09')):
+            with self.assertRaisesRegex(ValueError, 'return visit must start after'):
+                phone_summary(csv, repeat=wrong)
+        with self.assertRaisesRegex(ValueError, 'CSV quoting'):
+            phone_summary('latitude,longitude\n39,"-121')
+
+    def test_phone_unknown_times_and_repeated_fixes(self):
+        csv = 'latitude,longitude\n'+('39,-121\n'*50000)
+        v = phone_summary(csv, repeat='latitude,longitude\n39.00001,-121\n39,-121\n')
+        self.assertIsNone(v['timing'])
+        self.assertIsNone(v['target'])
+        self.assertIsNone(v['repeat']['gapSeconds'])
+        self.assertIsNone(v['repeat']['target'])
+        self.assertEqual(v['distinct'],1)
+        self.assertLessEqual(len(v['running']), 77)
+        self.assertEqual(v['running'][-1]['count'], 50000)
+        for item in v['running']:
+            self.assertIsNone(item['elapsedSeconds'])
+            self.assertNotIn('distance',item)
+            self.assertEqual(item['fromFirstM'], 0)
+        with self.assertRaisesRegex(ValueError,'identical'):
+            phone_summary(csv, repeat=csv.replace('-121','-121.0'))
+        with self.assertRaisesRegex(ValueError, '50,000'):
+            phone_summary(csv+'39,-121\n')
+
     def test_photo_metadata_and_duplicate_audit(self):
         self.assertEqual(dji_position(b'drone:RtkFlag="50" drone:RtkStdHgt="0.02969"'),
                          {'RtkFlag':50,'RtkStdHgt':.02969})

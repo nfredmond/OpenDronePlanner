@@ -76,8 +76,16 @@ Other API routes return HTTP 403. The study interface can save local observation
 | Endpoint | POST body and response |
 |---|---|
 | `/api/map-provider` | `{provider}` with `street`, `satellite`, `topo` or `local`. Setting `ODP_LOCAL_MAPS=1` at launch locks the planner to local mode, including search and terrain. |
-| `/api/phone` | `{csv, repeat?, reference?}`. Use a header with `latitude,longitude` in decimal degrees and 2 to 50,000 chronological fixes per CSV string. Optional `reference` holds independently known WGS 84 `latitude` and `longitude`. Response describes scatter, drift and offsets in meters. It never returns an accuracy estimate or a survey fix. |
+| `/api/phone` | `{csv, repeat?, reference?}`. Use a header with `latitude,longitude` in decimal degrees and 2 to 50,000 chronological fixes per CSV string. Optional `reference` holds independently known WGS 84 `latitude` and `longitude`. See [phone visits](#phone-visits). |
 | `/api/field-target` | `{marks, widthCm, paper, outline?, print?}`. Supply 1 to 100 unique IDs, a 10 to 400 cm pattern and `letter`, `a4` or `shop`. Returns a sheet layout, or application/pdf when `print` is true. |
+
+### Phone visits
+
+Each file represents a stationary occupation of one mark. Include the logger's `target` and `time_utc` columns when available. Each named column needs a value in every row. Target IDs are case-sensitive and preserve leading zeros. Times must increase strictly. Supply ISO dates with seconds and a time zone, for example `2026-01-10T10:20:30.125Z` or `2026-01-10T02:20:30.125-08:00`.
+
+When both files have IDs, they must match. With two clocks the return visit must start after the first ends. Identical coordinate sequences require both clocks to establish that the observations are separate. Missing IDs or clocks remain null. Where available, `timing` gives `firstUtc`, `lastUtc`, `elapsedSeconds` and `longestGapSeconds`. The optional `repeat` object includes the second visit's ID, timing and `gapSeconds` between visits.
+
+Offsets and radii are in meters. Each `running` entry represents the mean of the first `count` readings with equal weight per reading. It includes `elapsedSeconds` when known, `fromFirstM` from the first fix, `shift` from the final mean and, only with a reference, `distance` from that point. The series includes the first and last fix and selected intermediate counts. Device accuracy estimates do not weight readings. The service retains no visit file and always reports `role: "scouting"` and `accuracy: null`.
 
 ## Captures and jobs
 

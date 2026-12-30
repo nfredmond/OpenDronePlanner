@@ -8,6 +8,8 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 
 These changes are in the source build. The published beta.2 installers predate them.
 
+- **Phone scouting.** Try two simulated visits in **Plan → Check phone GPS scatter**. Move the slider to see why a longer average can still miss the mark. The planner checks target IDs and recording times in the logger's CSV files.
+- **Field studies.** A separate example library can open the original photos, maps and control reviews for a saved run. It keeps study measurements separate from ordinary projects. The sample files are separate from the installers.
 - **Map alignment.** In **Analyze → Compare**, choose two orthomosaics and select **Check alignment**. Inspect the same fixed features on both images, review their offsets and see whether lengths differ. Reopen the private record from either map. The app leaves both grids unchanged.
 - **Capture recovery.** Delete moves a capture out of the library. Restore brings it back. Erase is permanent. Check the folder, dates and ID before confirming. An interrupted erase stays visible for retry. The app checks for active and shared engine tasks before removing copies.
 - **Photo spacing.** Compare planned photo locations with nearby recorded positions and check estimated views of each target. A warning explains whole-second camera times. With a supported Phantom 4 RTK log, compare the recorded exposure intervals for the same photos.

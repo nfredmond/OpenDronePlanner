@@ -10,6 +10,14 @@ ROOT=Path(__file__).resolve().parent
 # One target regression per behavior keeps a stale unrelated failure from hiding a survivor.
 changes=[
  ('comment control','planner.py','Coordinates are longitude','Coordinates use longitude','test_planner.PlanningTests.test_grid_avoids_hole_and_stays_inside',True),
+ ('phone control','acquisition.py','No time weighting','No elapsed-time weighting','test_acquisition.FieldTests.test_phone_logger_visit',True),
+ ('mix phone targets','acquisition.py','if target is not None and name != target:', 'if False:', 'test_acquisition.FieldTests.test_phone_target_identity_and_clocks',False),
+ ('change target on return','acquisition.py','and marker != target:', 'and False:', 'test_acquisition.FieldTests.test_phone_target_identity_and_clocks',False),
+ ('accept repeated phone timestamp','acquisition.py','stamp <= times[-1]', 'stamp < times[-1]', 'test_acquisition.FieldTests.test_phone_target_identity_and_clocks',False),
+ ('allow overlapping visits','acquisition.py','clock[0] <= times[-1]', 'clock[0] < times[-1]', 'test_acquisition.FieldTests.test_phone_target_identity_and_clocks',False),
+ ('hide phone recording gap','acquisition.py','longestGapSeconds=max(', 'longestGapSeconds=min(', 'test_acquisition.FieldTests.test_phone_logger_visit',False),
+ ('count fixes as seconds','acquisition.py','(times[count-1]-times[0]).total_seconds()', 'count-1', 'test_acquisition.FieldTests.test_phone_logger_visit',False),
+ ('report scatter as accuracy','acquisition.py','accuracy=None, warning=', 'accuracy=distances[-1], warning=', 'test_acquisition.FieldTests.test_phone_logger_visit',False),
  ('exclusion geometry','planner.py','.difference(unary_union(exclusions))','','test_planner.PlanningTests.test_grid_avoids_hole_and_stays_inside',False),
  ('crosshatch','planner.py',"if s['crosshatch'] else",'if False else','test_planner.PlanningTests.test_crosshatch_adds_second_grid',False),
  ('orbit radius','planner.py',"s['radius']*math.sin(a)","s['radius']*2*math.sin(a)",'test_planner.PlanningTests.test_orbit_radius_and_heading',False),

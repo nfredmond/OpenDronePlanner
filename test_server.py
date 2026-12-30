@@ -1,6 +1,7 @@
 """Real loopback requests, isolated local data, and controller access disabled."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import hashlib
 import http.client
 import io
 from pathlib import Path
@@ -26,6 +27,27 @@ class ApiTests(unittest.TestCase):
             with urllib.request.urlopen(req) as response:return response.status,response.read()
         except urllib.error.HTTPError as e:
             with e:return e.code,e.read()
+    def test_phone_visit_fields_and_mixed_target(self):
+        headers={'X-ODP-Token':self.service.token}
+        def snapshot():
+            root = Path(self.temp.name)
+            return {p.relative_to(root):hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in root.rglob('*') if p.is_file()}
+        initial = snapshot()
+        csv = ('latitude,longitude,time_utc,target\n39,-121,2026-01-01T00:00:00Z,SYNTHETIC1\n'
+               '39,-121,2026-01-01T00:00:05Z,SYNTHETIC1\n')
+        code,body=self.request('/api/phone',headers,{'csv':csv,'repeat':csv.replace('01T','02T')})
+        self.assertEqual(code,200)
+        visit=json.loads(body)
+        self.assertEqual(visit['timing']['elapsedSeconds'],5)
+        self.assertEqual(visit['repeat']['gapSeconds'],86395)
+        self.assertIsNone(visit['accuracy'])
+        for data in ({'csv':csv,'repeat':csv},{'csv':csv.replace('SYNTHETIC1','SYNTHETIC2',1)}):
+            code,body=self.request('/api/phone',headers,data)
+            self.assertEqual(code,400)
+            self.assertIn('error',json.loads(body))
+        self.assertEqual(snapshot(),initial)
+
     def test_token_and_origin_required(self):
         self.assertEqual(self.request('/api/status')[0],403)
         headers={'X-ODP-Token':self.service.token}

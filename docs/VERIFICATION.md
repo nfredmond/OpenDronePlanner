@@ -1,6 +1,16 @@
 # Verification record
 
-The 2.1 beta checks come first. The 2.0 record follows.
+The latest source checks come first. The published beta and 2.0 records follow.
+
+## Phone scouting, 30 December 2026
+
+In the source build, two synthetic ten-minute visits contain 601 readings each. The first mean differed by 2.39 m from the known point while the 95th percentile of distances from that mean was 0.27 m. The two means differed by 0.11 m. Both visits include an intentional shared offset. These values illustrate a measurement issue. They do not characterize any phone or receiver.
+
+An isolated browser downloaded the standalone logger and opened it as a local file. With simulated location callbacks, it retained three of eight readings. The others had repeated or older timestamps, an invalid latitude or a missing numeric coordinate. The exported CSV reopened in the planner with its original target ID, a 66-second duration and a 64-second gap. A callback after stopping did not change the record. No external logger request was observed.
+
+At widths of 1,366, 830, 390 and 320 pixels, the planner exercised the running mean, a known point, a return visit and plain coordinate pairs with no clock. It rejected mixed IDs, conflicting visits and a repeated file. Tests covered 50,000 fixes, offset time zones and a visit spanning midnight. The API left the isolated data directory unchanged. The planner tests caught seven deliberate changes to the phone checks and calculations. The unchanged phone control passed.
+
+These checks used simulated inputs. No physical phone, receiver, aircraft or controller was used.
 
 ## Offline field studies, 30 December 2026
 
@@ -13,6 +23,8 @@ At widths of 1,366, 830, 390 and 320 pixels, browser checks opened both 3D surfa
 An independent review identified two ways to mix records between runs. The original view used the capture's current photo selection and showed all control fits for the site. The updated view requires the selected map's saved submission, labels its run and checks the original photo records. In the Mini study, map A showed no control fit and map B showed five controls. Opening the site again selected map A. A synthetic three-run test also distinguished a paired RAW omission from the current selection and rejected a mismatched input size, hash, omission list or run time.
 
 Windows ran 310 tests with one skip and the three platform exclusions described under [capture recovery](#capture-recovery). The analysis mutation suite caught 84 faults and retained all 24 controls. These results cover software and the saved examples. No new flight or independent field survey took place.
+
+The separate Windows study executable built from `23da5b0` passed its synthetic launch test, including WebGL 2, measurement, reopening, viewer and export. Direct and launcher starts on a test copy reached both sites, all six layers and the two sets of submitted marks. Both closed their local ports and released their locks. The 4,859 entries in the initial checksum file matched the assembled library. A missing default layer produced an error and a synthetic timing log did not expose the unavailable timing action in study mode.
 
 ## Two Mini 4 Pro maps, 30 December 2026
 
