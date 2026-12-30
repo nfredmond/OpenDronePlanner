@@ -7,6 +7,7 @@ import json
 import math
 import re
 import time
+from engine_review import TaskChanged
 
 
 ASSET = 'ground_control_points.geojson'
@@ -178,6 +179,8 @@ def review(run,files,path,open_asset,*,recent=None,poll=False):
         if len(data)>MAX_BYTES or (length is not None and int(length)!=len(data)):
             raise ValueError('Incomplete or oversized control result.')
         result = dict(summarize(data,marks),sha256=hashlib.sha256(data).hexdigest())
+    except TaskChanged:
+        raise
     except invalid:
         result = dict(state='unavailable')
     if recent is not None:

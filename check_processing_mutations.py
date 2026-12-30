@@ -72,6 +72,7 @@ if __name__=='__main__':
          'test_engine_review.ActivityAPI',False),
     ])
     fit='test_control_fit.FitTests'
+    cameras='test_engine_review.EngineReviewTests'
     run_probes([
         ('fit control','control_fit.py','reported control observations','returned control marks',fit,True),
         ('ignore control file hash','control_fit.py',"digest!=control['hash']","False",fit,False),
@@ -99,6 +100,25 @@ if __name__=='__main__':
          'False',fit+'.test_changed_evidence_blocks_map_and_archive_without_exposing_digest',False),
         ('ignore changed control bytes','processing.py','if reviewed and any(', 'if False and any(',
          fit+'.test_archived_control_bytes_must_match_both_review_reads',False),
+        ('ignore pending control preflight','control_fit.py','except TaskChanged:\n        raise',
+         "except TaskChanged:\n        return dict(state='unavailable')",
+         fit+'.test_pending_during_final_optional_read_rejects_both_transfers',False),
+        ('leave old outputs after task change','processing.py',"withhold_outputs(entry,'Updating')","pass",
+         fit+'.test_live_download_needs_current_completed_task',False),
+        ('unlabeled archive history','processing.py','if r[\'id\']==c[\'outputArchive\'][\'run\']:', 'if True:',
+         fit+'.test_private_archive_distinguishes_unchecked_history_from_selected_outputs',False),
+        ('camera verification control','processing.py','Limit retries on unreadable files.','Throttle failed reads.',cameras,True),
+        ('ignore changed camera bytes','processing.py','if cameras and any(', 'if False and any(',
+         cameras+'.test_camera_bytes_must_agree_with_both_review_reads',False),
+        ('reuse camera count during transfers','processing.py','if poll and (previous or remaining<=0 or last(run)>instant):',
+         'if previous or (poll and (remaining<=0 or last(run)>instant)):',cameras+'.test_changed_camera_file_also_blocks_map_snapshot',False),
+        ('unbounded camera retries','processing.py','previous or remaining<=0 or last(run)>instant','previous or last(run)>instant',
+         cameras+'.test_unreadable_camera_files_are_retried_fairly',False),
+        ('ignore incomplete camera file','processing.py','length is not None and int(length)!=len(data)','False',
+         cameras+'.test_refresh_rechecks_camera_count_and_rebuilds_warnings',False),
+        ('camera findings control','engine_review.py','Only the log findings','Only the log messages',cameras,True),
+        ('preserve recovered camera warning','engine_review.py',"v not in ('cameraShortfall','cameraUnknown',",
+         "v not in ('cameraUnknown',",cameras+'.test_refresh_rechecks_camera_count_and_rebuilds_warnings',False),
         ('map evidence control','atlas.py','source,revision = run_info()', 'source,revision = (run_info())',fit,True),
         ('save map after evidence changes','atlas.py','if (source,revision) != run_info():','if source != run_info()[0]:',
          fit+'.test_changed_evidence_blocks_map_and_archive_without_exposing_digest',False),

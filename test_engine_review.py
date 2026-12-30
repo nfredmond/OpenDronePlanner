@@ -2,6 +2,8 @@
 import io
 import json
 import unittest
+import zipfile
+import hashlib
 from unittest.mock import patch
 
 import engine_review
@@ -118,7 +120,7 @@ class EngineReviewTests(MapCase):
         return self.task
 
     def refresh(self):
-        shots=io.BytesIO(json.dumps(dict(type='FeatureCollection',features=[{},{}])).encode())
+        shots=self.cameras(2)
         with patch.object(self.processing,'api',side_effect=self.api), \
                 patch.object(self.processing,'clear_uploads'), \
                 patch.object(self.processing,'asset_response',return_value=shots):
@@ -141,6 +143,83 @@ class EngineReviewTests(MapCase):
         self.log=['[INFO] Finished synthetic reconstruction']
         self.assertEqual(self.refresh()['engineReview']['codes'],[])
         self.assertNotIn('OpenPointClass',self.processing.report(self.cid).decode())
+
+    @staticmethod
+    def cameras(count):
+        data=json.dumps(dict(type='FeatureCollection',features=[dict(type='Feature')]*count)).encode()
+        response=io.BytesIO(data)
+        response.headers={'Content-Length':str(len(data))}
+        return response
+
+    def test_refresh_rechecks_camera_count_and_rebuilds_warnings(self):
+        p=self.processing
+        old=self.refresh()
+        self.assertIn('cameraShortfall',old['engineReview']['codes'])
+        bad=self.cameras(3)
+        bad.headers['Content-Length']=str(len(bad.getvalue())+1)
+        with patch.object(p,'api',side_effect=self.api), \
+                patch.object(p,'asset_response',side_effect=[self.cameras(3),bad,self.cameras(2)]) as download:
+            self.assertEqual(p.refresh(self.cid,poll=True)['runs'][0],old)
+            download.assert_not_called()
+            latest=p.refresh(self.cid)['runs'][0]
+            self.assertEqual(latest['shotRecord']['count'],3)
+            self.assertNotIn('cameraShortfall',latest['engineReview']['codes'])
+            failed=p.refresh(self.cid)['runs'][0]
+            self.assertNotIn('shotRecord',failed)
+            self.assertIn('cameraUnknown',failed['engineReview']['codes'])
+            self.assertEqual(p.refresh(self.cid)['runs'][0],old)
+            self.task['available_assets'].remove('shots.geojson')
+            missing=p.refresh(self.cid,poll=True)['runs'][0]
+            self.assertNotIn('shotRecord',missing)
+            self.assertNotIn('cameraShortfall',missing['engineReview']['codes'])
+
+    def test_camera_bytes_must_agree_with_both_review_reads(self):
+        p=self.processing
+        body=dict(id=self.cid,run=self.run['id'],assets=['shots.geojson'])
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'clear_uploads'):
+            for counts in ((3,2,3),(3,3,2),(2,3,3)):
+                with self.subTest(counts=counts),patch.object(p,'asset_response',side_effect=map(self.cameras,counts)):
+                    with self.assertRaisesRegex(ValueError,'changed'):
+                        p.build_delivery(body)
+                    self.assertFalse(list((p.capture_path(self.cid)/'deliveries').iterdir()))
+            with patch.object(p,'asset_response',side_effect=lambda *a:self.cameras(2)):
+                result=p.build_delivery(body)
+        with zipfile.ZipFile(p.delivery_path(self.cid,result['id'])) as z:
+            data=z.read('outputs/shots.geojson')
+            run=json.loads(z.read('capture-manifest.json'))['runs'][0]
+            self.assertEqual(run['shotRecord']['sha256'],hashlib.sha256(data).hexdigest())
+            self.assertEqual(run['shotRecord']['count'],len(json.loads(data)['features']))
+            self.assertIn('cameraShortfall',run['engineReview']['codes'])
+        self.assertFalse(p.delivery_lock.locked())
+
+    def test_changed_camera_file_also_blocks_map_snapshot(self):
+        p=self.processing
+        data=io.BytesIO(tif())
+        data.headers={}
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'clear_uploads'), \
+                patch.object(p,'asset_response',side_effect=[self.cameras(3),data,self.cameras(2)]):
+            with self.assertRaisesRegex(ValueError,'changed'):
+                self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic')
+        self.assertFalse(self.op('read')['products'])
+        self.assertFalse(p.delivery_lock.locked())
+
+    def test_unreadable_camera_files_are_retried_fairly(self):
+        p=self.processing
+        c=p.read(self.cid)
+        c['runs']=[dict(self.run,id=f'{i:032x}',task=f'synthetic-{i}') for i in range(33)]
+        p.write(c)
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'clear_uploads'), \
+                patch.object(p,'asset_response',side_effect=OSError('Synthetic failure')) as read:
+            with patch('processing.time.monotonic',return_value=1000):
+                for i in range(12):
+                    n=read.call_count
+                    p.refresh(self.cid,poll=True)
+                    self.assertLessEqual(read.call_count-n,4)
+            self.assertEqual(read.call_count,33)
+            self.assertEqual(len({call.args[1] for call in read.call_args_list}),33)
+            with patch('processing.time.monotonic',return_value=1061):
+                p.refresh(self.cid,poll=True)
+            self.assertEqual(read.call_count,37)
 
     def test_snapshot_handoff_does_not_include_raw_log(self):
         self.refresh()

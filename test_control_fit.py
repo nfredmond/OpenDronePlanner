@@ -8,6 +8,7 @@ import math
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import threading
+import zipfile
 from unittest.mock import patch
 
 import control_fit
@@ -283,15 +284,75 @@ class FitTests(MapCase):
         self.assertFalse(p.submit_lock.locked() or p.delivery_lock.locked())
 
     def test_live_download_needs_current_completed_task(self):
-        run=self.refresh()
         p=self.processing
         for diff in (dict(pending_action=3),dict(status=20),dict(available_assets=[]),
                      dict(partial=True),dict(processing_time=51)):
+            run=self.refresh()
             with self.subTest(change=diff),patch.object(p,'api',return_value=self.task|diff), \
                     patch('processing.urllib.request.urlopen') as readable:
                 with self.assertRaisesRegex(ValueError,'changed'):
                     p.asset_response(self.cid,run['id'],control_fit.ASSET)
                 readable.assert_not_called()
+                saved=p.read(self.cid)['runs'][0]
+                self.assertEqual(saved['status'],'Updating')
+                self.assertFalse(saved['assets'])
+                self.assertNotIn('controlFit',saved)
+
+    def test_pending_during_final_optional_read_rejects_both_transfers(self):
+        p=self.processing
+        p.token='synthetic'
+        body=dict(id=self.cid,run=self.run['id'],assets=['orthophoto.tif'])
+        for optional in (control_fit.ASSET,'shots.geojson'):
+            self.task.update(available_assets=[optional,'orthophoto.tif'],statistics={'area':100})
+            for action in ('map','archive'):
+                after=0
+                copied=False
+                def api(path,**kwargs):
+                    nonlocal after
+                    if 'output/' in path:return ['[INFO] Synthetic']
+                    if copied:after+=1
+                    # The final refresh sees completion. Only the asset preflight sees a restart.
+                    return self.task | dict(pending_action=3 if after==2 else None)
+                def download(req,**kwargs):
+                    nonlocal copied
+                    if req.full_url.endswith('orthophoto.tif'):
+                        copied=True
+                        return response(tif())
+                    return response(b'Unreadable synthetic evidence')
+                with self.subTest(action=action,optional=optional),patch.object(p,'api',side_effect=api), \
+                        patch.object(p,'clear_uploads'),patch('processing.urllib.request.urlopen',side_effect=download):
+                    with self.assertRaisesRegex(ValueError,'task changed'):
+                        if action=='map':self.op('cache',run=body['run'],asset='orthophoto.tif',name='Synthetic')
+                        else:p.build_delivery(body)
+                    self.assertEqual(after,2)
+                    run=p.read(self.cid)['runs'][0]
+                    self.assertEqual((run['status'],run['assets'],run['statistics']),('Updating',[],None))
+                    self.assertFalse({'shotRecord','engineReview','controlFit'} & run.keys())
+                    self.assertFalse(self.op('read')['products'])
+                    self.assertFalse(list((self.atlas.folder(self.cid)/'incoming').glob('*.part')))
+                    self.assertFalse(list((p.capture_path(self.cid)/'deliveries').glob('*')))
+                    self.assertFalse(p.delivery_lock.locked())
+
+    def test_private_archive_distinguishes_unchecked_history_from_selected_outputs(self):
+        p=self.processing
+        first=self.refresh()
+        c=p.read(self.cid)
+        old=dict(first,id='6'*32,task='synthetic-old')
+        c['runs'].append(old)
+        p.write(c)
+        def api(path,**kwargs):
+            if 'synthetic-old' in path:return self.task | dict(pending_action=3)
+            return self.api(path,**kwargs)
+        with patch.object(p,'api',side_effect=api),patch.object(p,'asset_response',side_effect=self.asset):
+            result=p.build_delivery(dict(id=self.cid,run=first['id'],assets=['orthophoto.tif']))
+        with zipfile.ZipFile(p.delivery_path(self.cid,result['id'])) as z:
+            manifest=json.loads(z.read('capture-manifest.json'))
+            report=z.read('report.html').decode()
+        self.assertEqual(manifest['outputArchive'],dict(run=first['id'],historicalRuns=[old['id']]))
+        self.assertEqual(report.count('Selected run'),1)
+        self.assertEqual(report.count('Historical record'),1)
+        self.assertIn('not refreshed for the archive',report.split('synthetic-old')[0])
+        self.assertNotIn('outputArchive',p.read(self.cid))
 
     def test_download_contention_defers_poll_instead_of_erasing_review(self):
         p=self.processing

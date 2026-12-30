@@ -66,6 +66,12 @@ def pending(task):
     return task.get('pending_action',True) is not None or task.get('partial',False) is not False
 
 
+def withhold_outputs(run,status):
+    for key in ('shotRecord','engineReview','controlFit'):
+        run.pop(key,None)
+    run.update(status=status,assets=[],statistics=None,progress=0,processingTime=None,imagesCount=None,error=None)
+
+
 def now(): return datetime.now(timezone.utc).isoformat()
 def ident(value):
     if not isinstance(value,str) or not re.fullmatch('[a-f0-9]{32}',value): raise ValueError('Invalid capture identifier.')
@@ -86,7 +92,7 @@ class Processing:
         self.submit_lock=threading.Lock();self.delivery_lock=threading.Lock()
         self.scan_lock=threading.Lock()
         self.imports={}
-        self.fit_reads={}
+        self.fit_reads={};self.camera_attempts={}
         self.ready=False;self.message='Processing is stopped. Start it when you need it.';self.token=None;self.session=None;self.mode='cpu';self.port=0
         self.bridge=secrets.token_urlsafe(32);self.compose_path=self.root/'compose.json';self.open_request=None
         self.config_path=self.root/'settings.json'
@@ -439,6 +445,7 @@ class Processing:
         try:
             if self.ready: return self.status()
             self.fit_reads.clear()
+            self.camera_attempts.clear()
             mode=body.get('mode','cpu')
             if mode not in ('cpu','cuda'):raise ValueError('Choose CPU or CUDA.')
             self.message='Checking Docker and preparing the processing engine. First download can take several minutes.'
@@ -648,22 +655,50 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
 
     def count_shots(self,cid,run,in_delivery=False):
         """WebODM images_count can include non-image inputs. Count reconstructed features separately."""
-        if run.get('status')!='Completed' or 'shots.geojson' not in run.get('assets',[]):
-            return
-        if run.get('shotRecord') and run['shotRecord']['time']==run.get('processingTime'):
-            return
+        record=None
         try:
             with self.review_asset(cid,run['id'],'shots.geojson',in_delivery) as resp:
+                length=getattr(resp,'headers',{}).get('Content-Length')
+                if length is not None and not 0<int(length)<=24*1024**2:
+                    raise ValueError('Unexpected camera result length.')
                 data=resp.read(24*1024**2+1)
-            if len(data)>24*1024**2:
-                return
-            body=json.loads(data)
-            if body.get('type')=='FeatureCollection' and isinstance(body['features'],list):
-                run['shotRecord']=dict(count=len(body['features']),sha256=hashlib.sha256(data).hexdigest(),
-                                       time=run.get('processingTime'))
-        except (OSError,ValueError,KeyError,TypeError,AttributeError,http.client.HTTPException,ReviewDeferred):
-            # Optional output. Preserve an unknown count if unavailable or malformed.
-            return
+            if len(data)>24*1024**2 or (length is not None and int(length)!=len(data)):
+                raise ValueError('Incomplete or oversized camera result.')
+            body=json.loads(data,object_pairs_hook=control_fit.unique_fields)
+            if (body.get('type')=='FeatureCollection' and isinstance(body['features'],list)
+                    and all(f.get('type')=='Feature' for f in body['features'])):
+                record=dict(count=len(body['features']),sha256=hashlib.sha256(data).hexdigest(),
+                            time=run.get('processingTime'))
+        except engine_review.TaskChanged:
+            raise
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,RecursionError,http.client.HTTPException):
+            pass
+        if record is None:run.pop('shotRecord',None)
+        else:run['shotRecord']=record
+
+    def refresh_cameras(self,cid,runs,in_delivery,poll):
+        """Read again on explicit review or transfer. Limit retries on unreadable files."""
+        instant=time.monotonic()
+        self.camera_attempts={k:t for k,t in self.camera_attempts.items() if t>instant-300}
+        def last(run):return self.camera_attempts.get((cid,run['id']),0)
+        remaining=4
+        changed=False
+        for run in sorted(reversed(runs),key=last) if poll else runs:
+            if run.get('engineRemoved'):continue
+            previous=run.get('shotRecord')
+            key=(cid,run['id'])
+            if run.get('status')!='Completed' or 'shots.geojson' not in run.get('assets',[]):
+                run.pop('shotRecord',None)
+                self.camera_attempts.pop(key,None)
+            else:
+                if poll and (previous or remaining<=0 or last(run)>instant):continue
+                try:self.count_shots(cid,run,in_delivery)
+                except ReviewDeferred:continue
+                remaining-=1
+                if run.get('shotRecord'):self.camera_attempts.pop(key,None)
+                else:self.camera_attempts[key]=time.monotonic()+60
+            changed |= previous!=run.get('shotRecord')
+        return changed
 
     def refresh(self,cid,*,delivery_run=None,poll=False):
         active=('Queued','Processing','Updating')
@@ -717,9 +752,9 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                            statistics=t.get('statistics') if completed else None)
             # The asset resolver checks the persisted run allowlist first.
             self.write(c)
-            changed=False
             in_delivery=delivery_run is not None
             if in_delivery:poll=False
+            changed=self.refresh_cameras(cid,runs,in_delivery,poll)
             # A small, recent digest per run prevents eviction loops on long
             # histories. Review never-read runs first, then the oldest read.
             now_time=time.monotonic()
@@ -735,8 +770,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 return self.review_asset(cid,rid,asset,in_delivery)
             for run in sorted(reversed(runs),key=order) if poll else runs:
                 if run.get('engineRemoved'):continue
-                previous=run.get('shotRecord'),run.get('engineReview'),run.get('controlFit')
-                self.count_shots(cid,run,in_delivery)
+                previous=run.get('engineReview'),run.get('controlFit')
                 if (run.get('control') or {}).get('source')=='register':
                     path=base/ident(run['id'])/'gcp_list.txt'
                     try:
@@ -749,7 +783,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                         else:run.pop('controlFit',None)
                 else:run.pop('controlFit',None)
                 engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG))
-                changed |= previous!=(run.get('shotRecord'),run.get('engineReview'),run.get('controlFit'))
+                changed |= previous!=(run.get('engineReview'),run.get('controlFit'))
             if changed:self.write(c)
             return c
     @staticmethod
@@ -800,10 +834,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                 current=self.read(c['id'])
                 entry=survey.lookup(current['runs'],run['id'])
                 entry.setdefault('restarts',[]).append(now())
-                entry.pop('shotRecord',None)
-                entry.pop('engineReview',None)
-                entry.pop('controlFit',None)
-                entry.update(status='Queued',assets=[],statistics=None,progress=0,processingTime=None,imagesCount=None,error=None)
+                withhold_outputs(entry,'Queued')
                 self.write(current)
     def activity(self,cid,rid):
         """Read only the current task's recent output. Do not persist the sample."""
@@ -899,10 +930,21 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
         c=self.read(cid);r=next(x for x in c['runs'] if x['id']==rid)
         if r['status']!='Completed' or asset not in r.get('assets',[]):raise ValueError('This output is not available.')
         filename(asset)
-        task=self.api(self.run_path(c,r))
+        try:
+            task=self.api(self.run_path(c,r))
+        except EngineError as error:
+            if error.code!=404:raise
+            task={}
         if (pending(task) or task.get('status')!=40 or task.get('processing_time')!=r.get('processingTime')
                 or asset not in (task.get('available_assets') or [])):
-            raise ValueError('The engine task changed. Refresh the run before downloading this output.')
+            with self.lock:
+                current=self.read(cid)
+                entry=survey.lookup(current['runs'],rid)
+                if entry.get('task')==r.get('task') and not entry.get('engineRemoved'):
+                    entry['upstreamChanged']=True
+                    withhold_outputs(entry,'Updating')
+                    self.write(current)
+            raise engine_review.TaskChanged('The engine task changed. Refresh the run before downloading this output.')
         req=urllib.request.Request(f'http://127.0.0.1:{self.port}/api/'+self.run_path(c,r)+'download/'+asset,headers={'Authorization':'JWT '+self.token})
         return urllib.request.urlopen(req,timeout=120)
     def quality_summary(self,r):
@@ -951,7 +993,12 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
     def record_html(self,c):
         """Build the report and its accompanying manifest from the same saved record."""
         e=lambda x:html.escape(str(x or ''));rows=''.join(f"<tr><td>{e(f['name'])}</td><td>{e(f['kind'])}</td><td>{f['size']:,}</td><td><code>{f['sha256']}</code></td></tr>" for f in c['files'])
-        runs=''.join(f"""<section><h2>{e(r.get('status'))} · {e(r.get('created'))}</h2>
+        def scope(r):
+            if 'outputArchive' not in c:return ''
+            if r['id']==c['outputArchive']['run']:
+                return '<strong>Selected run · Outputs in this archive</strong>'
+            return '<strong>Historical record · Saved status and measurements only. This run was not refreshed for the archive.</strong>'
+        runs=''.join(f"""<section>{scope(r)}<h2>{e(r.get('status'))} · {e(r.get('created'))}</h2>
             <p>Engine mode · {e(r['mode'])}. Task · {e(r.get('task'))}</p>
             <p>Control source · {e((r.get('control') or {}).get('source','Unknown'))}.
             Control file SHA-256 · {e((r.get('control') or {}).get('hash') or 'None recorded')}</p>
@@ -960,7 +1007,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             {('<p>Worker memory limit at submission · '+e(r['workerLimitMiB'])+' MiB</p>') if r.get('workerLimitMiB') else ''}
             <pre>{e(json.dumps(r.get('options'),indent=2))}</pre>
             <p>{e(r.get('executionNotes'))}</p>{self.quality_summary(r)}{control_fit.report(r)}
-            <p>Available outputs · {e(', '.join(r.get('assets',[])) or 'None recorded')}</p>
+            <p>Recorded outputs · {e(', '.join(r.get('assets',[])) or 'None recorded')}</p>
             <p>{e(r.get('error'))}</p></section>""" for r in c['runs'])
         mission=c.get('mission') or {};pts=mission.get('points',[])
         return f'''<!doctype html><html><meta charset="utf-8"><title>{e(c['name'])} | ODP report</title><style>body{{font:15px/1.6 system-ui;max-width:1000px;margin:50px auto;color:#173732;padding:24px}}h1{{font-size:38px}}h2{{border-bottom:1px solid #ddd}}table{{border-collapse:collapse;width:100%;font-size:11px}}td,th{{text-align:left;padding:8px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}}code{{font-size:9px}}pre{{white-space:pre-wrap}}section{{break-inside:avoid}}@media print{{body{{margin:0}}}}</style><p>OPENDRONEPLANNER · FLIGHT AND PROCESSING RECORD</p><h1>{e(c['name'])}</h1><p>Prepared {e(now())}<br>Client: {e(c.get('client'))}<br>Operator: {e(c.get('operator'))}</p><h2>Field record</h2><p>{e(c.get('notes')).replace(chr(10),'<br>')}</p><p>Linked plan: {e(mission.get('name','No plan linked'))}. Planned waypoints: {len(pts)}. Imported files: {len(c['files'])}.</p><h2>Findings</h2><p>{e(c.get('findings') or 'No reviewer findings entered.').replace(chr(10),'<br>')}</p><h2>Limitations and review</h2><p>{e(c.get('limitations') or 'No independent accuracy assessment recorded.').replace(chr(10),'<br>')}</p><p>Processing completion does not establish survey accuracy. Review coordinate and vertical references, independent checkpoints, image coverage and artifacts before relying on measurements. The linked route is a plan, not proof of the actual flight. This report includes location and media metadata.</p><h2>Recorded photo positions</h2>{self.position_diagram(c)}{runs}<h2>Original media manifest</h2><table><thead><tr><th>Name</th><th>Kind</th><th>Bytes</th><th>SHA-256</th></tr></thead><tbody>{rows}</tbody></table></html>'''.encode()
@@ -976,6 +1023,7 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
             rid=body['run']
             c=self.refresh(body['id'],delivery_run=rid);selected=body.get('assets',[])
             if not isinstance(selected,list) or not selected:raise ValueError('Choose at least one completed output.')
+            if len(selected)!=len(set(selected)):raise ValueError('Choose each output only once.')
             run=survey.lookup(c['runs'],rid)
             if run['status']!='Completed':raise ValueError('Wait for processing to complete before creating a delivery.')
             if not set(selected)<=set(run.get('assets',[])):raise ValueError('The selected output is not available.')
@@ -1002,6 +1050,10 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                     reviewed=(run.get('controlFit') or {}).get('sha256')
                     if reviewed and any(f['name']==control_fit.ASSET and f['sha256']!=reviewed for f in receipt):
                         raise ValueError('The control result changed during download. Refresh and retry.')
+                    cameras=(run.get('shotRecord') or {}).get('sha256')
+                    if cameras and any(f['name']=='shots.geojson' and f['sha256']!=cameras for f in receipt):
+                        raise ValueError('The camera result changed during download. Refresh and retry.')
+                    c['outputArchive']=dict(run=rid,historicalRuns=[r['id'] for r in c['runs'] if r['id']!=rid])
                     z.writestr('report.html',self.record_html(c));z.writestr('capture-manifest.json',json.dumps(c,indent=2));z.writestr('output-checksums.json',json.dumps(receipt,indent=2))
                     if c.get('mission'):z.writestr('flight.odp.json',json.dumps(c['mission'],indent=2))
                 temp.replace(final)

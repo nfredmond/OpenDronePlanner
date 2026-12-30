@@ -4,11 +4,17 @@ import hashlib
 import json
 import re
 
+
+class TaskChanged(ValueError):
+    """An observed change in engine state invalidates the whole transfer."""
+
+
 # Codes are portable. File names, local paths and log text stay in WebODM.
 MESSAGES = {
     'unreadable': 'The engine could not read some images. Inspect the affected areas for gaps.',
     'noFeatures': 'The engine found no usable features in some photos. Review sharpness and alignment.',
     'cameraShortfall': 'Fewer cameras were reconstructed than photos submitted. Review coverage before measuring.',
+    'cameraUnknown': 'The camera file could not be verified. Check reconstruction coverage before measuring.',
     'classification': 'OpenPointClass did not finish. Review point classes and the terrain model before use.',
     'verticalPrior': 'The engine used a vertical prior during alignment. Check the flight geometry and independent heights.',
     'controlMismatch': 'Reported ground control differs from the submitted marks. Resolve the discrepancy before relying on this map.',
@@ -147,7 +153,7 @@ def messages(values):
 def output_revision(run):
     """Compare private evidence within a transfer. Never add this digest to a saved map."""
     keys=('id','project','task','status','processingTime','restarts','upstreamChanged',
-          'engineRemoved','shotRecord','controlFit','engineReview','control','positions')
+          'engineRemoved','shotRecord','controlFit','engineReview','control','positions','statistics','imagesCount')
     return hashlib.sha256(json.dumps({key:run.get(key) for key in keys},sort_keys=True).encode()).digest()
 
 
@@ -167,10 +173,12 @@ def review(run, read_log):
     inputs = run.get('inputs') or []
     photos = sum(item['kind'] == 'photo' for item in inputs)
     count = (run.get('shotRecord') or {}).get('count')
-    if count is not None and count < photos and 'cameraShortfall' not in findings:
+    # Only the log findings are reusable. An explicit read can change either file.
+    findings = [v for v in findings if v not in ('cameraShortfall','cameraUnknown','controlMismatch','controlUnknown')]
+    if count is not None and count < photos:
         findings.append('cameraShortfall')
-    # Output verification can recover even when the cached log stays the same.
-    findings = [v for v in findings if v not in ('controlMismatch','controlUnknown')]
+    if count is None and 'shots.geojson' in (run.get('assets') or []):
+        findings.append('cameraUnknown')
     if (run.get('control') or {}).get('source')=='register':
         state = (run.get('controlFit') or {}).get('state')
         if state!='matched':
