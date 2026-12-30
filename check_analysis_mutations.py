@@ -16,6 +16,7 @@ ALIGN = 'test_map_alignment.AlignmentTests.'
 RASTER = 'test_raster_bytes.VerifiedRasterTests.'
 STUDY = 'test_study.StudyTests.'
 PREVIEW = 'test_storage.PreviewTests.'
+COVERAGE = 'test_site_coverage.CoverageTests.'
 
 
 def group(file, baseline, cases):
@@ -27,6 +28,23 @@ def group(file, baseline, cases):
 
 if __name__ == '__main__':
     run_probes([
+        *group('site_coverage.py', 'test_site_coverage', [
+            ('invert coverage rows', 'np.abs(self.y-y) <= radius', 'np.abs(self.y+y) <= radius',
+             COVERAGE+'test_scanlines_match_independent_distance_test'),
+            ('exclude tangencies', "x+half, side='right'", "x+half, side='left'",
+             COVERAGE+'test_scanlines_match_independent_distance_test'),
+            ('count excluded locations', 'result[~self.mask] = OUTSIDE', 'result[~self.mask] = 0',
+             COVERAGE+'test_scanlines_match_independent_distance_test'),
+            ('double-count repeated positions', 'return list(unique.values())', 'return list(frames)',
+             COVERAGE+'test_repeated_positions_and_unresolved_actions'),
+            ('inflate recorded footprint', 'min(width, depth) / 2', 'max(width, depth) / 2',
+             COVERAGE+'test_camera_selection_and_comparison'),
+            ('accept a missing component', 'if inside.sum() < 16 or abs(inside.sum()*self.cell**2 - part.area) > .05*part.area:',
+             'if False:', COVERAGE+'test_site_rejections'),
+            ('swap lost and gained coverage', 'lost=int(((original >= threshold) & (counts < threshold)).sum())',
+             'lost=int(((original < threshold) & (counts >= threshold)).sum())', COVERAGE+'test_camera_selection_and_comparison'),
+            ('remove missed pass simulation', 'if not missing:', 'if True:', COVERAGE+'test_practice_gap_and_recovery'),
+        ]),
         *group('study.py', 'test_storage.PreviewTests', [
             ('skip checking the existing preview library', 'tree_size(root)', 'pass',
              PREVIEW+'test_redirected_capture_folder_precedes_startup_writes'),

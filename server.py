@@ -331,6 +331,9 @@ class Handler(BaseHTTPRequestHandler):
                 with self.server.data_lock: save_json(DATA/'draft.json',body['mission'])
                 result=dict(saved=True)
             elif path=='/api/phone': result=phone_summary(body.get('csv'),body.get('reference'),body.get('repeat'))
+            elif path in ('/api/coverage','/api/coverage/practice'):
+                import site_coverage
+                result=site_coverage.practice(body) if path.endswith('/practice') else site_coverage.plan(body)
             elif path=='/api/field-target':
                 from target_print import layout,render
                 plan=layout(body)

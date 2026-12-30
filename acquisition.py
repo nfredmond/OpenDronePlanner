@@ -69,11 +69,28 @@ def validate_targets(targets):
             finite(t[k], 'Target coordinate', -limit, limit)
 
 
+def central_frames(m, s, points, fp):
+    """Yield waypoint number, nadir frame radius and modeled height without assuming yaw."""
+    if m.get('heightMode', 'relativeToStartPoint') != 'relativeToStartPoint':
+        return
+    for number, p in enumerate(points, 1):
+        if (p['action'] != 'takePhoto' or p.get('unsupported')
+                or p['gimbal'] != -90 or p.get('gimbalEnd') not in (None, -90)):
+            continue
+        agl = p['alt']
+        if s['terrain']:
+            if p.get('ground') is None or s['homeElevation'] is None:
+                continue
+            agl += s['homeElevation'] - p['ground']
+        if agl > 0:
+            yield number, .5 * min(fp['width'], fp['height']) * agl / s['altitude'], agl
+
+
 def estimate(m, s, points, fp):
     targets = m.get('targets', [])
     validate_targets(targets)
     views = [0] * len(targets)
-    unknown = 0
+    unknown = sum(p['action'] == 'takePhoto' for p in points)
     pixels = []
     disks = []
     timed = s['action'] == 'none' or not s['straight']
@@ -83,21 +100,10 @@ def estimate(m, s, points, fp):
         interval = max(interval, CAMERAS[s['cameraModel']]['interval'])
     # A target inside the inscribed circle stays inside a nadir frame regardless
     # of yaw. Corners outside that circle are deliberately not counted.
-    for p in points:
-        if p['action'] != 'takePhoto':
-            continue
-        agl = p['alt']
-        if s['terrain']:
-            if p.get('ground') is None or s['homeElevation'] is None:
-                unknown += 1
-                continue
-            agl += s['homeElevation'] - p['ground']
-        if (m.get('heightMode', 'relativeToStartPoint') != 'relativeToStartPoint'
-                or agl <= 0 or p['gimbal'] != -90 or p.get('gimbalEnd') not in (None, -90)):
-            unknown += 1
-            continue
+    for number, radius, agl in central_frames(m, s, points, fp):
+        p = points[number-1]
+        unknown -= 1
         pixels.append(fp['gsd'] * agl / s['altitude'])
-        radius = .5 * min(fp['width'], fp['height']) * agl / s['altitude']
         disks.append([p['lon'],p['lat'],radius])
         for i, t in enumerate(targets):
             if GEOD.inv(t['lon'], t['lat'], p['lon'], p['lat'])[2] <= radius:

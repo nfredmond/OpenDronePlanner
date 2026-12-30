@@ -27,6 +27,32 @@ class ApiTests(unittest.TestCase):
             with urllib.request.urlopen(req) as response:return response.status,response.read()
         except urllib.error.HTTPError as e:
             with e:return e.code,e.read()
+    def test_coverage_reviews_never_save_or_issue_a_mission(self):
+        from test_site_coverage import mission
+        headers={'X-ODP-Token':self.service.token}
+        def snapshot():
+            root=Path(self.temp.name)
+            return {p.relative_to(root):hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in root.rglob('*') if p.is_file()}
+        initial=snapshot()
+        self.assertEqual(self.request('/api/coverage/practice',body={})[0],403)
+        code,data=self.request('/api/coverage/practice',headers,dict(image=True))
+        self.assertEqual(code,200)
+        example=json.loads(data)
+        self.assertEqual(example['model'],'practice')
+        self.assertTrue(example['practice']['image'].startswith('/9j/'))
+        self.assertNotIn('mission',example)
+        self.assertNotIn('location',example['current']['spots'][0])
+        self.assertEqual(self.request('/api/coverage',headers,dict(mission=mission(),minimum=0))[0],400)
+        code,data=self.request('/api/coverage',headers,dict(mission=mission(),minimum=4))
+        self.assertEqual(code,200)
+        area=json.loads(data)
+        self.assertEqual(area['minimum'],4)
+        self.assertEqual(area['model'],'plan')
+        self.assertEqual(len(area['current']['views']),9)
+        self.assertEqual(snapshot(),initial)
+        self.assertFalse(self.service.jobs)
+
     def test_phone_visit_fields_and_mixed_target(self):
         headers={'X-ODP-Token':self.service.token}
         def snapshot():

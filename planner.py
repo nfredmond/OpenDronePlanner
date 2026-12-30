@@ -107,6 +107,26 @@ def connector(a,b,allowed):
     return route[::-1]
 
 
+def survey_area(shapes, s, forward):
+    """Use the same boundary, buffered corridors and exclusions for routing and coverage."""
+    areas=[]; exclusions=[]
+    for sh in shapes:
+        cs=[forward(*coord(c)) for c in sh['coords']]
+        if sh['kind']=='corridor':
+            if len(cs)<2: raise ValueError('A corridor needs two or more points.')
+            areas.append(LineString(cs).buffer(s['corridorWidth']/2,cap_style=2,join_style=2))
+        elif sh['kind'] in ('area','exclusion'):
+            if len(cs)<3: raise ValueError('An area needs at least three corners.')
+            poly=Polygon(cs)
+            if not poly.is_valid or poly.area<1: raise ValueError('A boundary crosses itself or has no area. Edit its corners.')
+            (exclusions if sh['kind']=='exclusion' else areas).append(poly)
+    if not areas: raise ValueError('Draw a survey boundary or corridor first.')
+    allowed=unary_union(areas).difference(unary_union(exclusions))
+    polys=list(allowed.geoms) if hasattr(allowed,'geoms') else [allowed]
+    if any(p.geom_type!='Polygon' or p.is_empty for p in polys): raise ValueError('No usable survey area remains.')
+    return allowed, polys
+
+
 def generate(m):
     m=deepcopy(m); s=settings(m.get('settings',{})); m['settings']=s
     shapes=m.get('shapes',[]); mode=m.get('mode','survey')
@@ -122,21 +142,7 @@ def generate(m):
             c=inverse(x+s['radius']*math.sin(a),y+s['radius']*math.cos(a))
             p=waypoint(c,s); p['heading']=((math.degrees(a)+180+180)%360)-180; points.append(p)
     else:
-        areas=[]; exclusions=[]
-        for sh in shapes:
-            cs=[forward(*coord(c)) for c in sh['coords']]
-            if sh['kind']=='corridor':
-                if len(cs)<2: raise ValueError('A corridor needs two or more points.')
-                areas.append(LineString(cs).buffer(s['corridorWidth']/2,cap_style=2,join_style=2))
-            elif sh['kind'] in ('area','exclusion'):
-                if len(cs)<3: raise ValueError('An area needs at least three corners.')
-                poly=Polygon(cs)
-                if not poly.is_valid or poly.area<1: raise ValueError('A boundary crosses itself or has no area. Edit its corners.')
-                (exclusions if sh['kind']=='exclusion' else areas).append(poly)
-        if not areas: raise ValueError('Draw a survey boundary or corridor first.')
-        allowed=unary_union(areas).difference(unary_union(exclusions))
-        polys=list(allowed.geoms) if hasattr(allowed,'geoms') else [allowed]
-        if any(p.geom_type!='Polygon' or p.is_empty for p in polys): raise ValueError('No usable survey area remains.')
+        allowed,polys=survey_area(shapes,s,forward)
         for poly in polys:
             angle=s['angle']
             if s['autoAngle']:

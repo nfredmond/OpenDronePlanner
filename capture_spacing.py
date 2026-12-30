@@ -177,7 +177,8 @@ def pose_problem(f):
         return 'position'
     if f.get('orientation') != 1 or not (f.get('width') and f.get('height')):
         return 'orientation'
-    if not all(k in values for k in ('GimbalPitchDegree', 'GimbalYawDegree', 'GimbalRollDegree')):
+    if not all(type(values.get(k)) in (int, float) and math.isfinite(values[k])
+               for k in ('GimbalPitchDegree', 'GimbalYawDegree', 'GimbalRollDegree')):
         return 'angles'
     if abs(values['GimbalYawDegree']) > 360:
         return 'angles'
@@ -197,11 +198,7 @@ def corners(f, width, depth):
     return result
 
 
-def coverage(frames, params):
-    """Rasterize for display only. Geographic corners are also returned for picking."""
-    import rasterio.features
-    from rasterio.enums import MergeAlg
-    from rasterio.transform import from_bounds
+def frame_geometry(frames, params):
     if not isinstance(params, dict):
         raise ValueError('Enter camera height above ground and diagonal field of view.')
     agl = finite(params.get('agl'), 'Assumed height in meters', .5, 1500)
@@ -214,6 +211,15 @@ def coverage(frames, params):
     w, h = usable[0]['width'], usable[0]['height']
     scale = 2 * agl * math.tan(math.radians(diagonal / 2)) / math.hypot(w, h)
     width, depth = w * scale, h * scale
+    return usable, width, depth, scale, agl, diagonal
+
+
+def coverage(frames, params):
+    """Rasterize for display only. Geographic corners are also returned for picking."""
+    import rasterio.features
+    from rasterio.enums import MergeAlg
+    from rasterio.transform import from_bounds
+    usable, width, depth, scale, agl, diagonal = frame_geometry(frames, params)
     footprints = [dict(name=f['name'], corners=corners(f, width, depth)) for f in usable]
     to_map = Transformer.from_crs(4326, 3857, always_xy=True)
     polygons = []
@@ -279,7 +285,14 @@ def review(c, body):
     result.update(group=selected, names=[f['name'] for f in frames], **spacing(frames),
                   unusable=dict(excluded), eligible=len(frames)-sum(excluded.values()),
                   decoded=sum((f.get('inspection') or {}).get('state') == 'decoded' for f in frames))
-    if body.get('model') is not None:
+    if 'site' in body:
+        import site_coverage
+        usable, width, depth, scale, agl, diagonal = frame_geometry(frames, body.get('model'))
+        result['site'] = site_coverage.recorded(c.get('mission'), usable, width, depth, body['site'])
+        result['site'].update(agl=agl, diagonal=diagonal, cmPerPixel=scale*100,
+                              ineligible=len(frames)-len(usable),
+                              decoded=sum((f.get('inspection') or {}).get('state') == 'decoded' for f in usable))
+    elif body.get('model') is not None:
         result['model'] = coverage(frames, body['model'])
     if body.get('comparePlan') is True:
         result['comparison'] = plan_comparison(c.get('mission'), frames)
