@@ -69,6 +69,10 @@ if __name__ == '__main__':
              TIMING+'test_declared_zone_must_agree_and_photo_clock_cannot_run_backwards'),
         ]),
         *group('survey.py', 'test_survey', [
+            ('ignore the projected grid', "HORIZONTAL = ('epsg','unit','realization','epoch')",
+             "HORIZONTAL = ('unit','realization','epoch')", IMPORT+'test_reference_conflicts_never_convert_a_grid_or_guess_heights'),
+            ('accept two unknown heights', "or (k=='vertical' and a[k]=='unknown')", '',
+             IMPORT+'test_reference_conflicts_never_convert_a_grid_or_guess_heights'),
             ('lose first headerless point', "header = ['Point name',*axes,'Elevation','Code'][:width]",
              "header = ['Point name',*axes,'Elevation','Code'][:width]; next(rows)",
              'test_occupations.GridFormats.test_no_header_order_missing_value_and_hash'),
@@ -122,6 +126,8 @@ if __name__ == '__main__':
              'test_checkerboard.CheckerTests.test_no_reference_input_and_distinct_pixel_conventions'),
         ]),
         *group('rasters.py', MAP+'test_visual_relief_window_units_mask_and_bound', [
+            ('copy reference details across datums', "str(frame['epsg'])!=str(code)",'False',
+             MAP+'test_reference_copy_requires_embedded_epsg'),
             ('invent missing terrain', ' | ~np.isfinite(raw)] = np.nan', ' | ~np.isfinite(raw)] = 0',
              MAP+'test_visual_relief_window_units_mask_and_bound'),
         ]),

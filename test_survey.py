@@ -57,6 +57,20 @@ class SurveyTests(unittest.TestCase):
         self.assertFalse(survey.same_frame(FRAME,FRAME|{'verticalName':'Other'},True))
         self.assertFalse(survey.same_frame(FRAME,FRAME|{'vertical':'unknown'},True))
 
+    def test_reference_conflicts_never_convert_a_grid_or_guess_heights(self):
+        frame=FRAME|dict(epsg=25830,geoid='',vertical='ellipsoid',verticalName='GRS 80')
+        for key,other in dict(epsg=32630,unit='us-ft',epoch=None,realization='',vertical='unknown',
+                             verticalName='Other',geoid='Other',zUnit='unknown').items():
+            with self.subTest(field=key):
+                alt=frame|{key:other}
+                self.assertEqual(survey.frame_conflicts(frame,alt,True),[key])
+                self.assertFalse(survey.same_frame(frame,alt,True))
+                self.assertEqual(survey.same_frame(frame,alt),key in ('vertical','verticalName','geoid','zUnit'))
+        unknown=frame|dict(vertical='unknown',zUnit='unknown')
+        self.assertEqual(survey.frame_conflicts(unknown,unknown,True),['vertical','zUnit'])
+        self.assertFalse(survey.same_frame(unknown,unknown,True))
+        self.assertTrue(survey.same_frame(frame,frame|dict(zUnit='us-ft'),True))
+
     def test_residuals_missing_height(self):
         metrics=survey.stats([dict(dx=-.03,dy=.04,dz=-.09),dict(dx=.06,dy=-.08),dict(dz=.03),{}])
         self.assertEqual((metrics['nHorizontal'],metrics['nVertical']),(2,2))

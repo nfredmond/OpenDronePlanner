@@ -1,0 +1,13 @@
+.studio .frame-review{margin:12px 0;padding:10px 12px;border-left:3px solid #bb631e;border-radius:3px;background:#fff5e7;color:#69370f;font-size:13px;overflow-wrap:anywhere}
+.studio .frame-review summary,.studio .frame-alternatives summary{font-weight:650;cursor:pointer;line-height:1.45}
+.studio .frame-review dl{margin:7px 0 9px}
+.studio .frame-review dl>div{border-top:1px solid #ecd9c3;padding:7px 0 3px}
+.studio .frame-review dt{font-weight:620;margin-bottom:4px}
+.studio .frame-review dd{display:grid;grid-template-columns:56px minmax(0,1fr);gap:3px;margin:3px 0;line-height:1.35;color:#153b49;font-size:12px}
+.studio .frame-review dd span{color:#755236}
+.studio .frame-review small{display:block;color:#69370f;line-height:1.5}
+.studio .frame-alternatives{font-size:12px;color:#185363;overflow-wrap:anywhere;margin:10px 0}
+.studio .frame-alternatives>div{margin-top:12px}
+.studio #mi-reuse{margin:10px 0;overflow-wrap:anywhere}
+.studio #mi-reuse small{display:block;margin:5px 0}
+.studio #mi-reuse[hidden],.studio #mi-clear[hidden]{display:none}

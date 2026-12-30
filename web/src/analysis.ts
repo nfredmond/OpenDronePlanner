@@ -5,6 +5,7 @@ import {describe,equalZ,heights,humanSize,isSurface,item,kindNames,labelOutcome,
 import {hitTest,plot,CompareLayer} from './map_canvas';
 import {chartPosition,checkDetail,draftInfo,measureForm,observationDetail,productInfo} from './map_panels';
 import {importDialog} from './map_import';
+import {frameReview,unavailableSurfaces} from './frame_review';
 import {repeatDialog} from './repeat_maps';
 import {delivery} from './map_delivery';
 import {mountRelief} from './relief';
@@ -117,7 +118,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
  function add(cache?:Cache,file?:File){
    if(!canLeave())return;
    const frame=current?.frame||doc?.register?.frame;
-   importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),frame,cache,file);
+   importDialog(api,projects,cid,(id,product)=>void open(id,undefined,product),frame,cache,file,current?.name);
  }
  function offerRepeat(panel:HTMLElement){
    if(projects.length<2||!doc||!current)return;
@@ -317,6 +318,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
      panel.innerHTML=`<div class="section-line"><h2>Observations</h2><span class="map-count">${rows.length}</span></div>
      <div class="evidence-line">${icon('checks',19)}<div><b>${currentChecks?latest!.stats.nHorizontal+' horizontal · '+latest!.stats.nVertical+' vertical':latest?'Register changed':'Position unverified'}</b>
      <small>${currentChecks?'Recorded differences apply to the sampled targets.':latest?'Review the current check record.':'No withheld checkpoint results on this map.'}</small></div></div>
+     ${frameReview(p,doc!.register)}
      ${p.source.type==='example'?'<p>Choose a measurement to inspect its method. For practice, use Checks to mark the four orange-ringed targets.</p>':''}
      <div class="observations">${rows.map((r,i)=>`<button data-observation="${r.id}"><span class="row-index">${i+1}</span>
        <span>${esc(r.title)}<small>${esc(tools[r.kind])} · ${esc(labelOutcome(r))}</small></span>${icon('arrow',16)}</button>`).join('')||
@@ -549,11 +551,13 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
    const need=targets.length?(!eligible?'The reference grid, realization or epoch differs from this map. Reconcile it before checking.':
       !ortho&&!grids.length?'Height checks need matching vertical references and declared units. Use an orthomosaic to check horizontal positions.':''):
       'Import a survey register with withheld checkpoints or references. Phone fixes and fitted points cannot verify accuracy.';
+   const conflicts=frameReview(p,reg,true);
    panel.innerHTML=`<h2>Check positions</h2>
+     ${conflicts}
      ${reg?.references.length&&reg.points.length?`<label>Use these points<select id="check-mode">
        ${options([['','Withheld checkpoints · '+reg.points.length],['references','Private references · '+reg.references.length]],focused)}
        </select></label>`:''}
-     ${need?warning(need)+'<button id="check-register">Open ground control</button>':
+     ${need?(conflicts&&targets.length?'':warning(need))+'<button id="check-register">Open ground control</button>':
      `${exploratory?warning('Private comparison of reference points. These results cannot verify accuracy and stay out of client reports.'):''}
       <p>${!ortho?'Height-only assessment at the registered locations.':p.source.type==='example'?
         'Find the orange ring described below. Click to zoom in, then click the checkerboard center. Choose Next for the next target.':
@@ -562,7 +566,7 @@ export function mountAnalysis(api:Api,openControl:(cid:string)=>void,onCapture:(
       ${ortho?'<div class="draft-box" id="check-draft"></div>':`<p>${targets.length} selected points. Missing heights and invalid cells are counted separately.</p>`}
       ${grids.length?`<label>Height comparison<select id="check-surface">${options([...(ortho?[['','Horizontal only'] as [string,string]]:[]),...allProducts(grids)])}</select></label>
        <small>Sample the cell containing surveyed XY, even if a target cannot be marked visually. Confirm that the point represents the measured surface.</small>`:
-        '<small>No eligible surface in this height reference. Only horizontal differences will be assessed.</small>'}
+        '<small>No eligible surface in this height reference. Only horizontal differences will be assessed.</small>'+unavailableSurfaces(p,reg!,doc!.products)}
       ${exploratory?'':reviewFields(ortho,grids.length>0)}
       <label>Reviewer<input id="check-reviewer" maxlength="80" autocomplete="off"></label>
       ${exploratory?'<button class="primary wide" id="check-save">Save private comparison</button><small>No independence claim. Only withheld checkpoints can appear as evidence in Deliver.</small>':

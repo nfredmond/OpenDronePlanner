@@ -114,6 +114,14 @@ The experimental Autel XT705 path reads supported original JPEGs. It checks the 
 
 Open a saved result or choose **Add GeoTIFF**. Use a self-contained, north-up projected EPSG GeoTIFF with square cells. Use grayscale or RGB imagery and single-band DSM or DTM products. Choose the acquisition date. Verify the declared frame against the file and field record. Use a georeferenced plan as an overlay for visual review. The app measures on a captured product.
 
+### Match the map to the survey
+
+Under **Datum, epoch and elevation units**, use **Copy reference details** only when the source named below the button also describes the new map. The app checks the grid embedded in the GeoTIFF. If it differs, **Clear copied details** and enter the references documented for the map. Leave unresolved information blank or unknown.
+
+In **Checks**, compare the map and register values shown for each conflict. For example, EPSG:25830 and EPSG:32630 both use UTM zone 30N, but one is based on ETRS89 and the other on WGS 84. Check the original survey record and the processing report. When a transformation is needed, transform a copy in GIS with a documented operation appropriate to the datum, epoch and required accuracy. Keep both originals. Editing a label cannot correct a position.
+
+If only the heights disagree, open the orthomosaic for horizontal checks. Expand **Why surfaces are unavailable** to see which height type, datum, geoid, units or other details require review. Known units can be converted. A change of vertical datum requires separate work.
+
 A DSM can include objects, stockpiles and vegetation. A DTM depends on ground classification and interpolation. Check the actual contents and the site before treating a grid as bare earth. A surface with known elevation units but an unknown datum can be viewed in 3D. Quantitative height tools require the height reference as well.
 
 | Tool | What the number means |

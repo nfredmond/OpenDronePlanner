@@ -13,7 +13,7 @@ from rasterio.errors import NotGeoreferencedWarning
 from rasterio.windows import Window
 from pyproj import CRS
 
-from survey import grid, reference, same_frame, UNITS, window_bounds
+from survey import grid, reference, same_frame, frame_details, UNITS, window_bounds
 
 KINDS = ('ortho','dsm','dtm','plan')
 SURFACES = ('dsm','dtm')
@@ -60,7 +60,8 @@ def contains(p,xy):
 
 def check_grid(p,q,height=False):
     if not same_frame(p['frame'],q['frame'],height):
-        raise ValueError('The grid, realization, epoch or height references differ or are unknown. '
+        details=frame_details(p['frame'],q['frame'],height)
+        raise ValueError(f'The two products differ or lack reference details for {details}. '
                          'Resolve them outside this app. No datum shift was applied.')
     a,b=p['bounds'],q['bounds']
     if max(a[0],b[0])>=min(a[2],b[2]) or max(a[1],b[1])>=min(a[3],b[3]):
@@ -82,8 +83,11 @@ def inspect(path,kind,frame):
         crs,unit=grid(code)
         if not source.equals(crs,ignore_axis_order=True):
             raise ValueError('The embedded CRS differs from its EPSG definition. Resolve the grid before import.')
-        if frame.get('epsg') not in (None,'') and int(frame['epsg'])!=code:
-            raise ValueError('The selected EPSG code does not match the GeoTIFF.')
+        if frame.get('epsg') not in (None,'') and str(frame['epsg'])!=str(code):
+            expected=grid(frame['epsg'])[0]
+            raise ValueError(f"The GeoTIFF uses EPSG:{code} ({crs.name}). The selected reference uses "
+                             f"EPSG:{frame['epsg']} ({expected.name}). Clear the copied details and verify "
+                             "the map's own reference. No coordinates were changed.")
         ref=reference(frame,code,unit)
         if kind in SURFACES:
             if ds.count!=1:

@@ -81,6 +81,45 @@ class MapCase(unittest.TestCase):
 
 
 class AtlasTests(MapCase):
+    def test_reference_copy_requires_embedded_epsg(self):
+        data=tif(crs=32630)
+        copied=FRAME|dict(epsg=25830,realization='ETRS89')
+        with self.assertRaisesRegex(ValueError,r'EPSG:32630 .*WGS 84.*EPSG:25830 .*ETRS89'):
+            self.upload(data,frame=copied)
+        self.assertFalse(self.op('read')['products'])
+        self.assertFalse(list(self.atlas.folder(self.cid).glob('*.tif')))
+        p=self.upload(data,frame={})
+        self.assertEqual(p['frame']['epsg'],32630)
+        self.assertEqual(p['frame']['realization'],'')
+        self.assertEqual(p['frame']['vertical'],'unknown')
+        self.assertEqual(p['sha256'],hashlib.sha256(data).hexdigest())
+
+    def test_map_and_register_conflicts_are_specific_and_read_only(self):
+        self.controls()
+        p=self.upload()
+        other=self.upload(tif(crs=26910),frame=FRAME|dict(epsg=26910,epoch=2010,realization='Other'))
+        dsm=self.upload(kind='dsm',frame=FRAME|dict(verticalName='Other benchmark'))
+        feet=self.upload(kind='dtm',frame=FRAME|dict(zUnit='ft'))
+        unknown=self.upload(kind='dsm',frame=FRAME|dict(vertical='unknown',zUnit='unknown',verticalName=''))
+        before=self.atlas.read(self.cid)
+        reg=self.op('read')['register']
+        self.assertEqual(self.atlas.read(self.cid),before)
+        self.assertIn('WGS 84',reg['crsName'])
+        self.assertEqual(reg['frameIssues'],{
+            other['id']:['epsg','realization','epoch'],
+            dsm['id']:['verticalName'],
+            unknown['id']:['vertical','verticalName','zUnit']})
+        self.assertTrue(all(set(point)=={'id','height','description'} for point in reg['points']))
+        with self.assertRaisesRegex(ValueError,r'EPSG \(26910 vs 32610\).*datum realization.*epoch'):
+            self.check(other)
+        with self.assertRaisesRegex(ValueError,r'height datum .*Other benchmark.*Synthetic benchmark'):
+            self.check(p,dsm)
+        self.assertFalse(self.op('read')['checks'])
+        result=self.check(p,feet)
+        first=result['rows'][0]
+        self.assertAlmostEqual(first['observedZM'],60*.3048)
+        self.assertAlmostEqual(first['dz'],60*.3048-first['refZ'])
+
     def test_import_preview_reopen_and_custody(self):
         data=tif()
         p=self.upload(data)
@@ -298,6 +337,11 @@ class AtlasTests(MapCase):
             with patch.object(self.processing,'asset_response',return_value=stream(len(data)+1)):
                 with self.assertRaisesRegex(ValueError,'interrupted'):
                     self.op('cache',**body)
+            with patch.object(self.processing,'asset_response',return_value=stream(len(data))):
+                with self.assertRaisesRegex(ValueError,'EPSG:32610 .*EPSG:26910'):
+                    self.op('cache',frame=FRAME|dict(epsg=26910),**body)
+                self.assertFalse(self.op('read')['products'])
+                self.assertFalse(list((self.atlas.folder(self.cid)/'incoming').iterdir()))
             with patch.object(self.processing,'asset_response',return_value=stream(len(data))):
                 product=self.op('cache',**body)
         run['processingTime']=2000

@@ -138,13 +138,18 @@ class Atlas:
             book = self.owner.field.read(capture)
             # Hide supplied coordinates in the checkpoint picker. Report residuals only after locking.
             controls = None if not book else dict(
-                id=book['id'], frame=book['frame'], warnings=book['warnings'],
+                id=book['id'], frame=book['frame'], crsName=book.get('crsName',''), warnings=book['warnings'],
+                frameIssues={},
                 points=[dict(id=p['id'], description=p['description'], height=p['z'] is not None)
                         for p in book['points'] if p['role']=='check'],
                 references=[dict(id=p['id'], description=p['description'], height=p['z'] is not None)
                             for p in book['points'] if p['role']=='reference'])
             warnings = {}
             for p in doc['products']:
+                if controls and p['kind']!='plan' and not p['source'].get('copyOf'):
+                    issues = survey.frame_conflicts(p['frame'],book['frame'],p['kind'] in rasters.SURFACES)
+                    if issues:
+                        controls['frameIssues'][p['id']] = issues
                 reasons = engine_review.messages(p['source'].get('engineFindings'))
                 camera = p['source'].get('camera')
                 if camera == 'autel':

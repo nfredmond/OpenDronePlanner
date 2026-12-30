@@ -10,7 +10,7 @@ from shapely.geometry import LineString, Polygon
 
 import rasters as maps
 import checkerboard
-from survey import clean, finite, lookup, timestamp, UNITS, same_frame, stats
+from survey import clean, finite, lookup, timestamp, UNITS, same_frame, frame_details, stats
 
 KINDS = ('point','line','area','volume','change','stable')
 BASES = ('constant','boundary')
@@ -351,7 +351,9 @@ def reference_observations(body,product,surface,book,path):
 
 def _differences(body,product,surface,book,path,history,checks):
     if not same_frame(product['frame'],book['frame']):
-        raise ValueError('Survey and product grid, realization and epoch must agree for residuals.')
+        details=frame_details(product['frame'],book['frame'])
+        raise ValueError(f'Map and survey register disagree on {details}. Check the source records. '
+                         'No coordinate conversion was applied.')
     if product['kind']=='plan':
         raise ValueError('Use a measured map or surface to check positions.')
     if product['kind'] in maps.SURFACES and surface and product['id']!=surface['id']:
@@ -363,7 +365,9 @@ def _differences(body,product,surface,book,path,history,checks):
         maps.check_grid(product,surface)
         maps.require_heights(surface)
         if not same_frame(surface['frame'],book['frame'],True):
-            raise ValueError('Vertical comparison requires matching height datum, geoid and frame. Check horizontally instead.')
+            details=frame_details(surface['frame'],book['frame'],True)
+            raise ValueError(f'Vertical comparison unavailable. Surface and register differ or lack {details}. '
+                             'Use the orthomosaic for horizontal checks.')
     elif product['kind']!='ortho':
         raise ValueError('Select a surface for height checks.')
     output=[]

@@ -96,13 +96,32 @@ def reference(values, code, unit):
                 geoid=clean(values.get('geoid'), 'geoid or leveling method', required=vertical=='orthometric'))
 
 
+HORIZONTAL = ('epsg','unit','realization','epoch')
+FRAME_LABELS = dict(epsg='EPSG',unit='grid units',realization='datum realization',epoch='epoch',
+                    vertical='height type',verticalName='height datum',geoid='geoid or leveling method',
+                    zUnit='height units')
+
+
+def frame_conflicts(a, b, height=False):
+    """Fields that prevent comparison. Known height units convert independently."""
+    keys = HORIZONTAL + (('vertical','verticalName','geoid') if height else ())
+    conflicts = [k for k in keys if k not in a or k not in b or a[k] != b[k]
+                 or (k=='vertical' and a[k]=='unknown')]
+    if height and (a.get('zUnit') not in UNITS or b.get('zUnit') not in UNITS):
+        conflicts.append('zUnit')
+    return conflicts
+
+
 def same_frame(a, b, height=False):
-    keys = ['epsg','unit','epoch','realization']
-    if height:
-        if 'unknown' in (a['vertical'], b['vertical'], a['zUnit'], b['zUnit']):
-            return False
-        keys += ['vertical','verticalName','geoid']
-    return all(a[k] == b[k] for k in keys)
+    return not frame_conflicts(a,b,height)
+
+
+def frame_details(a, b, height=False):
+    def value(frame,key):
+        v=frame.get(key)
+        return 'unknown' if v is None or v=='' else str(v)
+    return ', '.join(f'{FRAME_LABELS[k]} ({value(a,k)} vs {value(b,k)})'
+                     for k in frame_conflicts(a,b,height))
 
 
 def csv_rows(text, layout='header'):

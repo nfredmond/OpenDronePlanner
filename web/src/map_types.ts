@@ -14,7 +14,8 @@ export type Observation={id:string;title:string;description:string;kind:MeasureK
   shapeOrigin?:{observation:string;mapSHA256:string;method:'unchanged'|'edited'};
   base?:{method:string;zM:number;samples?:number;fitRmseM?:number}};
 export type Point={id:string;description:string;height:boolean};
-export type Register={id:string;frame:Frame;warnings:string[];points:Point[];references:Point[]};
+export type Register={id:string;frame:Frame;crsName?:string;frameIssues?:Record<string,(keyof Frame)[]>;
+ warnings:string[];points:Point[];references:Point[]};
 export type Pick={id:string;pixel?:XY;reason?:string;initialPixel?:XY;pickMethod?:string;shiftPx?:number};
 export type Check={id:string;kind?:'reference';product:ProductRef;surface:ProductRef|null;stats:Record<string,number|null>;
   reference:Frame;rows:(Pick&{dx?:number;dy?:number;dz?:number;horizontalError?:number;omitted?:string;noHeight?:string})[];
@@ -33,7 +34,8 @@ export const isSurface=(p:ProductRef)=>p.kind==='dsm'||p.kind==='dtm';
 export const heights=(p:ProductRef)=>isSurface(p)&&p.frame.zUnit!=='unknown'&&p.frame.vertical!=='unknown';
 export const compatible=(p:Frame,q:Frame)=>p.epsg===q.epsg&&p.unit===q.unit&&p.realization===q.realization&&p.epoch===q.epoch;
 export const overlap=(p:Product,q:Product)=>compatible(p.frame,q.frame)&&p.bounds[0]<q.bounds[2]&&p.bounds[2]>q.bounds[0]&&p.bounds[1]<q.bounds[3]&&p.bounds[3]>q.bounds[1];
-export const equalZ=(p:Frame,q:Frame)=>p.vertical===q.vertical&&p.verticalName===q.verticalName&&p.geoid===q.geoid&&p.vertical!=='unknown';
+export const equalZ=(p:Frame,q:Frame)=>p.vertical===q.vertical&&p.verticalName===q.verticalName&&p.geoid===q.geoid&&
+  p.vertical!=='unknown'&&p.zUnit!=='unknown'&&q.zUnit!=='unknown';
 export const dateText=(p:ProductRef)=>p.date||'Undated';
 export const describe=(p:ProductRef)=>p.name+' · '+dateText(p);
 export const item=(label:string,v:string)=>`<div><dt>${esc(label)}</dt><dd>${esc(v)}</dd></div>`;

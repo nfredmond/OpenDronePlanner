@@ -28,6 +28,12 @@ The two [Iuvanum runs](#mini-4-pro-positions-with-and-without-control) used the 
 
 All 36 photos reported zero horizontal speed at exposure. Their whole-second intervals ranged from 6 to 37 seconds with a median of 8 seconds. They cannot establish the camera's sustained interval on a moving flight.
 
+### Coordinate reference checks
+
+Synthetic tests used ETRS89 and WGS 84 maps in the same UTM zone. At 1,366, 390 and 320 pixels the browser showed the two codes and grid names, a different realization and epoch, and a separate height conflict. The map import refused the mismatched copied reference. After clearing those details, each saved map retained its embedded EPSG code and original SHA-256. The register stayed unchanged. No checkpoints or private comparisons were recorded.
+
+API tests also covered a simulated engine download with a mismatched reference, two unknown heights, a different local benchmark and known feet versus meters. The first three cases blocked the affected operation. The last converted a synthetic 60 ft surface cell to 18.288 m before computing the height difference.
+
 ### Windows moves between drives
 
 Two separate Windows volumes held a synthetic 53-photo capture and its record. With the engine disconnected, the authenticated API moved the capture between volumes, deleted and restored it at the destination, then moved it back. All 54 hashes matched at each check. The same sequence preserved a read-only original without leaving a hidden copy. Two further trials with existing `.odp-moving` and `.odp-moved` data stopped before changing the earlier files. Automated tests also simulated a failed destination check, failed rollback and incomplete cleanup.

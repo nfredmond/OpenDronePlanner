@@ -13,7 +13,7 @@ export async function mapJob<T>(api:Api,action:string,body:unknown){
 }
 
 export function importDialog(api:Api,projects:Project[],cid:string,done:(id:string,product:string)=>void,
-                             frame?:Frame,cache?:Cache,provided?:File){
+                             frame?:Frame,cache?:Cache,provided?:File,sourceMap?:string){
  const dialog=document.createElement('dialog');
  dialog.className='studio map-dialog';dialog.setAttribute('aria-label','Open a map product');
  document.body.append(dialog);
@@ -40,13 +40,15 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
  <label>Flight date<input type="date" id="mi-date"></label></div>
  <p id="mi-hint" class="hint"></p>
  <details id="mi-frame"><summary>Datum, epoch and elevation units</summary>
- <small>Horizontal grid and units come from the GeoTIFF. Use the same realization and epoch as your control record. Leave unknown heights unresolved.</small>
- ${frame?`<button id="mi-match">Use this capture’s reference details</button>`:''}
- <div id="mi-fields">${frameFields('mi',undefined,true)}</div></details>
+ <small>Grid and horizontal units come from the GeoTIFF. Enter only details verified for this map. Leave unknown heights unresolved.</small>
+ ${frame?`<div id="mi-reuse"><button id="mi-match">Copy reference details · EPSG:${esc(frame.epsg)}</button>
+ <small>From ${sourceMap?'the map “'+esc(sourceMap)+'”':'the survey register'}. Verify the datum, epoch and heights before reusing them.</small></div>`:''}
+ <div id="mi-fields">${frameFields('mi',undefined,true)}</div>
+ ${frame?'<button id="mi-clear" hidden>Clear copied details</button>':''}</details>
  <p id="mi-message" role="status"></p><progress hidden id="mi-progress" value="0" max="1"></progress>
  <div class="studio-actions"><button id="mi-import" class="primary">${icon('open')}${fromRun?'Save and open':'Open in Analyze'}</button>
  <button id="mi-cancel">Cancel</button></div>`;
- let file=provided,pending=false,cancel=false;
+ let file=provided,pending=false,cancel=false,expected:number|undefined;
  const say=(text:string,error=false)=>{
    $('mi-message').textContent=text;$('mi-message').classList.toggle('caution',error);
  };
@@ -58,8 +60,17 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
    'RGB or grayscale map. For elevations, add a DSM or DTM to the same capture.';
    if(surface)$<HTMLDetailsElement>('mi-frame').open=true;
  };
+ function clearDetails(){
+   expected=undefined;
+   $('mi-fields').innerHTML=frameFields('mi',undefined,true);
+   if($('mi-clear'))$('mi-clear').hidden=true;
+ }
  function selectFile(f?:File){
-   if(!f)return;
+   if(!f||pending)return;
+   if(file&&f!==file){
+     clearDetails();
+     say('File changed. Confirm this map’s own reference details.');
+   }
    file=f;$('mi-filename').textContent=f.name+' · '+humanSize(f.size);
    $<HTMLInputElement>('mi-name').value=f.name.replace(/\.tiff?$/i,'').slice(0,120);
    const match=/(?:^|[_ -])(dtm|dsm|plan)(?:\.|[_ -])/i.exec(f.name);
@@ -72,11 +83,19 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
    $('mi-drop').ondrop=e=>{e.preventDefault();e.stopPropagation();selectFile(e.dataTransfer?.files[0]);};
  }
  if(frame){
-   $('mi-match').onclick=()=>{$('mi-fields').innerHTML=frameFields('mi',frame,true);say('Verify that these references also describe this product. No coordinate conversion is applied.');};
+   $('mi-match').onclick=()=>{
+     expected=frame.epsg;
+     $('mi-fields').innerHTML=frameFields('mi',frame,true);
+     $('mi-clear').hidden=false;
+     say('The embedded grid must match EPSG:'+expected+'. No coordinate conversion is applied.');
+   };
+   $('mi-clear').onclick=()=>{
+     clearDetails();say('Copied details cleared. Enter the map’s own reference or leave it unknown.');
+   };
  }
  $('mi-capture').onchange=()=>{
-   if($('mi-match'))$('mi-match').hidden=val('mi-capture')!==cid;
-   $('mi-fields').innerHTML=frameFields('mi',undefined,true);
+   if($('mi-reuse'))$('mi-reuse').hidden=val('mi-capture')!==cid;
+   clearDetails();
    say('Capture changed. Confirm this product’s own reference details.');
  };
  $('mi-close').onclick=$('mi-cancel').onclick=()=>{if(pending){cancel=true;say('Stopping after this chunk…');}else dialog.close();};
@@ -96,7 +115,7 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
      if(busy&&file)$<HTMLButtonElement>('mi-cancel').disabled=false;
    };
    let id=val('mi-capture'),upload='';
-   const body={name:val('mi-name'),kind:val('mi-kind'),date:val('mi-date'),frame:readFrame('mi',true)};
+   const body={name:val('mi-name'),kind:val('mi-kind'),date:val('mi-date'),frame:{...readFrame('mi',true),epsg:expected}};
    try{
      cancel=false;lock(true);
      if(!id){
@@ -130,7 +149,9 @@ export function importDialog(api:Api,projects:Project[],cid:string,done:(id:stri
      dialog.close();done(id,p.id);
    }catch(e){
      if(upload)await api('processing/maps/cancel',{id,upload}).catch(()=>{});
+     if(expected)$<HTMLDetailsElement>('mi-frame').open=true;
      say(e instanceof Error?e.message:String(e),true);
+     $('mi-message').scrollIntoView({block:'nearest'});
    }finally{lock(false);}
  };
  update();selectFile(provided);dialog.showModal();

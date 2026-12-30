@@ -164,6 +164,10 @@ Methods are `rtk`, `ppk`, `total-station`, `static`, `survey-record` and `exampl
 
 Routes below use `/api/processing/maps/` and POST. Except for `example` and `backgrounds`, include the capture `id`. Use `product` for the active map's ID. Send the current map `revision` with edits, review and delivery.
 
+For `begin` or `cache`, an optional `frame.epsg` is a required match against the embedded GeoTIFF code when supplied. Include it when reusing reference details. A mismatch stops the import before a snapshot is saved. The app never assigns a different grid to the raster.
+
+When a register exists, `read` includes its `crsName` and `frameIssues`. The latter maps product IDs to the conflicting fields among `epsg`, `unit`, `realization`, `epoch`, `vertical`, `verticalName`, `geoid` and `zUnit`. Elevation fields are checked only for surfaces. Two known elevation units can differ because each is converted to meters. Plans and comparison copies are excluded. The absence of a conflict does not establish an independent survey, valid coverage or a successful check. No checkpoint coordinates are included in this summary.
+
 | Route | Request and result |
 |---|---|
 | `example` | `{}` creates the labeled synthetic yard. Returns capture `id` and primary `product`. |
