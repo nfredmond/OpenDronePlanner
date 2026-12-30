@@ -9,6 +9,8 @@ This beta adds the work between a reconstruction and a client delivery. You can 
 These changes are in the source build. The published beta.2 installers predate them.
 
 - **Capture recovery.** Delete moves a capture out of the library. Restore brings it back. Erase is permanent. Check the folder, dates and ID before confirming. An interrupted erase stays visible for retry. The app checks for active and shared engine tasks before removing copies.
+- **Photo spacing.** Compare planned photo locations with nearby recorded positions and check estimated views of each target. A warning explains whole-second camera times. With a supported Phantom 4 RTK log, compare the recorded exposure intervals for the same photos.
+- **Moving captures.** The app checks the new copy before removing the old one. It preserves files from earlier interrupted moves and warns if cleanup could not finish.
 - **Processing.** The mesh step now respects the selected CPU budget on machines where Docker can see many more processors. Reconnecting keeps the running engine's budget. Restart the engine after active work finishes to apply the change.
 - **Measurements.** Volume results show the main quantity first. A height-error scenario is optional. Change explains how to try a threshold on the practice site. The Checks tool points out missing observations.
 - **Reports and maps.** Nearby observation numbers can move apart without moving their outlines. Delivery includes only the reviewed selection.

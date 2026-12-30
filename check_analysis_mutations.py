@@ -11,6 +11,7 @@ REPEAT = 'test_repeat_maps.RepeatTests.'
 CAMERA = 'test_camera_positions.PositionTests.'
 VIEWER = 'test_client_viewer.ViewerTests.'
 SPACING = 'test_capture_spacing.CameraReview.'
+TIMING = 'test_exposure_log.TimingTests.'
 
 
 def group(file, baseline, cases):
@@ -52,6 +53,20 @@ if __name__ == '__main__':
              SPACING+'test_plan_locations_are_nearest_not_assigned_exposures'),
             ('bridge over transit legs in planned spacing', "if j == i + 1]", "if j > i]",
              SPACING+'test_repeated_fixes_and_transit_breaks'),
+        ]),
+        *group('exposure_log.py', 'test_exposure_log', [
+            ('ignore changed timestamp log', "hashlib.sha256(data).hexdigest()!=entry['sha256']", 'False',
+             'test_exposure_log.LogAPI.test_review_requires_current_selection_and_unchanged_sidecar'),
+            ('bridge omitted exposure', 'if b != a + 1:', 'if False:',
+             TIMING+'test_gap_does_not_bridge_an_excluded_or_missing_image'),
+            ('use camera time as precise event time', 'seconds=typical,cameraSeconds', 'seconds=median(camera),cameraSeconds',
+             TIMING+'test_whole_seconds_and_event_intervals_remain_distinct'),
+            ('accept the wrong flight', 'GEOD.inv(*xy,row.lon,row.lat)[2] > .05', 'False',
+             TIMING+'test_wrong_camera_flight_or_record_fails_closed'),
+            ('ignore event clock drift', 'max(shifts)-min(shifts) > 1.1', 'False',
+             TIMING+'test_wrong_camera_flight_or_record_fails_closed'),
+            ('ignore declared camera timezone', '(120 if offset else 15*3600)', '(15*3600)',
+             TIMING+'test_declared_zone_must_agree_and_photo_clock_cannot_run_backwards'),
         ]),
         *group('survey.py', 'test_survey', [
             ('lose first headerless point', "header = ['Point name',*axes,'Elevation','Code'][:width]",

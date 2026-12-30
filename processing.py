@@ -31,7 +31,7 @@ import survey
 
 IMAGES={'.jpg','.jpeg','.png','.tif','.tiff','.dng'}
 VIDEOS={'.mp4','.mov','.lrv','.ts'}
-SIDECARS={'.srt','.txt','.csv','.json','.geojson','.kml','.kmz','.pdf'}
+SIDECARS={'.srt','.mrk','.txt','.csv','.json','.geojson','.kml','.kmz','.pdf'}
 PRESETS={
  'preview':{'name':'Quick preview','options':{'fast-orthophoto':True,'feature-quality':'low','pc-quality':'low','orthophoto-resolution':10}},
  'survey':{'name':'Map and elevation','options':{'dsm':True,'dtm':True,'pc-classify':True,'orthophoto-resolution':3,'dem-resolution':5}},

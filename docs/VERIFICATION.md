@@ -6,6 +6,34 @@ The 2.1 beta checks come first. The 2.0 record follows.
 
 These checks used local source builds, temporary data folders and synthetic files or identified public samples. They do not cover a new installer or a new flight.
 
+### Phantom 4 RTK exposure timing
+
+The [EuroSDR RPAS benchmark](https://doi.org/10.5281/zenodo.10059050) by Mills and colleagues (2023, CC BY 4.0) includes three Phantom 4 RTK sequences from Wards Hill Quarry on 25 August 2021. The timing check used all 500 JPEGs and the three matching MRK files, including tilted images. This selection differs from the reconstruction.
+
+| Sequence | Matched photos | Adjacent pairs | GPS event median | EXIF median |
+|---|---:|---:|---:|---:|
+| 100_0004 | 430 | 429 | 2.498048 s | 2 s |
+| 100_0005 | 38 | 37 | 2.499907 s | 3 s |
+| 100_0006 | 32 | 31 | 2.497897 s | 2 s |
+
+All photo timestamps had whole-second precision. Independent differences of consecutive log times reproduced all three medians. The first sequence gave a median horizontal speed of 4.305 m/s from photo positions and event times. The paired horizontal positions agreed within 4 mm. Both files can share the same positioning error. This verifies pairing on one camera layout only.
+
+After a local upload timeout, reselecting the originals resumed the import. An independent readback matched all 503 source hashes. Each comparison left the capture unchanged. The browser pass checked all three logs at 1,366, 390 and 320 pixels without overflow, external requests or script errors. Both Letter and A4 field guides printed to 12 pages with a footer on each. The photo review page was inspected in both sizes.
+
+The timing build passed 216 tests on Windows with one bundle symlink skip and the same three unavailable modules listed below. Linux passed 240 and skipped the Windows open-file test. All four mutation suites caught 151 deliberate faults and retained 30 unchanged controls. The production frontend built successfully.
+
+### Mini 4 Pro planning assumptions
+
+The two [Iuvanum runs](#mini-4-pro-positions-with-and-without-control) used the same 36 downward 8,064 × 6,048 photos. Back-projecting opposite image corners through each fitted Brown camera model gave diagonal angles of 86.31° and 85.64°. The Mini 4 Pro planning preset uses 82.1°. At a hypothetical 60 m above level ground, the fitted models give centerline footprint depths of 67.3 m and 66.6 m, compared with 62.7 m in the preset. These estimates depend on the fitted models and the scene. The preset is unchanged.
+
+All 36 photos reported zero horizontal speed at exposure. Their whole-second intervals ranged from 6 to 37 seconds with a median of 8 seconds. They cannot establish the camera's sustained interval on a moving flight.
+
+### Windows moves between drives
+
+Two separate Windows volumes held a synthetic 53-photo capture and its record. With the engine disconnected, the authenticated API moved the capture between volumes, deleted and restored it at the destination, then moved it back. All 54 hashes matched at each check. The same sequence preserved a read-only original without leaving a hidden copy. Two further trials with existing `.odp-moving` and `.odp-moved` data stopped before changing the earlier files. Automated tests also simulated a failed destination check, failed rollback and incomplete cleanup.
+
+An offscreen Qt test selected a folder through the desktop dialog and created a capture there. The Windows shell dialog and physically disconnecting a drive still need hands-on checks.
+
 ### Capture recovery
 
 At `c6a48bd`, 188 tests passed on Windows and the macOS bundle symlink check was skipped. Three modules could not load in that environment because PyQt6, D-Bus and fcntl were unavailable. Linux passed 212 tests including those modules and skipped the Windows-only open-file test. All four mutation suites passed with surviving controls. The frontend build passed.

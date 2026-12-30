@@ -1,6 +1,7 @@
 /** Explore recorded camera centers. Only explicit assumptions produce a footprint. */
 import L from 'leaflet';
 import {captureBackground} from './background_maps';
+import {bindTiming,timingPanel} from './exposure_log';
 import {icon} from './icons';
 import {$,count,esc,numberText,options,val,type Api,type XY} from './workspace';
 import './capture_spacing.css';
@@ -18,7 +19,8 @@ type Model={bounds:[number,number,number,number];width:number;depth:number;cmPer
  diagonal:number;png:string;footprints:{name:string;corners:XY[]}[]};
 type Review={choices:Group[];skipped:Counts;group:string;names:string[];relative:[number,number,number]|null;
  eligible:number;decoded:number;unusable:Counts;tied:number;unknownTime:number;sessions:number;timed:number;
- located:number;seconds:number|null;meters:number|null;flagged:number;gaps:Gap[];model?:Model;comparison?:Comparison};
+ located:number;seconds:number|null;wholeSeconds:number;meanSeconds:number|null;
+ meters:number|null;flagged:number;gaps:Gap[];model?:Model;comparison?:Comparison};
 const reasons:Record<string,string>={duplicate:'byte duplicates',warnings:'file warnings',pairedRaw:'paired RAW files',
  excluded:'manually excluded',angles:'unknown camera angles',position:'no mapped position',
  orientation:'unknown size or rotated',oblique:'tilted'};
@@ -42,6 +44,7 @@ function inside(point:L.Point,ring:L.Point[]){
 export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
  const host=$('spacing-review'),jump=$('spacing-jump');
  const records=new Map(c.files.filter(f=>f.kind==='photo').map(f=>[f.name,f]));
+ const logs=c.files.filter(f=>f.kind==='sidecar'&&/\.mrk$/i.test(f.name)).map(f=>f.name).sort();
  const points=c.mission?.points;
  const planned=Array.isArray(points)?points.filter(p=>p?.action==='takePhoto').length:0;
  const targets=(Array.isArray(c.mission?.targets)?c.mission.targets:[]).map((t,i)=>({
@@ -252,15 +255,20 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
    }
    selected=choice.key;
    const positions=review.names.filter(n=>locatable(records.get(n)?.gps)).length;
+   const onlyWhole=review.wholeSeconds===choice.count&&review.seconds!=null;
+   const interval=onlyWhole?numberText(review.seconds,Number.isInteger(review.seconds)?0:1)+' s':fmt(review.seconds,'s');
    const h=review.relative,missing=describe(review.unusable);
    host.innerHTML=`<div class="spacing-tools"><div><h2>Photo spacing</h2><p>Compare consecutive exposures and inspect possible gaps.</p></div>
       <select id="spacing-group" aria-label="Camera and image size">${options(review.choices.map((g,i)=>
        [g.key,(review.choices.length>1?i+1+'. ':'')+g.name+' ('+g.count+')']),selected)}</select></div>
      <div class="spacing-stats">
-      ${metric(fmt(review.seconds,'s'),'Median interval · '+review.timed+' pairs')}
+      ${metric(interval,'Photo clock median · '+count(review.timed,'pair'))}
       ${metric(fmt(review.meters,'m'),'Median spacing · '+review.located+' pairs')}
       ${metric(String(review.flagged),'Pairs to inspect')}
       ${metric(positions+' / '+choice.count,'Camera positions')}</div>
+     ${review.wholeSeconds?`<p>${count(review.wholeSeconds,'timestamp')} at whole seconds only. Rounding can shift the median.
+       ${review.meanSeconds!=null?'Mean interval including pauses · '+fmt(review.meanSeconds,'s')+'.':''}</p>`:''}
+     ${timingPanel(logs)}
      ${c.mission?planned&&positions?`<details id="spacing-comparison"><summary>Compare ${planned} planned photo ${planned===1?'position':'positions'}</summary>
        <p>Find the nearest photo GPS position in this group for each photo waypoint. The same photo can appear more than once.
        This cannot confirm which shots fired.</p>
@@ -302,6 +310,7 @@ export function mountSpacing(c:Capture,api:Api,inspect:(name:string)=>void){
        ${missing?'Outside the model · '+missing+'. ':''}Untagged and tilted frames may still be useful for reconstruction.</p>
      </details>`;
    $('spacing-group').onchange=()=>{estimate=undefined;selected=val('spacing-group');void refresh();};
+   bindTiming(api,body(),inspectButton);
    if(positions)drawPositions(review);
    if($('compare-positions'))$('compare-positions').onclick=()=>void compare();
    if(review.eligible){

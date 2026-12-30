@@ -75,6 +75,7 @@ These historical WebODM views use [Piero Toffanin’s public Brighton Beach phot
 
 - Import photos, videos and matching SRT telemetry, ground control and field records by dropping files or selecting a folder. ODP copies originals, records SHA-256 checksums, and displays readable photo positions.
 - Link a capture to the current plan or start without one. Run full photo checks. Inspect timestamps, duplicate bytes, repeated RAW and JPEG exposures, camera spacing and optional level-ground coverage. Exclude a photo with a reason and keep its original.
+- Compare planned photo waypoints with recorded positions. Check for whole-second camera times or compare consecutive exposures with a matching [Phantom 4 RTK log](docs/PROCESSING.md#check-the-photo-clock).
 - Separate controls, withheld checks and other references. Find likely checkerboards by image contrast, inspect the centers yourself, and export a guided control file. This processing path is experimental.
 - Choose embedded camera positions, a supplied geolocation file or supported corrected camera records. Preserve each submission’s inputs and options.
 - Choose quick preview, map/elevation, detailed model or multispectral presets. Search and edit all options advertised by the running engine.

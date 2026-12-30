@@ -12,9 +12,11 @@ On 29 December 2026, the Windows browser pass covered capture recovery, a two-da
 
 The pinned CPU engine confirmed removal of canceled and completed tasks on a disposable public sample. A simulated lost confirmation after a real removal left the local originals restorable. The same trial exposed a mesh slowdown on low CPU budgets. See [live removal and CPU limits](VERIFICATION.md#live-removal-and-cpu-limits).
 
+Two Windows volumes passed synthetic moves and recovery. Three public Phantom 4 RTK sequences exposed whole-second photo clock rounding. See the [timing comparison](VERIFICATION.md#phantom-4-rtk-exposure-timing) and [Mini 4 Pro model check](VERIFICATION.md#mini-4-pro-planning-assumptions).
+
 ## Before a stable 2.1
 
-1. Try the native Windows folder picker and a capture on a second drive. Confirm the library reconnects after the drive returns.
+1. Try the native Windows shell folder picker. Confirm the library reconnects after physically removing and returning an idle removable drive.
 2. Fly a small Mini 4 Pro site. Compare the planned interval, spacing and coverage with the saved photos.
 3. Collect beta reports from each platform, including a reconstruction on macOS.
 4. Tag the release. Inspect all four launch records and screenshots, then compare checksums before publishing the draft.

@@ -8,6 +8,7 @@
 | Place and identify targets | Numbered vector checkerboards, tiled or full-size PDFs and a blank field register | Check physical scale and placement. Print visibility is site-specific. |
 | Use a phone | Standalone visit logger, scatter plot, cumulative means, return visits and known-point offsets | Scouting only. No raw GNSS processing or automatic promotion to control. |
 | Review an actual capture | Original checksums, full frame checks, RAW pairs, camera tags, positions, date gaps, modeled footprints and exclusion reasons | Timed exposures and assumed coverage do not establish matches. |
+| Check exposure timing | Whole-second warnings and a comparison of adjacent photo and GPS event intervals | Experimental log support covers the tested Phantom 4 RTK MRK layout. It does not correct camera positions. |
 | Bring corrected positions | Mapped survey records, headerless controller layouts, explicit units, named height references, return comparison and per-image overrides | File exchange only. No live receiver driver, network correction subscription, geoid conversion or PPK solver. |
 | Mark a control | Original photo windows, checkerboard search, crossing refinement and skipped marks | The operator identifies each target. Guided control and the Autel XT705 adapter remain experimental. |
 | Reconstruct | Local WebODM and ODX with CPU or supported CUDA stages, selectable settings, logs and results | Docker is separate. See [verified samples](VERIFICATION.md). |

@@ -37,6 +37,14 @@ Open **Process → Without a plan** for existing imagery or **From current plan*
 - Run the full photo check. A thumbnail or readable EXIF can survive a damaged image. Review missing positions, unreadable frames, suspected duplicates, RAW/JPEG pairs, camera changes, outliers and low texture. Inspect sharpness at full detail. Exclude a bad frame with a reason. Restore it when resolved. A checksum only identifies the bytes.
 - Use **Photo spacing** to inspect time and distance breaks in each camera group. Choose an explicit height **above ground** and diagonal field of view to model footprints from eligible near-nadir photos. Click an area to see possible views and inspect originals. Camera offsets, yaw, tree cover, terrain and actual optics can all change coverage. The display cannot establish image matches or usable overlap.
 
+### Check the photo clock
+
+Look for the whole-second warning under **Media → Photo spacing**. If a camera writes only whole seconds, a steady 2.5-second interval can appear as alternating 2- and 3-second gaps. Either value can be the median. The mean includes pauses and turns. Inspect the images on both sides of a gap before deciding to refly.
+
+For an original **Phantom 4 RTK** sequence, copy the matching `_Timestamp.MRK` file with the JPEGs. Choose the camera group, open **Check exposure timing**, select the log with the same filename prefix and choose **Check timing**. This experimental check uses the layout of the [Wards Hill Quarry sample](VERIFICATION.md#phantom-4-rtk-exposure-timing). It needs no connection to a receiver. Mini 4 Pro photos can use the regular spacing review without a log.
+
+Compare the two medians for the same adjacent exposures. A missing or excluded photo breaks the sequence. The speed estimate uses the direct distance between recorded positions, so turns can make it low. Check unmatched numbers, raw RTK flags and long gaps against the originals. A match means the two records agree. It cannot establish a fixed solution or ground accuracy. The log stays in the capture and does not change the reconstruction.
+
 ### Comparison with the flight plan
 
 Use **From current plan** when creating the capture. In **Media → Photo spacing**, choose the camera group and expand **Compare planned photo positions**. Select **Compare positions**. The app uses the plan saved with this capture, including its original waypoint numbers. Timer-only plans have no explicit photo locations to compare.

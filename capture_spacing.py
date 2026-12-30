@@ -123,12 +123,14 @@ def valid_frames(c):
 
 def spacing(frames):
     buckets = defaultdict(lambda: defaultdict(list))
-    unknown = 0
+    unknown = whole_seconds = 0
     for f in frames:
         stamp = camera_time(f)
         if stamp is None:
             unknown += 1
         else:
+            if not f.get('subsecond'):
+                whole_seconds += 1
             buckets[stamp.date(), f.get('timeOffset') or ''][stamp].append(f)
     pairs, tied = [], 0
     for times in buckets.values():
@@ -163,6 +165,7 @@ def spacing(frames):
     heights = [f['telemetry']['RelativeAltitude'] for f in frames
                if 'RelativeAltitude' in f.get('telemetry', {})]
     return dict(tied=tied, unknownTime=unknown, sessions=len(buckets), timed=timed, located=located,
+                wholeSeconds=whole_seconds, meanSeconds=sum(p['seconds'] for p in pairs)/timed if timed else None,
                 seconds=seconds, meters=meters, flagged=len(flagged), gaps=flagged[:100],
                 relative=[min(heights), max(heights), len(heights)] if heights else None)
 

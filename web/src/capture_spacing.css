@@ -6,6 +6,11 @@
 #spacing-review>details{padding:12px 0 0;border-top:1px solid #dae6e9;margin-top:12px}
 #spacing-review summary{cursor:pointer;font-weight:620;color:#124859}
 #spacing-review .spacing-alerts summary{color:#91411b}
+#exposure-timing[open]{padding-bottom:8px}
+#exposure-timing .spacing-tools{justify-content:start}
+#exposure-result{overflow-wrap:anywhere;font-size:12px}
+#exposure-result .event-note{color:#894313;background:#fff5e4;border-left:3px solid #d19c47;padding:7px 10px}
+#exposure-result .spacing-stats>div{background:#e6f4ef}
 #spacing-review select{font-size:12px;max-width:min(100%,385px);min-width:0;text-overflow:ellipsis}
 #spacing-review #capture-map{height:clamp(310px,42vh,520px);border-radius:6px;cursor:crosshair;background-color:#ecf2f4}
 #spacing-review .spacing-label{color:#19324b;font-size:10px;font-weight:700;line-height:1.1;padding:3px 4px}

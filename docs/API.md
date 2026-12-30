@@ -79,6 +79,7 @@ All paths below start with `/api/processing/`. All calls require authentication.
 | `thumbnail` and `inspect-photo` | `{id, name, window?}` returns JPEG pixels for review. For inspection, use integer `[left, top, right, bottom]` edges in the orientation-corrected image. Use `field/photo` for control. |
 | `photo-review` | `{id, name, sha256, reviewRevision?, action, reason?}`. Use `exclude` with a reason or `include` to restore. Remove active control marks before exclusion. Preserve the returned selection revision. |
 | `spacing` | `{id, files, reviewRevision?, group?, model?, comparePlan?}`. Supply the total file count, including sidecars. Choose a returned camera group key. Optional `model: {agl, diagonal}` uses assumed height above ground in meters and diagonal field of view in degrees for a level-ground preview. Set `comparePlan: true` to compare the selected group's GPS positions with the capture's saved photo waypoints. |
+| `exposure-log` | `{id, files, reviewRevision?, group?, file}`. Use the same selection as `spacing` and the exact filename of an imported Phantom 4 RTK timestamp log. Read-only and experimental. |
 | `find-targets` | `{id, photo, targetPx, window?}` or `{id, product, revision, targetPx, window?}`. Estimate a 10 to 500 pixel checkerboard. Returns up to 24 `candidates` with a navigation center and JPEG thumbnail. `clearerCount` gives the number of cleaner patterns at the start of the list. `limited` indicates the final list was truncated. No survey register is required. The search neither assigns identities nor records marks. |
 | GET `status` | Ready state, CPU/CUDA mode, threads, presets, `storage` folders with their state and free bytes, and `engineSpace` for the drive that holds Docker's data. A null `engineSpace` means unknown. |
 | `start` and `stop` | `{mode, threads}` with `cpu` or `cuda`, or `{}` to stop. Both return jobs. Active work prevents shutdown. |
@@ -116,6 +117,19 @@ Permanent erase normally removes engine copies first. Both `erase` and `control`
 - `rows` lists each photo waypoint by one-based route number, farthest first. Each row gives the planned `position`, closest photo `name`, distance `meters` and number of waypoints using that same nearest photo (`uses`). Ties use the first filename in lexical order. `medianM` is the median nearest distance.
 - `positioned` counts geotagged photos, `positions` counts distinct coordinate pairs and `distinct` counts filenames selected at least once. One photo can be closest to several waypoints. This is a proximity review, with no assignment of actual exposures.
 - `spacingM` and `pairs` describe consecutive photo waypoints. A transit waypoint breaks the sequence. Top-level `meters` and `located` describe consecutive recorded photos with positions and comparable timestamps. A median with no pairs is null.
+
+### Exposure timing
+
+In `spacing`, `wholeSeconds` counts readable timestamps without a subsecond tag. `seconds` and `meanSeconds` are the median and arithmetic mean of comparable photo intervals, including pauses. Tied times break the sequence. Both values are null without a timed pair.
+
+`exposure-log` checks a tab-separated ASCII sidecar up to 4 MiB against its recorded size and SHA-256. The supported layout is the Phantom 4 RTK (`FC6310R`) format in the [EuroSDR benchmark](https://doi.org/10.5281/zenodo.10059050). For example, `100_0004_Timestamp.MRK` pairs with `100_0004_0001.JPG` by prefix and exposure number. The selected group uses the exclusions and file warnings from `spacing`. Run a photo check first. The comparison reads saved photo metadata and rechecks only the log bytes.
+
+- Event numbers and GPS week plus seconds must increase. Paired records must agree on the raw RTK flag and be within 0.05 m horizontally and 0.05 m in recorded height. These are file-pairing tolerances. Shared errors can be much larger.
+- The photo clock may repeat but cannot run backward. Log minus photo time may vary by up to 1.1 s. Allow up to 15 hours of absolute difference with an unknown camera time zone, or two minutes after applying a consistent declared offset. This allows for different clock conventions. The app uses elapsed GPS time and does not set a UTC timestamp.
+- `photos` counts selected JPEGs with the prefix. `matched` counts their matches among `events`. `pairs` requires consecutive matched numbers. The medians `seconds` (log), `cameraSeconds` (photo clock) and `speedMps` (horizontal geodesic distance divided by log interval) are null without such a pair. `wholeSeconds` and `flags` describe the matched photos.
+- `withoutPhoto` and `withoutEvent` count unmatched entries. `missingPhotos` and `missingEvents` show up to five examples each. `absent` counts numbers missing from both records between the first and last observed numbers. With at least four pairs, `alertCount` counts log intervals at least 1.8 times the median. `alerts` lists the longest 100 at most.
+
+No log coordinates, corrections or antenna offsets are applied. The MRK stays out of engine inputs.
 
 ### Reconstruction inputs
 
