@@ -18,6 +18,8 @@ MAX_SPOTS = 40
 
 
 def minimum(body):
+    if not isinstance(body, dict):
+        raise ValueError('Provide the review settings as an object.')
     value = body.get('minimum', 3)
     if type(value) is not int or not 1 <= value <= 20:
         raise ValueError('Choose a whole number from 1 to 20 for the minimum views.')
@@ -26,6 +28,8 @@ def minimum(body):
 
 def site(mission):
     """Use exactly the planar union and exclusions used by the grid generator."""
+    if not isinstance(mission, dict):
+        raise ValueError('Choose a flight plan to check an area.')
     shapes = mission.get('shapes')
     if not isinstance(shapes, list) or not shapes:
         raise ValueError('Draw a survey boundary or corridor to check an area.')
@@ -43,15 +47,11 @@ def site(mission):
 
 
 def positions(frames):
-    """Count an identical camera center once. Its concentric circles are nested."""
-    unique = {}
+    """Count repeated camera centers the same way as the planned target pins."""
     for x, y, radius, label in frames:
         if not all(math.isfinite(v) for v in (x, y, radius)) or radius <= 0 or math.hypot(x, y) > 100000:
             raise ValueError('A camera is too far from this site. Check the plan and photo positions.')
-        previous = unique.get((x, y))
-        if previous is None or radius > previous[2]:
-            unique[x, y] = [x, y, radius, label]
-    return list(unique.values())
+    return acquisition.distinct_centers(frames)
 
 
 class Grid:
@@ -79,6 +79,18 @@ class Grid:
             # A long thin corridor or tiny island must not quietly disappear.
             if inside.sum() < 16 or abs(inside.sum()*self.cell**2 - part.area) > .05*part.area:
                 raise ValueError('This site has features too small for this grid. Review a smaller area separately.')
+            # A long narrow arm can disappear without materially changing the
+            # total area. Check each component independently, including holes.
+            # Every half-cell of boundary must have an interior sample in its
+            # cell or one of the eight adjacent cells.
+            if part.length / self.cell > 200_000:
+                raise ValueError('This boundary is too detailed. Review a smaller area separately.')
+            edge = shapely.get_coordinates(shapely.segmentize(part.boundary, self.cell / 2))
+            col = np.floor((edge[:, 0] - self.left) / self.cell).astype(int) - cols.start + 1
+            row = np.floor((self.top - edge[:, 1]) / self.cell).astype(int) - rows.start + 1
+            adjacent = np.lib.stride_tricks.sliding_window_view(np.pad(inside, 2), (3, 3))
+            if not adjacent[row, col].any(axis=(1, 2)).all():
+                raise ValueError('Part of this boundary is too narrow for the grid. Review a smaller area separately.')
             self.mask[rows, cols] |= inside
         self.total = int(self.mask.sum())
 
@@ -156,7 +168,8 @@ class Grid:
 
     def compare(self, model, frames, threshold, before=None):
         current, counts = self.layer(frames, threshold, allow_empty=model == 'practice')
-        result = dict(model=model, minimum=threshold, grid=self.describe(), current=current)
+        result = dict(model=model, minimum=threshold, grid=self.describe(), current=current,
+                      mergeM=acquisition.CENTER_TOLERANCE_M)
         if before:
             prior, original = self.layer(before, threshold)
             result.update(baseline=prior, lost=int(((original >= threshold) & (counts < threshold)).sum()),
@@ -181,7 +194,7 @@ def planned_frames(mission, forward):
 
 def plan(body):
     threshold = minimum(body)
-    mission = body['mission']
+    mission = body.get('mission')
     grid, forward = site(mission)
     frames, omitted = planned_frames(mission, forward)
     if not frames:
@@ -192,7 +205,7 @@ def plan(body):
     return result
 
 
-def recorded(mission, frames, width, depth, options):
+def recorded(mission, frames, width, depth, agl, options):
     """A temporary outline is independent of a plan. Never silently substitute one."""
     threshold = minimum(options)
     custom = 'outline' in options
@@ -202,10 +215,27 @@ def recorded(mission, frames, width, depth, options):
         raise ValueError('Choose a linked flight boundary or draw a temporary review area.')
     grid, forward = site(mission)
     before, omitted = ([], 0) if custom else planned_frames(mission, forward)
-    radius = min(width, depth) / 2
-    positions_now = [(*forward(*frame['gps']), radius, frame['name']) for frame in frames]
+    # The smaller half-angle defines a cone inside the whole optical frame.
+    # Bound any rotation away from vertical by the sum of pitch and roll
+    # deviations. This keeps the entire vertical cone inside the tilted frame
+    # even without relying on a particular gimbal rotation order.
+    half_angle = math.atan2(min(width, depth) / 2, agl)
+    positions_now = []
+    reduced = decoded = 0
+    for frame in frames:
+        pose = frame['telemetry']
+        tilt = math.radians(abs(pose['GimbalPitchDegree'] + 90) + abs(pose['GimbalRollDegree']))
+        if tilt >= half_angle:
+            continue
+        radius = agl * math.tan(half_angle - tilt)
+        reduced += int(tilt > 0)
+        decoded += int((frame.get('inspection') or {}).get('state') == 'decoded')
+        positions_now.append((*forward(*frame['gps']), radius, frame['name']))
+    if not positions_now:
+        raise ValueError('No central circle remains after accounting for camera tilt. Check the lens angle.')
     result = grid.compare('photos', positions_now, threshold, before)
     result.update(outline='temporary' if custom else 'linked', omitted=omitted,
+                  reduced=reduced, tiltExcluded=len(frames)-len(positions_now), decoded=decoded,
                   terrain=bool(mission.get('settings', {}).get('terrain')))
     return result
 
@@ -224,7 +254,7 @@ def practice(body):
     import training
     threshold = minimum(body)
     key = body.get('camera', 'mini12')
-    if key not in acquisition.CAMERAS:
+    if not isinstance(key, str) or key not in acquisition.CAMERAS:
         raise ValueError('Choose a practice camera.')
     camera = acquisition.CAMERAS[key]
     height = acquisition.finite(body.get('height', 32), 'Practice height', 15, 100)

@@ -34,6 +34,20 @@ class FieldTests(unittest.TestCase):
         self.assertEqual(review(m)['acquisition']['coverage'],[])
         self.assertRaises(ValueError,review,{**m,'targets':[dict(lon=float('nan'),lat=39,role='control')]})
 
+    def test_repeated_shots_do_not_suppress_target_warning(self):
+        s = {**DEFAULTS, **CAMERAS['mini12'], 'cameraModel': 'mini12'}
+        points = [waypoint([-121,39+delta],s) for delta in (0,.00000001,-.00000001)]
+        points[1]['alt'] = 80
+        m = dict(settings=s,points=points,targets=[dict(lon=-121,lat=39.0003,role='check')])
+        r = review(m)
+        self.assertEqual(r['acquisition']['nadirPhotos'],3)
+        self.assertEqual(r['acquisition']['targetViews'],[1])
+        self.assertEqual(len(r['acquisition']['coverage']),1)
+        self.assertAlmostEqual(r['acquisition']['coverage'][0][2],r['footprint']['height']*2/3)
+        self.assertTrue(any('fewer than three' in w for w in r['warnings']))
+        m['targets'][0]['lat'] = 39
+        self.assertEqual(review(m)['acquisition']['targetViews'],[1])
+
     def test_phone_bias_and_wrap(self):
         v=phone_summary('latitude,longitude\n'+('39,-121\n'*1200))
         self.assertEqual((v['count'],v['distinct'],v['radius95'],v['role']),(1200,1,0,'scouting'))

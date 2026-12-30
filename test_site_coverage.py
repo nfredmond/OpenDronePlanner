@@ -5,7 +5,7 @@ import math
 import unittest
 
 import numpy as np
-from shapely.geometry import box, Point
+from shapely.geometry import box, LineString, Point
 
 import acquisition
 import capture_spacing
@@ -93,6 +93,66 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(int((array<3).sum()), result['current']['below'])
         self.assertEqual(int((array==0).sum()), result['current']['empty'])
 
+    def test_narrow_connected_ground_must_not_disappear(self):
+        m = mission()
+        m['shapes'] = [polygon(0,0,600,600), dict(kind='corridor',coords=[xy(590,300),xy(1600,300)])]
+        m['settings'].update(altitude=100, autoAngle=False, angle=0, corridorWidth=2)
+        g = planner.generate(m)
+        self.assertEqual(len(g['points']), 540)
+        with self.assertRaisesRegex(ValueError, 'too narrow'):
+            coverage.plan(dict(mission=g))
+        # Same issue in an ordinary polygon, including a thin connection
+        # between two fully sampled islands and a diagonal extension.
+        left = box(0,0,600,600)
+        right = box(1000,0,1600,600)
+        with self.assertRaisesRegex(ValueError, 'too narrow'):
+            coverage.Grid(left.union(right).union(box(590,299,1010,301)))
+        with self.assertRaisesRegex(ValueError, 'too narrow'):
+            coverage.Grid(left.union(LineString([(500,502.5),(1599,1601.5)]).buffer(.4)))
+        grid = coverage.Grid(left.union(right).union(box(590,289,1010,311)))
+        self.assertTrue(grid.mask[:, 160].any())
+        with self.assertRaisesRegex(ValueError, 'too small'):
+            coverage.Grid(box(0,0,320,1.4))
+
+    def test_crosshatch_rounding_and_position_tolerance(self):
+        m = mission()
+        m['shapes'] = [polygon(0,0,100,100)]
+        m['settings'].update(altitude=20, autoAngle=False, angle=0, frontOverlap=40,
+                             sideOverlap=40, crosshatch=True)
+        g = planner.generate(m)
+        files = [frame(i, gps=[round(p['lon'],8),round(p['lat'],8)]) for i,p in enumerate(g['points'])]
+        self.assertEqual(len(files),108)
+        result = capture_spacing.review(dict(mission=g,files=files),
+                    dict(files=len(files),model=dict(agl=20,diagonal=82.1),site={}))['site']
+        for layer in ('baseline','current'):
+            self.assertEqual(result[layer]['repeated'],4)
+        self.assertEqual((result['lost'],result['gained']),(0,0))
+        self.assertEqual(len(planner.review(g)['acquisition']['coverage']),104)
+        rows = [(-.001,0,3,1),(.001,0,6,2),(.012,0,3,3),(.021,.009,4,4)]
+        self.assertEqual(coverage.positions(rows), rows[1:])
+        self.assertEqual(result['mergeM'],.01)
+
+    def test_tilt_reduces_vertical_cone(self):
+        shot = frame(0)
+        shot['telemetry']['GimbalPitchDegree'] = -88
+        params = dict(files=1,model=dict(agl=60,diagonal=82.1),
+                      site=dict(minimum=1,outline=polygon(-2.5,-31,5,2)['coords']))
+        def review():
+            return capture_spacing.review(dict(files=[shot]),params)['site']
+        r = review()
+        self.assertEqual(r['current']['empty'],r['grid']['samples'])
+        self.assertEqual(r['reduced'],1)
+        self.assertAlmostEqual(r['current']['views'][0][2],28.73007,places=4)
+        shot['telemetry']['GimbalRollDegree'] = -2
+        self.assertLess(review()['current']['views'][0][2],28)
+        params['model']['diagonal'] = 5
+        with self.assertRaisesRegex(ValueError, 'tilt'):
+            review()
+        files = [shot,frame(1)]
+        r = capture_spacing.review(dict(files=files),params|dict(files=2))['site']
+        self.assertEqual((r['tiltExcluded'],r['ineligible'],r['reduced']),(1,1,0))
+        self.assertEqual(len(r['current']['views']),1)
+
     def test_repeated_positions_and_unresolved_actions(self):
         m = mission()
         pts = m['points']
@@ -167,7 +227,7 @@ class CoverageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 coverage.plan(dict(mission=mission()|dict(shapes=shapes)))
         with self.assertRaisesRegex(ValueError,'too far'):
-            coverage.recorded(mission(), [frame(1,gps=[-122.5,42])], 20, 20, {})
+            coverage.recorded(mission(), [frame(1,gps=[-122.5,42])], 20, 20, 20, {})
         for bad in (0,21,False,1.1,'5'):
             with self.assertRaises(ValueError):
                 coverage.practice(dict(minimum=bad))

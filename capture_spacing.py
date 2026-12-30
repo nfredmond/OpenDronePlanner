@@ -288,10 +288,9 @@ def review(c, body):
     if 'site' in body:
         import site_coverage
         usable, width, depth, scale, agl, diagonal = frame_geometry(frames, body.get('model'))
-        result['site'] = site_coverage.recorded(c.get('mission'), usable, width, depth, body['site'])
+        result['site'] = site_coverage.recorded(c.get('mission'), usable, width, depth, agl, body['site'])
         result['site'].update(agl=agl, diagonal=diagonal, cmPerPixel=scale*100,
-                              ineligible=len(frames)-len(usable),
-                              decoded=sum((f.get('inspection') or {}).get('state') == 'decoded' for f in usable))
+                              ineligible=len(frames)-len(usable)+result['site']['tiltExcluded'])
     elif body.get('model') is not None:
         result['model'] = coverage(frames, body['model'])
     if body.get('comparePlan') is True:

@@ -8,6 +8,8 @@ from statistics import fmean
 from pyproj import Geod
 
 GEOD = Geod(ellps='WGS84')
+# Merge numerical/coordinate-rounding repeats only. This is not a GPS error model.
+CENTER_TOLERANCE_M = .01
 
 
 def optical_model(name, diagonal, width, height, interval):
@@ -86,6 +88,28 @@ def central_frames(m, s, points, fp):
             yield number, .5 * min(fp['width'], fp['height']) * agl / s['altitude'], agl
 
 
+def distinct_centers(frames):
+    """Retain the widest circle per repeated horizontal position, in input order.
+
+    Test neighboring metric buckets so rounding across a bucket boundary is
+    harmless. Process wide circles first and never move their centers or grow
+    groups transitively along a line of nearly coincident points.
+    """
+    buckets = {}
+    tolerance = CENTER_TOLERANCE_M
+    keep = set()
+    for i in sorted(range(len(frames)), key=lambda i: -frames[i][2]):
+        x, y = frames[i][:2]
+        u, v = math.floor(x / tolerance), math.floor(y / tolerance)
+        if any(math.hypot(x-a, y-b) <= tolerance
+               for col in (u-1, u, u+1) for row in (v-1, v, v+1)
+               for a, b in buckets.get((col, row), ())):
+            continue
+        buckets.setdefault((u, v), []).append((x, y))
+        keep.add(i)
+    return [frame for i, frame in enumerate(frames) if i in keep]
+
+
 def estimate(m, s, points, fp):
     targets = m.get('targets', [])
     validate_targets(targets)
@@ -100,10 +124,17 @@ def estimate(m, s, points, fp):
         interval = max(interval, CAMERAS[s['cameraModel']]['interval'])
     # A target inside the inscribed circle stays inside a nadir frame regardless
     # of yaw. Corners outside that circle are deliberately not counted.
+    frames = []
     for number, radius, agl in central_frames(m, s, points, fp):
         p = points[number-1]
         unknown -= 1
         pixels.append(fp['gsd'] * agl / s['altitude'])
+        # Use local metric offsets, including when a plan crosses the date line.
+        bearing, _, distance = GEOD.inv(points[0]['lon'], points[0]['lat'], p['lon'], p['lat'])
+        angle = math.radians(bearing)
+        frames.append((distance * math.sin(angle), distance * math.cos(angle), radius, number))
+    for _, _, radius, number in distinct_centers(frames):
+        p = points[number-1]
         disks.append([p['lon'],p['lat'],radius])
         for i, t in enumerate(targets):
             if GEOD.inv(t['lon'], t['lat'], p['lon'], p['lat'])[2] <= radius:
