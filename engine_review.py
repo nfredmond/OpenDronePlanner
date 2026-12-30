@@ -153,7 +153,7 @@ def messages(values):
 def output_revision(run):
     """Compare private evidence within a transfer. Never add this digest to a saved map."""
     keys=('id','project','task','status','processingTime','restarts','upstreamChanged',
-          'engineRemoved','shotRecord','controlFit','engineReview','control','positions','statistics','imagesCount')
+          'engineRemoved','shotRecord','controlFit','engineReview','control','inputs','positions','statistics','imagesCount')
     snapshot={key:run.get(key) for key in keys}
     if snapshot['controlFit']:
         # Availability of an optional local preview is independent of the engine evidence.
@@ -161,13 +161,13 @@ def output_revision(run):
     return hashlib.sha256(json.dumps(snapshot,sort_keys=True).encode()).digest()
 
 
-def review(run, read_log):
-    """Cache by processing time. The caller also invalidates the record on restart."""
+def review(run, read_log, *, poll=False):
+    """Only automatic polls can reuse a review. Replacement logs can have the same duration."""
     if run.get('status') != 'Completed':
         run.pop('engineReview', None)
         return
     prior = run.get('engineReview')
-    if prior and prior.get('time') == run.get('processingTime'):
+    if poll and prior and prior.get('time') == run.get('processingTime'):
         findings = codes(prior.get('codes'))
     else:
         try:

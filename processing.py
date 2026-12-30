@@ -704,7 +704,11 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
     def refresh(self,cid,*,delivery_run=None,poll=False):
         active=('Queued','Processing','Updating')
         waiting={r['id'] for r in self.read(cid)['runs'] if r['status'] in active}
-        c=self.refresh_runs(cid,delivery_run=delivery_run,poll=poll)
+        try:c=self.refresh_runs(cid,delivery_run=delivery_run,poll=poll)
+        except engine_review.TaskChanged:
+            if not poll or delivery_run is not None:raise
+            # The preflight persisted the invalidation. Send it to the open viewer now.
+            return self.read(cid)
         if any(r['id'] in waiting and r['status'] not in active for r in c['runs']):self.clear_uploads()
         return c
     def clear_uploads(self):
@@ -785,7 +789,8 @@ print('ODP_AUTH:'+json.dumps({'token':api_settings.JWT_ENCODE_HANDLER(p),'sessio
                         if fit is not None:run['controlFit']=fit
                         else:run.pop('controlFit',None)
                 else:run.pop('controlFit',None)
-                engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG))
+                engine_review.review(run,lambda:self.api(self.run_path(c,run)+'output/?line=0',limit=engine_review.MAX_LOG),
+                                     poll=poll)
                 changed |= previous!=(run.get('engineReview'),run.get('controlFit'))
             if changed:self.write(c)
             return c

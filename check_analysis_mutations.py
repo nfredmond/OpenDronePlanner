@@ -94,8 +94,14 @@ if __name__ == '__main__':
         *group('photo_review.py', 'test_photo_review', [
             ('ignore incomplete photo review', "body.get('acceptReadWarnings') is not True",
              "False", PHOTO+'test_readable_header_is_not_a_full_image_check'),
-            ('skip original identity', "if hashlib.file_digest(stream,'sha256').hexdigest()!=record['sha256']:",
-             'if False:', PHOTO+'test_readable_header_is_not_a_full_image_check'),
+        ]),
+        *group('photo_bytes.py', 'test_control_photos.PhotoTests', [
+            ('skip original identity', "digest.hexdigest()!=record['sha256']", 'False',
+             'test_control_photos.PhotoTests.test_pixels_are_decoded_from_the_verified_bytes_for_overview_and_window'),
+            ('decode a second copy', 'yield snapshot', "with path.open('rb') as fresh:yield fresh",
+             'test_control_photos.PhotoTests.test_pixels_are_decoded_from_the_verified_bytes_for_overview_and_window'),
+            ('skip temporary storage reserve', 'if size+MARGIN>free_bytes(Path(tempfile.gettempdir())):',
+             'if False:', 'test_control_photos.PhotoTests.test_private_spool_closes_and_rejects_insufficient_space'),
         ]),
         *group('camera_positions.py', 'test_camera_positions', [
             ('halve horizontal camera uncertainty', "h = 2 * max(", "h = max(",

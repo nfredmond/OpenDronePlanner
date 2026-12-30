@@ -135,6 +135,8 @@ This is a private, read-only review of one run. It uses the original files and t
 
 The review works offline once the app saves a matching control result. For an older run, connect to the engine and choose **Refresh status** before removing its engine copy. If a photo cannot be verified, restore the original file. A missing or damaged local review can be rebuilt from the engine while that task is available.
 
+An interrupted status check closes the open photo. Check the run in **Results** before reopening it. To review a photo larger than 64 MiB, keep space for a temporary copy plus 1 GiB free on the system temporary drive. The app releases the copy when it finishes reading the image.
+
 The engine does not identify every observation it kept in the fit. Even a close fit can coexist with errors on the map. At [Wards Hill](VERIFICATION.md#wards-hill-quarry), the seven controls fit within 1 mm horizontal RMSE in the reconstruction. Positions read from the finished orthomosaic at those same controls differed by about 5 cm. The coordinate transformation also had a larger stated uncertainty.
 
 Check withheld points in **Analyze → Checks** using compatible horizontal and height references. Keep the **Private record** with the original images. The fit table names photos. A new saved map carries any control warning into the reviewed handoff without including that table.
@@ -151,7 +153,7 @@ If **Results** reports insufficient memory, open **Review memory settings**. Che
 
 **Restart run** keeps the existing task settings and may replace outputs. Save the products you need first. Keep the originals and the previous run while checking a new result.
 
-**Updating** means the engine has not confirmed a settled task state. A restart can still show old files in WebODM. Wait for a fresh list in Results before downloading. If the task, camera record or control review changes during a map or archive transfer, the app discards the unfinished copy. Refresh the run and check it again.
+**Updating** means the engine has not confirmed a settled task state. A restart can still show old files in WebODM. Wait for a fresh list in Results before downloading. If the task, camera record, control review or recognized log warnings change during a map or archive transfer, the app discards the unfinished copy. Choose **Refresh status** to reread the log and check the run again.
 
 The private archive in **Results** checks the selected run. Other runs in its report are labeled **Historical record**. They show the status and measurements saved at the time of the last review. Use **Refresh status** to check those runs against the engine.
 

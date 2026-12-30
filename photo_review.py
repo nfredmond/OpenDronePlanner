@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 import survey
+import photo_bytes
 
 
 def texture(im):
@@ -27,12 +28,12 @@ def texture(im):
 def decode(path,record):
     """Hash the stored bytes, then ask the local decoder to read every pixel."""
     try:
-        with path.open('rb') as stream:
-            if hashlib.file_digest(stream,'sha256').hexdigest()!=record['sha256']:
-                return dict(state='changed')
-            if path.suffix.lower() not in ('.jpg','.jpeg','.png','.tiff','.tif'):
-                return dict(state='unsupported')
-            stream.seek(0)
+        if path.suffix.lower() not in ('.jpg','.jpeg','.png','.tiff','.tif'):
+            with path.open('rb') as stream:
+                if hashlib.file_digest(stream,'sha256').hexdigest()!=record['sha256']:
+                    return dict(state='changed')
+            return dict(state='unsupported')
+        with photo_bytes.verified(path,record) as stream:
             with Image.open(stream) as im:
                 # Autel MPO JPEGs can also carry a smaller preview. Inspect the
                 # full-resolution primary frame used in marking and reconstruction.
@@ -42,6 +43,8 @@ def decode(path,record):
                 return dict(state='decoded',frames=getattr(im,'n_frames',1),**texture(im))
     except FileNotFoundError:
         return dict(state='missing')
+    except photo_bytes.ChangedPhoto:
+        return dict(state='changed')
     except Image.DecompressionBombError:
         return dict(state='unsupported')
     except (OSError,ValueError,SyntaxError,OverflowError):
@@ -167,10 +170,7 @@ def inspect(owner,body,thumbnail=False):
         path=owner.capture_path(c['id'])/'media'/f['name']
     if Path(f['name']).suffix.lower() not in ('.jpg','.jpeg','.png','.tif','.tiff'):
         raise ValueError('Inspect RAW originals in a compatible photo viewer.')
-    with path.open('rb') as stream:
-        if hashlib.file_digest(stream,'sha256').hexdigest()!=f['sha256']:
-            raise ValueError('This file no longer matches the original checksum.')
-        stream.seek(0)
+    with photo_bytes.verified(path,f) as stream:
         with Image.open(stream) as im:
             if im.width*im.height>100_000_000:
                 raise ValueError('Choose a photo under 100 megapixels for local review.')

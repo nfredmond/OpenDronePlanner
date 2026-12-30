@@ -1,6 +1,6 @@
 """Find possible target patches from image contrast. Never assign IDs or save a measurement."""
 import base64
-import hashlib
+import photo_bytes
 import io
 import threading
 from functools import lru_cache
@@ -241,10 +241,7 @@ def photo(owner, body):
         survey.usable_photo(f, for_odm=False)
         path = owner.capture_path(c['id'])/'media'/f['name']
     plan = layout(body, f['width'], f['height'])
-    with path.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != f['sha256']:
-            raise ValueError('The original photo changed. Review the capture before searching.')
-        stream.seek(0)
+    with photo_bytes.verified(path,f) as stream:
         with Image.open(stream) as image:
             if image.size != (f['width'], f['height']) or image.getexif().get(274,1) != 1:
                 raise ValueError('Check the original dimensions and orientation before searching.')

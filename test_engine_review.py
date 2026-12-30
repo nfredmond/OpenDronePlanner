@@ -136,7 +136,7 @@ class EngineReviewTests(MapCase):
         self.assertNotIn('PRIVATE',json.dumps(r))
         self.assertIn('OpenPointClass',self.processing.report(self.cid).decode())
         self.assertEqual(self.refresh()['engineReview'],result)
-        self.assertEqual(sum('output/' in event for event in self.events),1)
+        self.assertEqual(sum('output/' in event for event in self.events),2)
         self.task.update(status=20,processing_time=None)
         self.assertNotIn('engineReview',self.refresh())
         self.task.update(status=40,processing_time=130,available_assets=['orthophoto.tif'])
@@ -240,6 +240,58 @@ class EngineReviewTests(MapCase):
         self.assertIn('OpenPointClass',result)
         self.assertIn('Fewer cameras',result)
         self.assertNotIn('PRIVATE',json.dumps(p)+result)
+
+    def test_same_duration_log_rechecked_on_explicit_refresh_and_transfers(self):
+        p=self.processing
+        self.log=['[INFO] Completed']
+        self.task['available_assets']=['orthophoto.tif']
+        self.assertFalse(self.refresh()['engineReview']['codes'])
+        warning=['[WARNING] Corrupted image PRIVATE.JPG']
+        self.log=warning
+        def raster(*args):
+            data=io.BytesIO(tif())
+            data.headers={}
+            return data
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'asset_response',side_effect=raster):
+            self.assertFalse(p.refresh(self.cid,poll=True)['runs'][0]['engineReview']['codes'])
+            self.assertEqual(sum('output/' in event for event in self.events),1)
+            self.assertEqual(p.refresh(self.cid)['runs'][0]['engineReview']['codes'],['unreadable'])
+            self.log=['[INFO] Completed']
+            self.assertFalse(p.refresh(self.cid)['runs'][0]['engineReview']['codes'])
+            self.log=warning
+            layer=self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic')
+            self.assertEqual(layer['source']['engineFindings'],['unreadable'])
+            state=self.op('read')
+            client=self.report(product=layer['id'],revision=state['revision'],
+                               brief=dict(title='Synthetic',limitations='Synthetic only')).decode()
+            self.assertIn('could not read some images',client)
+            self.assertNotIn('PRIVATE.JPG',client)
+            self.log=['[INFO] Completed']
+            p.refresh(self.cid)
+            self.log=warning
+            result=p.build_delivery(dict(id=self.cid,run=self.run['id'],assets=['orthophoto.tif']))
+        with zipfile.ZipFile(p.delivery_path(self.cid,result['id'])) as z:
+            self.assertIn(b'could not read some images',z.read('report.html'))
+            self.assertNotIn(b'PRIVATE.JPG',z.read('report.html'))
+
+    def test_new_log_warning_during_download_aborts_both_transfers(self):
+        p=self.processing
+        self.task['available_assets']=['orthophoto.tif']
+        def changed(*args):
+            self.log=['[WARNING] Corrupted image PRIVATE.JPG']
+            data=io.BytesIO(tif())
+            data.headers={}
+            return data
+        with patch.object(p,'api',side_effect=self.api),patch.object(p,'asset_response',side_effect=changed), \
+                patch.object(p,'clear_uploads'):
+            self.log=['[INFO] Completed']
+            with self.assertRaisesRegex(ValueError,'changed'):
+                self.op('cache',run=self.run['id'],asset='orthophoto.tif',name='Synthetic')
+            self.log=['[INFO] Completed']
+            with self.assertRaisesRegex(ValueError,'changed'):
+                p.build_delivery(dict(id=self.cid,run=self.run['id'],assets=['orthophoto.tif']))
+        self.assertFalse(self.op('read')['products'])
+        self.assertFalse(list((p.capture_path(self.cid)/'deliveries').iterdir()))
 
     def test_missing_log_preserves_unknown_and_ignores_filenames(self):
         for invalid in ([],{},None,'', ['garbled',10],['unrecognized text']):

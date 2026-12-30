@@ -375,7 +375,10 @@ export function mountProcessing(api:Api,getMission:()=>unknown,onPlan:(review:bo
          }
          if(selected&&stage==='outputs'&&active==='process')activity.update(root,selected.id,engine.ready);
        }catch(e){
-         if(selected&&stage==='outputs'&&active==='process')activity.update(root,selected.id,false);
+         if(selected&&stage==='outputs'&&active==='process'){
+           photos.close();
+           activity.update(root,selected.id,false);
+         }
          if($('processing-message'))message(String(e),true);
        }
        finally{polling=false;}

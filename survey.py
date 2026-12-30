@@ -13,6 +13,7 @@ from PIL import Image
 from pyproj import CRS, Transformer
 from shapely.geometry import MultiPoint
 from acquisition import finite, GEOD
+import photo_bytes
 
 UNITS = {'m': 1.0, 'ft': 0.3048, 'us-ft': 1200 / 3937}
 VERTICALS = {'unknown', 'ellipsoid', 'orthometric', 'local'}
@@ -331,10 +332,7 @@ def usable_photo(f, *, for_odm=True):
 
 def photo_preview(f, path, window, *, lossless=False):
     usable_photo(f)
-    with path.open('rb') as stream:
-        if hashlib.file_digest(stream,'sha256').hexdigest()!=f['sha256']:
-            raise ValueError('The original photo changed. Marking stopped.')
-        stream.seek(0)
+    with photo_bytes.verified(path,f) as stream:
         with Image.open(stream) as image:
             if image.size!=(f['width'],f['height']) or image.getexif().get(274,1)!=1:
                 raise ValueError('Image geometry changed. Check dimensions and EXIF orientation.')

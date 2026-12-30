@@ -1,5 +1,6 @@
 """Synthetic, isolated control photo reviews. No flight or controller access."""
 import copy
+import hashlib
 import io
 import json
 from unittest.mock import patch
@@ -9,6 +10,7 @@ from PIL import Image
 import control_fit
 import control_photos
 import engine_review
+import photo_bytes
 import survey
 import test_server
 from test_control_fit import FitCase
@@ -109,6 +111,70 @@ class PhotoTests(FitCase):
             return data
         with patch('survey.photo_preview',side_effect=changed),self.assertRaisesRegex(ValueError,'changed'):
             self.p.control_views(query,image=True)
+
+    def test_pixels_are_decoded_from_the_verified_bytes_for_overview_and_window(self):
+        query=self.request_body() | dict(photo='synthetic1.png')
+        path=self.folder/'media'/query['photo']
+        original=path.read_bytes()
+        replacement=fake_photo(4)
+        self.assertEqual(len(original),len(replacement))
+        decode=Image.open
+        def replace_then_decode(stream,*args,**kwargs):
+            path.write_bytes(replacement)
+            return decode(stream,*args,**kwargs)
+        for window in (None,[1,1,15,19]):
+            with self.subTest(window=window):
+                path.write_bytes(original)
+                with patch('survey.Image.open',side_effect=replace_then_decode):
+                    data=self.p.control_views(query|dict(window=window),image=True)
+                with Image.open(io.BytesIO(data)) as image:
+                    self.assertAlmostEqual(image.getpixel((1,1))[0],10,delta=2)
+                with self.assertRaisesRegex(ValueError,'verify'):
+                    self.p.control_views(query,image=True)
+
+    def test_private_spool_closes_and_rejects_insufficient_space(self):
+        path=self.folder/'media'/'synthetic1.png'
+        f=survey.lookup(self.p.read(self.cid)['files'],path.name,'name')
+        with patch.object(photo_bytes,'MEMORY_LIMIT',4):
+            with patch('photo_bytes.free_bytes',return_value=1),self.assertRaisesRegex(ValueError,'temporary drive'):
+                with photo_bytes.verified(path,f):self.fail('Opened a large preview without space')
+            with patch('photo_bytes.free_bytes',return_value=4*1024**3):
+                with photo_bytes.verified(path,f) as stream:
+                    self.assertEqual(stream.read(),path.read_bytes())
+                self.assertTrue(stream.closed)
+
+    def test_coordinated_photo_and_submission_replacement_changes_inspection(self):
+        query=self.request_body() | dict(photo='synthetic1.png')
+        path=self.folder/'media'/query['photo']
+        data=fake_photo(4)
+        self.assertEqual(len(data),path.stat().st_size)
+        path.write_bytes(data)
+        changed=hashlib.sha256(data).hexdigest()
+        c=self.p.read(self.cid)
+        run=c['runs'][0]
+        for records in (c['files'],run['inputs']):
+            survey.lookup(records,path.name,'name')['sha256']=changed
+        submission=self.frozen.with_name('submission.json')
+        saved=json.loads(submission.read_bytes())
+        saved['inputs']=run['inputs']
+        submission.write_text(json.dumps(saved),encoding='utf8')
+        self.p.write(c)
+        with self.assertRaisesRegex(ValueError,'verif'):self.p.control_views(query,image=True)
+        replaced=self.refresh(poll=True)
+        self.assertNotEqual(replaced['controlFit']['inspection'],query['inspection'])
+        with self.assertRaisesRegex(ValueError,'changed'):self.p.control_views(query,image=True)
+
+    def test_late_pending_state_reaches_poll_and_invalidates_open_review(self):
+        query=self.request_body()
+        self.p.fit_reads.clear()
+        with patch.object(self.p,'api',side_effect=[self.task,self.task|dict(pending_action=3)]), \
+                patch('processing.urllib.request.urlopen') as download:
+            c=self.p.refresh(self.cid,poll=True)
+        self.assertEqual(c,self.p.read(self.cid))
+        self.assertEqual(c['runs'][0]['status'],'Updating')
+        self.assertNotIn('controlFit',c['runs'][0])
+        download.assert_not_called()
+        with self.assertRaisesRegex(ValueError,'changed'):self.p.control_views(query)
 
     def test_disk_pressure_or_cache_damage_never_changes_engine_metrics(self):
         self.space.return_value=1

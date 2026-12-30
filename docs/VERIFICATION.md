@@ -58,6 +58,14 @@ At 1,366, 830, 390 and 320 pixels, the browser opened the largest gap for GC6 (0
 
 The frontend production build passed. Windows ran 277 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 301 with one Windows-only skip. The four mutation suites detected 213 deliberate faults and retained 44 unchanged controls.
 
+### Photo identity and log warnings
+
+Synthetic tests replaced a PNG with another of the same dimensions and byte count between verification and decoding. The overview and native crop returned the verified pixels. The next request rejected the changed original. Another test replaced the photo and updated all three records of its hash. The earlier inspection became unavailable. The test images use uncompressed PNG data so the byte counts agree across platforms.
+
+A simulated log replacement kept the task duration unchanged but added a warning about an unreadable image. An explicit refresh found the warning. A new map and private archive included the warning without the filename. A change during either transfer stopped the copy. A separate test introduced a pending restart during a poll and confirmed that the returned capture no longer offered the old review.
+
+The Wards Hill browser replay passed again at 1,366, 830, 390 and 320 pixels. At 320 pixels a simulated failed poll removed the open image and the reviewer could reopen it. Windows ran 283 tests with one skip and the three platform exclusions under [capture recovery](#capture-recovery). Linux ran 307 with one Windows-only skip. All 45 unchanged controls passed. The four mutation suites caught 218 deliberate faults.
+
 ### Native Windows checks
 
 On an isolated Windows desktop, the source app opened the Windows shell folder chooser twice. Cancel left the path empty. Selecting a temporary folder with spaces returned it to the app. The new storage marker and first synthetic capture were verified under that folder. No physical drive was removed.

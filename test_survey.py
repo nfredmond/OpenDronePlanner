@@ -29,7 +29,8 @@ CONFIG = dict(csv=ROWS,frame=FRAME,method='rtk',solution='fixed',receiver='Synth
 
 def fake_photo(i):
     data=io.BytesIO()
-    Image.new('RGB',(100,80),(i*10,30,180)).save(data,'PNG')
+    # Keep equal-size replacements independent of the platform's PNG compressor.
+    Image.new('RGB',(100,80),(i*10,30,180)).save(data,'PNG',compress_level=0)
     return data.getvalue()
 
 

@@ -18,7 +18,7 @@ def review_path(folder,run):
 
 def revision(folder,run,fit,marks):
     """Bind each request to the capture, task attempt, exact inputs and reviewed output."""
-    task={k:run.get(k) for k in ('id','project','task','processingTime','restarts','control')}
+    task={k:run.get(k) for k in ('id','project','task','processingTime','restarts','control','inputs')}
     return control_fit.fingerprint([folder.name,task,fit,marks]).hex()
 
 

@@ -1,5 +1,5 @@
 """Local target refinement. No receiver coordinates or fitted map transform."""
-import hashlib
+import photo_bytes
 import math
 
 import numpy as np
@@ -98,10 +98,7 @@ def result(data,x,y,box,offset,ring=False):
 def photo(f,path,pixel,ring=False):
     survey.usable_photo(f)
     x,y,box=coordinates(pixel,f['width'],f['height'],0,ring_target.HALF if ring else HALF)
-    with path.open('rb') as stream:
-        if hashlib.file_digest(stream,'sha256').hexdigest()!=f['sha256']:
-            raise ValueError('Original photo changed. Review the capture before marking.')
-        stream.seek(0)
+    with photo_bytes.verified(path,f) as stream:
         with Image.open(stream) as im:
             if im.size!=(f['width'],f['height']) or im.getexif().get(274,1)!=1 or im.width*im.height>100_000_000:
                 raise ValueError('Review original orientation and dimensions.')

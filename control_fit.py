@@ -172,7 +172,8 @@ def review(run,files,path,open_asset,*,recent=None,poll=False,save_review=None):
         return dict(state='inputUnavailable')
     # Only automatic status polls can reuse this session's read. An explicit
     # refresh or a new map snapshot must notice replacements with the same duration.
-    stamp = (run.get('project'),run.get('task'),run.get('processingTime'),control['hash'],fingerprint(marks))
+    stamp = (run.get('project'),run.get('task'),run.get('processingTime'),control['hash'],
+             fingerprint([marks,run['inputs'],run.get('restarts')]))
     if poll and recent is not None and path in recent:
         expires,identity,prior = recent[path]
         if time.monotonic()<expires and stamp==identity and fingerprint(run.get('controlFit'))==prior:

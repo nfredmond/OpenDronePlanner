@@ -101,6 +101,8 @@ When WebODM reports a pending action, a partial task or omits the pending-action
 
 An explicit refresh rereads `shots.geojson` when listed. `shotRecord.count` counts camera features. Unreadable, incomplete or oversized files (over 24 MiB) leave the count unknown and add `cameraUnknown`. Polls reuse a successful count while the task and duration are unchanged. They request at most four unchecked or failed camera files per poll, with a 60-second retry delay after failures.
 
+An explicit refresh also rereads the processing log for completed tasks. Map snapshots and private archives recheck the selected run's log before and after transfer. A change in the recognized warnings stops the transfer even if the processing time stays the same. An automatic poll can reuse the last log assessment. Only fixed warning codes and messages appear in the map review.
+
 On startup the app checks that Compose lists `broker`, `db`, `node-odx-1`, `webapp` and `worker` as running. A partial existing stack blocks reconnect. It stays untouched. If a new start fails, a stop requires an authenticated idle check. Retained volumes can resume work even on a new start. The check reports service presence and successful authentication at connection time. It cannot guarantee that later requests will succeed.
 
 ### Worker memory
@@ -182,6 +184,8 @@ For a matched run, a private copy of the verified result can be saved in `contro
 | `control-photo` | Send the same fields with the exact `photo` from that point and an optional integer `window` of left, top, right and bottom edges. Returns a JPEG overview or a PNG window, at most 2,000 pixels on the longer side. The reader checks the original hash, dimensions and orientation. |
 
 All three pairs use native image coordinates. The center of the upper left pixel is `[0,0]`. Only the image viewer adds half a pixel when drawing them on a canvas with an edge origin. A projection can fall outside the image. Never move it to the nearest edge.
+
+The inspection revision includes the frozen input manifest, including the original photo hashes. If a poll detects a pending task during a camera or control read, it returns the updated capture. Discard the old view on a revision change, missing assessment or failed poll. The decoder reads the same bytes that passed verification. Photos above 64 MiB use a temporary file on the system temporary drive, with a 1 GiB reserve.
 
 ## Ground control
 
