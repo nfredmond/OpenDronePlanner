@@ -6,7 +6,9 @@
 
 For each send, review the destination and confirm the replacement. The planner saves a private backup, verifies the staged KMZ and reads the result back. If DJI Fly changed the remembered file, the planner stops. See [controller setup and recovery](https://github.com/nfredmond/OpenDronePlanner/blob/main/docs/DISTRIBUTION.md#controller-compatibility).
 
-Windows USB support is experimental. Tests used simulated storage. Check the actual route, heights, actions and aircraft settings in DJI Fly before takeoff. A successful copy cannot confirm aircraft acceptance.
+Windows USB support is experimental. An empty scan reports whether Windows could find the device, storage, waypoint folder or matching KMZ. Confirmation dialogs show the full filename. The separate Linux **Waypoint Transfer** shortcut also requires a remembered flight and confirmation.
+
+Tests used simulated storage. Check the actual route, heights, actions and aircraft settings in DJI Fly before takeoff. A successful copy cannot confirm aircraft acceptance.
 
 ## Mapping and analysis
 

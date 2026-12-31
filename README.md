@@ -130,7 +130,7 @@ For bundled Windows, macOS and Linux releases, use the download links above. The
 
 Use a dedicated waypoint flight that you can replace. Keep important flights backed up separately. This workflow needs an unlocked controller that exposes its own DJI Fly files through USB file transfer. If DJI Fly runs on a connected phone, the files may be on the phone. The Windows helper does not browse phones.
 
-1. Connect one controller with a USB data cable. Select **File transfer**. In **Export**, select **Find saved flight over USB**. This check only reads files.
+1. Connect one controller with a USB data cable. Select **File transfer**. In **Export**, select **Find saved flight over USB**. This check only reads files. If nothing appears, see [Windows connection checks](docs/DISTRIBUTION.md#windows-connection-checks).
 2. If the filenames are hard to recognize, save one new waypoint flight in DJI Fly. Close the route. Select **Check again** and inspect the flight marked **New since last check**. With an empty first scan, inspect the new flight directly.
 3. Compare the first point, waypoint count and route shape with DJI Fly. The north-up sketch shows the saved flight. The main map keeps your plan. Choose **Remember this flight** and confirm the storage and filename. Select **Use aircraft profile from this flight** if needed. These steps leave the controller unchanged.
 4. On later visits, **Find saved flight over USB** checks for the same controller, storage, file and contents. Confirm the replacement only when the displayed flight is the one you intend to replace. Keep USB connected until verification finishes.

@@ -17,6 +17,7 @@ constexpr const wchar_t* path[] = {L"Android", L"data", L"dji.go.v5", L"files", 
 
 struct Failure {};
 struct Unchanged : Failure {};
+struct RenameDenied : Failure {};
 struct Missing {};
 inline void require(bool condition) {
     if (!condition) throw Failure{};
@@ -121,22 +122,29 @@ struct Slot {
     Text storage, persistent, folder;
 };
 
-inline std::vector<Slot> discover(Transport& t) {
+struct Discovery {
     std::vector<Slot> slots;
+    bool storage = false, folder = false;
+};
+
+inline Discovery discover(Transport& t) {
+    Discovery scan;
     for (const auto& v : volumes(t)) {
         if (v.kind != Kind::storage) continue;
+        scan.storage = true;
         const auto base = waypoint(t, v.id);
         if (base.empty()) continue;
+        scan.folder = true;
         const auto folders = t.children(base);
         for (const auto& f : folders) {
             if (!uuid(f.name)) continue;
             find(folders, f.name, Kind::folder);
             const auto file = find(t.children(f.id), f.name + L".kmz", Kind::file);
             if (file && file->size > 0 && file->size <= limit)
-                slots.push_back({v.name, v.persistent, f.name});
+                scan.slots.push_back({v.name, v.persistent, f.name});
         }
     }
-    return slots;
+    return scan;
 }
 
 inline Bytes read(Transport& t, const Request& r) {
@@ -206,7 +214,21 @@ class Replacement {
         const auto source = find(items, from, Kind::file);
         require(source && source->id == id && !find(items, to, Kind::file));
         if (from == target || to == target) attempted = true;
-        t.renameFile(id, to);
+        try {
+            t.renameFile(id, to);
+        } catch (const RenameDenied&) {
+            // A driver can report failure after changing the name. Only an
+            // explicit refusal of the initial displacement can be retried,
+            // after confirming the same object and bytes on the same device.
+            if (from == target && to == backup && !lookup(backup)) {
+                checkOriginal();
+                const auto after = t.children(parent);
+                const auto saved = find(after, target, Kind::file);
+                if (saved && saved->id == originalId && !find(after, backup, Kind::file))
+                    attempted = false;
+            }
+            throw;
+        }
         verify(to, id, bytes);
         require(!lookup(from));
     }

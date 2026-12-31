@@ -10,7 +10,13 @@ type Slot={id:string;device:string;storage:string;folder:string;added:boolean};
 type Sketch={eastNorthM:[number,number][];lengthM:number};
 type Detail={id:string;review:string;name:string;first:[number,number];waypoints:number;aircraft:string;sub:string|null;finish:string;sketch:Sketch|null};
 type Backup={id:string;device:string;storage:string;folder:string;pending:boolean};
-type Result={state:'choose'|'review'|'ready'|'changed'|'missing'|'recovery';slots:Slot[];detail?:Detail;backup?:Backup|null};
+const emptyScan={
+ 'no-device':'Windows found no supported DJI USB device. Connect one unlocked controller with a USB data cable and select File transfer.',
+ 'no-storage':'DJI device detected. Windows cannot see its storage. Unlock the controller, select File transfer and check again.',
+ 'no-folder':'Storage detected. Windows cannot see the DJI Fly waypoint folder. Save a waypoint flight on the controller, close the route and check again. Some controllers hide this folder.',
+ 'no-flight':'DJI Fly folder found. No matching KMZ was visible. Save a dedicated waypoint flight in DJI Fly, close the route and check again.',
+};
+type Result={state:'choose'|'review'|'ready'|'changed'|'missing'|'recovery';slots:Slot[];detail?:Detail;backup?:Backup|null;emptyReason?:keyof typeof emptyScan};
 type Mission={name:string;profile:Profile|null;points:unknown[];sourceOriginal?:string};
 type Context={
   api:Api; job:Job; confirm:Confirm;
@@ -58,6 +64,8 @@ export function controllerPanel(ctx:Context){
    if(support==='missing')return 'The Windows USB helper is missing. You can still export a KMZ.';
    if(result?.state==='recovery')return 'An earlier transfer is unfinished. Keep this flight unused until its original is verified.';
    if(result?.state==='ready')return 'Close the route in DJI Fly. Keep USB connected until the copy is verified.';
+   if(result?.emptyReason&&!result.slots.length)
+     return emptyScan[result.emptyReason]+(result.state==='missing'?' Your saved choice is unchanged. No other flight will be used.':'');
    if(result?.state==='missing')return 'The remembered flight was not found. Reconnect the same controller and storage. No other flight will be used.';
    if(result?.state==='changed')return 'This flight changed outside the planner. Review it in DJI Fly. To use it again, forget the choice and confirm it again.';
    if(result&&!result.slots.length)return 'No saved flight found. Use a USB data cable, unlock the controller and select File transfer. Save a waypoint flight in DJI Fly, close the route and check again.';
@@ -85,7 +93,7 @@ export function controllerPanel(ctx:Context){
      <span>${esc(slot.device)} · ${esc(slot.storage)}</span>
      <span>${count(d.waypoints,'waypoint')} · Aircraft ${esc(d.aircraft)}${d.sub===null?'':' / '+esc(d.sub)}</span>
      ${sketch(d)}
-     <span>First point · ${d.first.map(x=>x.toFixed(6)).join(', ')}</span>
+     <span>First point · Lat ${d.first[0].toFixed(6)}, Lon ${d.first[1].toFixed(6)}</span>
      <small>${esc(slot.folder)}.kmz</small>
     </section>
     ${result!.state==='review'?`<p>Match the waypoint count and first point to the flight you set aside. Remembering it saves the choice on this computer.</p>
@@ -99,7 +107,7 @@ export function controllerPanel(ctx:Context){
      (m.profile.sub??null)!==result.detail.sub);
    return `<fieldset class="usb-body" ${disabled(!!busy||!available())}>
     ${support==='windows'?'<span class="usb-experimental">Windows USB · Experimental</span>':''}
-    <p>${intro()}</p>
+    <p id="usb-guidance" aria-live="polite">${intro()}</p>
     <button id="controller" class="wide" ${disabled(!available())}>${result?'Check again':'Check connected controller'}</button>
     <div id="controller-status" role="status" class="${error?'hint error':busy||message?'hint':''}">${esc(busy||error||message)}</div>
     ${choices()}${summary()}
@@ -137,13 +145,22 @@ export function controllerPanel(ctx:Context){
  async function scan(){
    result=await ctx.job<Result>('controller',{},'Looking for DJI Fly waypoint flights…');
  }
+ async function refreshAfterCopy(){
+   ctx.notify(message);
+   result=undefined;
+   try{await scan();}
+   catch{
+     // The copy already passed readback. A later discovery failure cannot undo it.
+     throw Error(message+' The follow-up scan failed. Check the controller again before another transfer.');
+   }
+ }
  async function inspect(slot:string){
    const details=await ctx.job<Omit<Result,'slots'>>('controller',{slot},'Reading the selected flight…');
    result={...result!,...details};
  }
  async function pair(){
    const target=selected()!, detail=result!.detail!;
-   const text=`Remember ${detail.name||'the selected flight'} (${short(target.folder)}) on ${target.device} · ${target.storage}? Only this flight can be replaced on future sends. Nothing will be copied now.`;
+   const text=`Remember ${detail.name||'the selected flight'} (${target.folder}.kmz) on ${target.device} · ${target.storage}? Only this flight can be replaced on future sends. Nothing will be copied now.`;
    if(!await ctx.confirm('Remember this saved flight?',text,'Remember flight'))return;
    await run('Verifying your choice…',async()=>{
      const update=await ctx.job<Pick<Result,'state'|'backup'>>('remember-slot',{review:detail.review},'Verifying the saved flight…');
@@ -166,7 +183,7 @@ export function controllerPanel(ctx:Context){
  async function send(original:boolean){
    const slot=selected()!, detail=result!.detail!, mission=structuredClone(ctx.mission());
    const source=original?'the original imported KMZ, without any planner edits':`“${mission.name}” (${count(mission.points.length,'waypoint')})`;
-   const text=`Replace “${detail.name||'Untitled'}” (${short(slot.folder)}) on ${slot.device} · ${slot.storage} with ${source}? The original will be backed up first. Keep USB connected and leave DJI Fly closed until verification finishes.`;
+   const text=`Replace “${detail.name||'Untitled'}” (${slot.folder}.kmz) on ${slot.device} · ${slot.storage} with ${source}? The original will be backed up first. Keep USB connected and leave DJI Fly closed until verification finishes.`;
    if(!await ctx.confirm('Replace this saved flight?',text,'Back up & send'))return;
    await run('Backing up and checking the copy…',async()=>{
      const response=await ctx.job<{status:string;waypoints:number;warning?:string}>('transfer',
@@ -174,21 +191,17 @@ export function controllerPanel(ctx:Context){
      message=response.status==='unchanged'?'The exact KMZ is already on the controller.':
        `KMZ copy verified · ${count(response.waypoints,'waypoint')}. Check the flight in DJI Fly before takeoff.`;
      if(response.warning)message+=' '+response.warning;
-     ctx.notify(message);
-     result=undefined;
-     await scan();
+     await refreshAfterCopy();
    });
  }
  async function restore(){
    const backup=result!.backup!;
-   const text=`Restore the backed-up contents of ${short(backup.folder)} on ${backup.device} · ${backup.storage}? Keep USB connected. Check this flight again in DJI Fly before use.`;
+   const text=`Restore the backed-up contents of ${backup.folder}.kmz on ${backup.device} · ${backup.storage}? Keep USB connected. Check this flight again in DJI Fly before use.`;
    if(!await ctx.confirm('Restore this saved flight?',text,'Restore backup'))return;
    await run('Restoring the verified backup…',async()=>{
      const outcome=await ctx.job<{warning?:string}>('restore',{backup:backup.id},'Restoring and verifying the previous flight…');
      message='Previous flight restored and verified.'+(outcome.warning?' '+outcome.warning:'');
-     ctx.notify(message);
-     result=undefined;
-     await scan();
+     await refreshAfterCopy();
    });
  }
  async function reset(){
@@ -221,8 +234,7 @@ export function controllerPanel(ctx:Context){
    if(jump)jump.onclick=()=>{
      const panel=$<HTMLDetailsElement>('controller-panel');
      panel.open=true;panel.scrollIntoView({block:'start'});
-     if(!result)void run('Looking for saved flights…',scan);
-     else $('controller').focus({preventScroll:true});
+     void run('Looking for saved flights…',scan);
    };
  }
  return {

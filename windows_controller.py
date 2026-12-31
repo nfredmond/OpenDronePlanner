@@ -39,6 +39,8 @@ def _encode(slot, expected=b'', replacement=b'', transaction=None):
 class WindowsWpd:
     """Use stdin for identity and file bytes. The helper accepts no remote paths."""
 
+    empty_reason = None
+
     def _run(self, mode, body=b''):
         exe = helper_path()
         if not exe.is_file():
@@ -58,8 +60,13 @@ class WindowsWpd:
         return result.stdout
 
     def discover(self):
+        self.empty_reason = None
         try:
             entries = json.loads(self._run('discover').decode('utf-8'))
+            if (isinstance(entries, dict) and set(entries) == {'empty'}
+                    and entries['empty'] in ('no-device', 'no-storage', 'no-folder', 'no-flight')):
+                self.empty_reason = entries['empty']
+                return []
             if not isinstance(entries, list):
                 raise ValueError()
             slots = [Slot(**entry) for entry in entries]

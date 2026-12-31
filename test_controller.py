@@ -116,6 +116,25 @@ class ControllerTests(unittest.TestCase):
         self.session.pair(detail['review'])
         return detail['review']
 
+    def test_empty_windows_scans_preserve_pairing_and_invalidate_review(self):
+        with patch.object(self.usb, '_run', return_value=b'{"empty":"no-device"}'):
+            self.assertEqual(self.session.scan(), dict(state='choose', slots=[], emptyReason='no-device'))
+        review = self.choose()
+        saved = t.remembered_slot(self.root)
+        for reason in ('no-device', 'no-storage', 'no-folder', 'no-flight'):
+            with self.subTest(reason=reason), patch.object(
+                    self.usb, '_run', return_value=json.dumps({'empty': reason}).encode()) as run:
+                self.assertEqual(self.session.scan(), dict(state='missing', slots=[], emptyReason=reason))
+                with self.assertRaisesRegex(t.TransferError, 'Review'):
+                    self.session.send(review, self.incoming)
+                run.assert_called_once_with('discover')
+                self.assertEqual(t.remembered_slot(self.root), saved)
+        scan = self.session.scan()
+        self.assertNotIn('emptyReason', scan)
+        self.assertEqual(scan['state'], 'ready')
+        self.assertFalse(scan['slots'][0]['added'])
+        self.assertFalse(self.usb.writes)
+
     def test_identify_new_flight_then_reconnect_without_browsing(self):
         self.assertEqual(self.session.scan()['state'], 'choose')
         self.assertEqual(self.usb.calls, ['discover'])
@@ -385,7 +404,8 @@ class ControllerTests(unittest.TestCase):
 
     def test_invalid_and_ambiguous_discovery_and_helper_responses(self):
         for entries in ([asdict(SLOT)] * 2, [{**asdict(SLOT), 'storage_id': 0}],
-                        [{**asdict(SLOT), 'folder': '../synthetic'}], 'invalid'):
+                        [{**asdict(SLOT), 'folder': '../synthetic'}], 'invalid',
+                        {'empty': 'unknown'}, {'empty': 'no-folder', 'slots': [asdict(SLOT)]}):
             with patch.object(self.usb, '_run', return_value=json.dumps(entries).encode()):
                 with self.assertRaises(t.TransferError):
                     self.usb.discover()

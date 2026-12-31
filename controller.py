@@ -90,6 +90,8 @@ class ControllerSession:
                         added=same_device and (s.storage_id, s.folder) not in before)
                    for key, s in self.slots.items()]
         result = dict(slots=entries, state='missing' if remembered else 'choose')
+        if not slots and getattr(self.backend, 'empty_reason', None):
+            result['emptyReason'] = self.backend.empty_reason
         if stored:
             key = next(key for key, slot in self.slots.items() if slot == stored)
             result.update(self.inspect(key))

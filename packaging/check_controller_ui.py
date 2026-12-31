@@ -15,6 +15,7 @@ from qt_compat import QApplication, QTimer, Qt
 from desktop import Window
 import server
 import formats
+from transfer import TransferError
 from test_controller import SyntheticWindows, SLOT, SECOND, example
 
 SCRIPT = r"""
@@ -45,14 +46,27 @@ SCRIPT = r"""
    state.stage='open';await click('[data-tab=review]');
    state.stage='jump';await click('#usb-jump');
    expect(el('#send-plan').matches(':disabled')&&el('#restore').matches(':disabled'),'Premature send or restore');
+   for(const hint of ['no supported DJI USB device','cannot see its storage',
+                     'cannot see the DJI Fly waypoint folder','No matching KMZ']){
+     state.stage='empty: '+hint;
+     await until(()=>el('#usb-guidance')?.textContent.includes(hint)&&!el('#controller').matches(':disabled'));
+     expect(!el('[data-usb-slot]')&&!el('#remember-slot')&&el('#send-plan').matches(':disabled')
+            &&el('#restore').matches(':disabled'),'Empty controller scan enabled transfer');
+     await click('#controller');
+   }
    state.stage='scan';await until(()=>el('[data-usb-slot]'));
    expect(document.querySelectorAll('[data-usb-slot]').length===1,'Expected the baseline flight');
-   state.stage='compare';await click('#controller');await until(()=>el('[data-usb-slot] strong'));
+   state.stage='compare';await click('#usb-jump');await until(()=>el('[data-usb-slot] strong'));
    expect(document.querySelectorAll('[data-usb-slot]').length===2,'New flight missing');
    expect(el('[data-usb-slot] strong').parentElement.textContent.includes('22222222'),'Wrong flight marked new');
    await shot('choose');
    state.stage='inspect';await click('[data-usb-slot] strong');await until(()=>el('#remember-slot'));
    expect(el('.usb-summary').textContent.includes('Synthetic placeholder'),'Wrong flight summary');
+   const filename='22222222-2222-2222-2222-222222222222.kmz';
+   const identifiesSaved=()=>el('#dialog').textContent.includes('Synthetic internal storage')&&
+                              el('#dialog').textContent.includes(filename);
+   expect(el('.usb-summary').textContent.includes(filename),'Missing full filename');
+   expect(/Lat -?[\d.]+, Lon -?[\d.]+/.test(el('.usb-summary').textContent),'Unlabeled first point');
    const route=()=>el('.usb-sketch polyline')?.getAttribute('points');
    const stored=route();
    expect(stored&&stored.split(' ').length===3&&!/NaN|Infinity/.test(stored),'Missing saved flight sketch');
@@ -61,7 +75,7 @@ SCRIPT = r"""
    await click('#remember-slot');await click('#confirm-no');
    expect(!el('#controller-profile'),'Cancel paired a flight');
    state.stage='pair';await click('#remember-slot');
-   expect(el('#dialog').textContent.includes('Synthetic internal storage'),'Missing storage on pairing');
+   expect(identifiesSaved(),'Wrong flight on pairing');
    await click('#confirm-yes');
    await until(()=>el('#controller-profile'));
    state.stage='profile';await click('#controller-profile');
@@ -70,18 +84,21 @@ SCRIPT = r"""
    expect(route()===stored,'Loading a profile replaced the saved flight sketch');
    await shot('remembered');
    state.stage='cancel';await click('#send-plan');
-   expect(el('#dialog').textContent.includes('22222222')&&
-          el('#dialog').textContent.includes('Synthetic internal storage'),'Wrong confirmation target');
+   expect(identifiesSaved(),'Wrong confirmation target');
    await click('#confirm-no');
    expect(el('#restore').matches(':disabled'),'Cancelling wrote to the controller');
    state.stage='send';await click('#send-plan');await click('#confirm-yes');
-   await until(()=>el('#restore')&&!el('#restore').matches(':disabled'));
+   await until(()=>el('#controller-status')?.textContent.includes('follow-up scan failed'));
    expect(el('#controller-status').textContent.includes('KMZ copy verified'),'No verification message');
+   expect(!el('.usb-summary')&&el('#send-plan').matches(':disabled')&&el('#restore').matches(':disabled'),
+          'Failed scan left a stale selection');
+   state.stage='reconnect';await click('#usb-jump');
+   await until(()=>el('#restore')&&!el('#restore').matches(':disabled'));
    expect(el('.usb-summary').textContent.includes('Synthetic planned'),'New flight not displayed');
    expect(route()&&route()!==stored,'Old route sketch after verified replacement');
    await shot('verified');
    state.stage='restore';await click('#restore');
-   expect(el('#dialog').textContent.includes('Synthetic internal storage'),'Missing storage on restore');
+   expect(identifiesSaved(),'Wrong flight on restore');
    await click('#confirm-yes');
    await until(()=>el('#controller-status')?.textContent.includes('restored'));
    expect(el('.usb-summary').textContent.includes('Synthetic placeholder'),'Restored wrong flight');
@@ -99,12 +116,22 @@ SCRIPT = r"""
 class Device(SyntheticWindows):
     def __init__(self):
         super().__init__()
+        self.empty_scans = iter(('no-device', 'no-storage', 'no-folder', 'no-flight'))
+        self.disconnected = False
         self.placeholder = self.files[SLOT]
         self.files[SLOT] = formats.export_kmz(example('Synthetic other flight'))
 
-    def discover(self):
+    def _run(self, mode, body=b''):
+        if mode != 'discover':
+            return super()._run(mode, body)
+        reason = next(self.empty_scans, None)
+        if reason:
+            return json.dumps({'empty': reason}).encode()
+        if self.writes and not self.disconnected:
+            self.disconnected = True
+            raise TransferError('Synthetic disconnect after verification')
         # Simulate saving one additional placeholder between checks.
-        entries = super().discover()
+        entries = super()._run(mode, body)
         self.files.setdefault(SECOND, self.placeholder)
         return entries
 

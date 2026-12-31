@@ -54,6 +54,21 @@ The helper has been checked with simulated storage. Physical DJI RC 2 and Mini 4
 
 Users who installed the separate KDE **Waypoint Transfer** shortcut from source need to confirm a saved flight in **OpenDronePlanner → Export** first. The shortcut checks the remembered file again and asks before replacing it. A restore names the destination and backup. If a rename fails and the original cannot be verified, keep the flight unused and check recovery in the planner.
 
+### Windows connection checks
+
+You can check the USB connection indoors with the aircraft off. Choose **Export → Find saved flight over USB**. This reads the available flights. **Remember this flight** only saves a choice on your computer. Stop there to check setup without changing any controller files.
+
+| What Windows can see | What to check |
+|---|---|
+| No supported DJI USB device | Connect one unlocked controller with a data cable. Select **File transfer**. Check that DJI Fly runs on the controller itself. |
+| DJI device, no storage | Keep the screen unlocked and check the USB mode. Wait for storage to appear in File Explorer, then choose **Check again**. |
+| Storage, no waypoint folder | Save a dedicated waypoint flight in DJI Fly and close the route. If the folder stays hidden, use KMZ export. |
+| Waypoint folder, no matching flight | Check that DJI Fly saved the flight locally. The planner looks for a matching folder and KMZ filename. Leave other files in place. |
+
+When the planner finds the flight, compare the route shape, first latitude and longitude, and waypoint count with DJI Fly. Disconnect and reconnect, then check again. The same flight should appear as **Remembered flight**. An empty scan retains your choice. A controller that allows reading can still refuse a replacement.
+
+If Windows refuses a rename, the app checks the same file, its contents and the location of the backup. An uncertain result keeps recovery active. Keep the backups private and leave the flight unused until you have verified it in DJI Fly.
+
 ## Build and verification
 
 The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM64 and Ubuntu x64. Each runner opens the bundled root interface against isolated data. It checks the field guide, synthetic phone visits, a missing-pass rehearsal, mission persistence and area inspection. It reaches Process and Analyze, measures and reopens a line, checks a client archive with an offline viewer and verifies that the port closes after exit. A rendered 3D view adds a terrain screenshot. A platform without WebGL 2 must display the fallback. Logs, screenshots and installers are retained as build artifacts.

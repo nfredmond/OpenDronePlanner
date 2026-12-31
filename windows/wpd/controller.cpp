@@ -48,7 +48,11 @@ Bytes quote(const Text& s) {
 Bytes listing(Transport& t, const Text& model) {
     Bytes json = "[";
     const auto serial = t.serial();
-    for (const auto& slot : discover(t)) {
+    const auto scan = discover(t);
+    if (!scan.storage) return R"({"empty":"no-storage"})";
+    if (!scan.folder) return R"({"empty":"no-folder"})";
+    if (scan.slots.empty()) return R"({"empty":"no-flight"})";
+    for (const auto& slot : scan.slots) {
         if (json.size() > 1) json += ',';
         json += "{\"device\":" + quote(model) + ",\"serial\":" + quote(serial) +
                 ",\"storage\":" + quote(slot.storage) + ",\"storage_id\":" + quote(slot.persistent) +
@@ -89,7 +93,7 @@ Request parse(std::istream& in, const Text& mode) {
 
 // Opening for write can fail even after a successful read. A refusal during
 // connection or path resolution cannot have changed the saved flight. Once
-// run() begins, only Replacement can establish that no rename was attempted.
+// run() begins, only Replacement can establish that the target was untouched.
 template<class Connect>
 Bytes writeFlight(const Request& request, Connect connect) {
     bool started = false;
@@ -118,7 +122,7 @@ Bytes execute(const Text& mode) {
         });
     }
     const auto pnp = connectedDevice();
-    if (pnp.empty() && mode == L"discover") return "[]";
+    if (pnp.empty() && mode == L"discover") return R"({"empty":"no-device"})";
     require(!pnp.empty());
     Portable t(pnp, false);
     if (mode == L"discover") return listing(t, t.model());

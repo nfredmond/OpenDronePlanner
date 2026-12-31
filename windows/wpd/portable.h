@@ -14,6 +14,17 @@ using Values = ComPtr<IPortableDeviceValues>;
 
 inline void ok(HRESULT hr) { require(hr == S_OK); }
 
+// SetValues can return access denied for the request or for just the
+// filename property. A disconnect or an unspecified failure is uncertain.
+inline void checkRename(HRESULT request, HRESULT filename = S_OK) {
+    const auto denied = [](HRESULT hr) {
+        return hr == E_ACCESSDENIED || hr == HRESULT_FROM_WIN32(ERROR_WRITE_PROTECT);
+    };
+    if (denied(request) || (SUCCEEDED(request) && denied(filename))) throw RenameDenied{};
+    ok(request);
+    ok(filename);
+}
+
 template<class T> ComPtr<T> create(REFCLSID cls) {
     ComPtr<T> p;
     ok(CoCreateInstance(cls, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&p)));
@@ -236,7 +247,14 @@ public:
         auto v = create<IPortableDeviceValues>(CLSID_PortableDeviceValues);
         ok(v->SetStringValue(WPD_OBJECT_ORIGINAL_FILE_NAME, name.c_str()));
         Values result;
-        ok(properties->SetValues(id.c_str(), v.Get(), &result));
+        const HRESULT hr = properties->SetValues(id.c_str(), v.Get(), &result);
+        HRESULT filename = S_OK;
+        if (SUCCEEDED(hr) && result) {
+            HRESULT value = S_OK;
+            if (result->GetErrorValue(WPD_OBJECT_ORIGINAL_FILE_NAME, &value) == S_OK)
+                filename = value;
+        }
+        checkRename(hr, filename);
         // SetValues can succeed without changing the actual filename.
         // Replacement::move enumerates and reads the same ID at the new name.
     }

@@ -11,7 +11,9 @@ struct Synthetic final : Transport {
     std::map<Text, Objects> tree;
     std::map<Text, Bytes> data{{L"original", request.expected}};
     enum Fault { none, stale, swapped, unsupported, ignored, corrupted, promotion,
-                 afterBackup, afterRename, disconnect, foreign, tampered, cleanup } fault = none;
+                 afterBackup, afterRename, disconnect, foreign, tampered, cleanup,
+                 denied, deniedEdited, deniedMoved, deniedSwap, deniedDuplicate,
+                 deniedOffline, deniedPromotion, uncertain } fault = none;
     int uploads = 0, renames = 0, serialReads = 0;
 
     Synthetic() {
@@ -28,10 +30,17 @@ struct Synthetic final : Transport {
     Text serial() override {
         ++serialReads;
         require(fault != disconnect || serialReads == 1);
+        require(fault != deniedOffline || renames < 2);
         return request.serial;
     }
     Objects children(const Text& parent) override { return tree.at(parent); }
-    Bytes download(const Object& f) override { return data.at(f.id); }
+    Bytes download(const Object& f) override {
+        if (fault == deniedSwap && renames == 2 && f.id == L"original") {
+            tree.at(L"dir").front().id = L"other";
+            data[L"other"] = request.expected;
+        }
+        return data.at(f.id);
+    }
     Text upload(const Text& parent, const Text& name, const Bytes& bytes) override {
         require(parent == L"dir" && ++uploads == 1);
         tree.at(parent).push_back({L"new", name, Kind::file, {}, bytes.size()});
@@ -47,6 +56,15 @@ struct Synthetic final : Transport {
         ++renames;
         require(fault != unsupported);
         if (fault == ignored) return;
+        if (renames == 2) {
+            if (fault == uncertain) checkRename(E_FAIL);
+            if (fault == deniedEdited) data.at(id) = "changed";
+            if (fault == deniedDuplicate)
+                tree.at(L"dir").push_back({L"other", name, Kind::file, {}, request.expected.size()});
+            if (fault == denied || fault == deniedEdited || fault == deniedSwap ||
+                fault == deniedDuplicate || fault == deniedOffline) checkRename(S_FALSE, E_ACCESSDENIED);
+        }
+        if (renames == 3 && fault == deniedPromotion) checkRename(E_ACCESSDENIED);
         if (renames == 3 && fault == promotion) throw Failure{};
         if (renames == 3 && fault == foreign) {
             tree.at(L"dir").push_back({L"other", target, Kind::file, {}, 3});
@@ -57,6 +75,7 @@ struct Synthetic final : Transport {
         for (auto& f : tree.at(L"dir")) {
             if (f.id != id) continue;
             f.name = name;
+            if (fault == deniedMoved && renames == 2) checkRename(HRESULT_FROM_WIN32(ERROR_WRITE_PROTECT));
             if (fault == afterBackup && renames == 2) throw Failure{};
             if (fault == afterRename && renames == 3) throw Failure{};
             if (fault == tampered && renames == 3) data[L"original"] = "changed";
@@ -113,6 +132,13 @@ inline void selfTest() {
 
     Synthetic empty;
     empty.missing();
+    require(listing(empty, L"DJI synthetic") == R"({"empty":"no-flight"})");
+    Synthetic hidden;
+    hidden.tree.at(L"files").clear();
+    require(listing(hidden, L"DJI synthetic") == R"({"empty":"no-folder"})");
+    hidden.tree.at(root).clear();
+    require(listing(hidden, L"DJI synthetic") == R"({"empty":"no-storage"})");
+    require(!hidden.uploads && !hidden.renames && !empty.uploads && !empty.renames);
     try {
         read(empty, r);
         throw Failure{};
@@ -173,6 +199,28 @@ inline void selfTest() {
     noId.tree.at(root).front().persistent.clear();
     rejects([&] { discover(noId); });
     rejects([&] { checkIdentity(L"00000000"); });
+
+    checkRename(S_OK);
+    rejects([] { checkRename(S_FALSE); });
+    rejects([] { checkRename(S_OK, E_FAIL); });
+    for (auto fault : {Synthetic::denied, Synthetic::deniedEdited, Synthetic::deniedMoved,
+                       Synthetic::deniedSwap, Synthetic::deniedDuplicate, Synthetic::deniedOffline,
+                       Synthetic::deniedPromotion, Synthetic::uncertain}) {
+        Synthetic test;
+        test.fault = fault;
+        bool unchanged = false;
+        rejects([&] {
+            try { writeFlight(r, [&] { return &test; }); }
+            catch (const Unchanged&) { unchanged = true; throw; }
+        });
+        require(unchanged == (fault == Synthetic::denied));
+        require(test.uploads == 1 && test.renames >= 2);
+        if (unchanged)
+            require(test.renames == 2 && test.data.size() == 1 && read(test, r) == r.expected);
+        if (fault == Synthetic::deniedEdited) require(read(test, r) == "changed");
+        if (fault == Synthetic::deniedMoved || fault == Synthetic::deniedPromotion)
+            require(test.data.size() == 1 && read(test, r) == r.expected);
+    }
 
     for (auto fault : {Synthetic::stale, Synthetic::swapped, Synthetic::unsupported, Synthetic::ignored,
                        Synthetic::corrupted, Synthetic::promotion, Synthetic::afterBackup,
