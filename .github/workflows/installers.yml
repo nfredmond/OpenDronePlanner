@@ -1,12 +1,24 @@
 name: Desktop installers
 on:
   workflow_dispatch:
+    inputs:
+      review_run:
+        description: Existing tagged build run ID to recheck a packaged Mac app without rebuilding
+        required: false
+      review_platform:
+        type: choice
+        description: Mac installer to check when a review run is supplied
+        options: [macOS-arm64, macOS-x64]
+      review_digest:
+        description: Expected SHA-256 from the reviewed release for that disk image
+        required: false
   push:
     tags: ['v*']
 permissions:
   contents: read
 jobs:
   bundle:
+    if: inputs.review_run == ''
     strategy:
       fail-fast: false
       matrix:
@@ -89,3 +101,74 @@ jobs:
           flags=(--draft --verify-tag)
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" published/* "${flags[@]}" --title "OpenDronePlanner $RELEASE_TAG" --notes-file docs/RELEASE_NOTES.md
+
+  review-mac:
+    if: inputs.review_run != '' && github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.review_platform == 'macOS-arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    env:
+      BUILD_RUN: ${{ inputs.review_run }}
+      TARGET: ${{ inputs.review_platform }}
+      DIGEST: ${{ inputs.review_digest }}
+    steps:
+      - name: Identify a successful tagged build of this repository
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/source.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and .conclusion == "success" and
+            .event == "push" and .path == ".github/workflows/installers.yml" and
+            (.head_branch | test("^v[0-9]")) and (.head_sha | test("^[a-f0-9]{40}$"))
+          ' "$RUNNER_TEMP/source.json"
+          echo "revision=$(jq -r .head_sha "$RUNNER_TEMP/source.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenDronePlanner-${{ inputs.review_platform }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.review_run }}
+          path: installer
+      - name: Verify and open the app on the read-only disk image
+        run: |
+          set -euo pipefail
+          image="installer/OpenDronePlanner-$TARGET.dmg"
+          echo "$DIGEST  $image" | shasum -a 256 -c -
+          hdiutil verify "$image"
+          mount="$RUNNER_TEMP/odp-review"
+          mkdir "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/OpenDronePlanner.app/Contents/MacOS/OpenDronePlanner"
+          [[ "$(lipo -archs "$app")" == "$(uname -m)" ]]
+          mkdir recheck
+          git rev-parse HEAD > recheck/checked-out-revision.txt
+          shasum -a 256 "$image" > recheck/disk-image.txt
+          for trial in 1 2 3; do
+            if [[ "$trial" == 2 ]]; then
+              export QTWEBENGINE_CHROMIUM_FLAGS="--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+            elif [[ "$trial" == 3 ]]; then
+              export QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu"
+            fi
+            # These are additional launches of the downloaded app. Keep the workflow
+            # revision separate from the downloaded binary's source revision.
+            GITHUB_ACTIONS=false python -B packaging/selftest.py --executable "$app" --evidence-dir "recheck/$trial"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Packaged-review-${{ inputs.review_platform }}
+          path: recheck
+          retention-days: 30
