@@ -17,11 +17,12 @@ from launch_contract import complete, frame_matches, screenshots, verify_viewer
 SCRIPT=r"""
 (() => {
  const state=window.odpLaunch={stage:'root',ui:{},snapshot:null};
+ class LaunchError extends Error {}
  const select=s=>document.querySelector(s);
  const delay=t=>new Promise(done=>setTimeout(done,t));
  async function until(test) {
    for(let i=0;i<160;i++){if(test())return;await delay(125);}
-   throw Error('Timed out');
+   throw new LaunchError('Timed out');
  }
  const available=s=>until(()=>select(s)&&!select(s).disabled);
  async function click(s){await available(s);select(s).click();await delay(70);}
@@ -30,29 +31,37 @@ SCRIPT=r"""
  function sample(el, inset=false){
    const r=el.getBoundingClientRect(), css=getComputedStyle(el);
    const color=css.backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
-   if(!color||!r.width||!r.height||css.visibility!=='visible')throw Error('Missing result color');
+   if(!color||!r.width||!r.height||css.visibility!=='visible')return null;
    return [(r.left+(inset?5:r.width/2))/innerWidth,(r.top+r.height/2)/innerHeight,
            ...color.slice(1).map(Number)];
  }
  async function shot(name){
+   const previous=state.stage;
+   state.stage=name+' screenshot';
    await document.fonts.ready;
-   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   await delay(400);
    if(name==='phone'){
-     state.samples=[sample(select('.visit-offset'),true),sample(select('.visit-plot svg'),true)];
+     await until(()=>{
+       state.samples=[sample(select('.visit-offset'),true),sample(select('.visit-plot svg'),true)];
+       return state.samples.every(Boolean);
+     });
    }else if(name==='rehearsal'||name==='coverage'){
-     state.samples=Array.from(document.querySelectorAll('#cv-legend i'),el=>sample(el));
+     await until(()=>{
+       state.samples=Array.from(document.querySelectorAll('#cv-legend i'),el=>sample(el));
+       return state.samples.length===4&&state.samples.every(Boolean);
+     });
    }else{
      state.samples=[];
-     await delay(400);
    }
    state.snapshot=name;
    await until(()=>!state.snapshot);
+   state.stage=previous;
  }
  async function run() {
    await available('#generate');
    const res=await fetch('/api/status',{headers:{'X-ODP-Token':window.ODP_TOKEN}});
    const status=await res.json();
-   if(!res.ok||!status.offline||location.pathname!=='/')throw Error('Unexpected service');
+   if(!res.ok||!status.offline||location.pathname!=='/')throw new LaunchError('Unexpected service');
    state.pid=status.pid;state.root=status.root;state.version=status.version;state.ui.plan=!!select('#map');
    state.stage='guide';
    await click('#help');await available('#guide-topic');
@@ -60,7 +69,7 @@ SCRIPT=r"""
        select('#guide-topic').value==='capture'&&!!select('#guide-heading')?.textContent.trim();
    await click('[data-guide-for="coverage"]');
    if(!select('#guide-heading').textContent.includes('missing pass')||!select('dialog.field-guide article svg'))
-     throw Error('Missing coverage guide');
+     throw new LaunchError('Missing coverage guide');
    await click('#guide-close');await until(()=>!select('#guide-topic'));
    state.stage='phone';
    await click('#phone-scout');await click('#visit-example');await available('#visit-sample');
@@ -69,12 +78,12 @@ SCRIPT=r"""
    const initial=reading();
    const end=slider.valueAsNumber;
    if(!select('.visit-offset')||!select('.visit-return')||end<2||select('#visit-csv').value)
-     throw Error('Synthetic phone visits unavailable');
+     throw new LaunchError('Synthetic phone visits unavailable');
    slider.value='0';slider.dispatchEvent(new Event('input',{bubbles:true}));
    if(initial!==meters(2.39)||reading()!==meters(2.52)||!select('#visit-back').disabled)
-     throw Error('Unexpected first or last running distance');
+     throw new LaunchError('Unexpected first or last running distance');
    await click('#visit-next');
-   if(slider.valueAsNumber!==1)throw Error('Running mean step failed');
+   if(slider.valueAsNumber!==1)throw new LaunchError('Running mean step failed');
    slider.value=String(end-1);slider.dispatchEvent(new Event('input',{bubbles:true}));
    await click('#visit-next');
    state.ui.phone=slider.valueAsNumber===end&&initial===reading();
@@ -83,7 +92,7 @@ SCRIPT=r"""
    state.stage='rehearsal';
    const read=async path=>{
      const r=await fetch('/api/'+path,{headers:{'X-ODP-Token':window.ODP_TOKEN}});
-     if(!r.ok)throw Error('Mission read failed');
+     if(!r.ok)throw new LaunchError('Mission read failed');
      return r.json();
    };
    const untouched=JSON.stringify(await read('draft'));
@@ -93,18 +102,18 @@ SCRIPT=r"""
    const simulated=12.2.toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
    await click('#flight-practice');await coverageReady();
    if(below()!==simulated||select('#cv-geojson')||select('[data-locate]')||!select('[data-spot]'))
-     throw Error('Unexpected simulated gaps or geographic outputs');
+     throw new LaunchError('Unexpected simulated gaps or geographic outputs');
    await shot('rehearsal');
    await click('#cv-before');
-   if(below()!=='0%')throw Error('Full grid comparison failed');
+   if(below()!=='0%')throw new LaunchError('Full grid comparison failed');
    await click('#cv-current');await click('#cv-cross');await coverageReady();
-   if(below()!=='0%'||!select('#cv-cross').checked)throw Error('Second grid did not cover the synthetic gap');
+   if(below()!=='0%'||!select('#cv-cross').checked)throw new LaunchError('Second grid did not cover the synthetic gap');
    const minimum=select('#cv-minimum');
    minimum.value='20';minimum.dispatchEvent(new Event('input',{bubbles:true}));
    await coverageReady();
    await click('#cv-reset');await coverageReady();
    if(below()!==simulated||minimum.value!=='3'||select('#cv-cross').checked)
-     throw Error('Rehearsal reset failed');
+     throw new LaunchError('Rehearsal reset failed');
    await click('#cv-close');await until(()=>!select('#coverage-dialog'));
    state.ui.rehearsal=JSON.stringify(await read('draft'))===untouched;
    // Exercise the real planning actions before accepting any bundled analysis tools.
@@ -127,12 +136,12 @@ SCRIPT=r"""
    const original=(await read('library')).missions[0],draft=await read('draft');
    if(!original||draft?.id!==original.id||draft?.name!==label||!draft.home||draft.shapes.length!==1||
       draft.points.length!==count()||JSON.stringify(original.points)!==JSON.stringify(draft.points))
-       throw Error('Mission persistence failed');
+       throw new LaunchError('Mission persistence failed');
    await click('#copy-library');
    await until(()=>document.querySelectorAll('[data-load]').length===2&&name.value!==label);
    await click('#undo');
    await until(()=>name.value===label&&!!select('[data-draft=saved]'));
-   if((await read('draft')).id!==original.id)throw Error('Wrong mission after undo');
+   if((await read('draft')).id!==original.id)throw new LaunchError('Wrong mission after undo');
    await click('[data-tab=points]');
    state.ui.mission=true;
    await shot('mission');
@@ -140,27 +149,27 @@ SCRIPT=r"""
    const savedDraft=JSON.stringify(await read('draft'));
    await click('#review-coverage');await coverageReady();
    if(select('#cv-title').textContent!=='Planned coverage'||select('#cv-before')||select('#cv-camera'))
-     throw Error('Unexpected planned coverage layer');
+     throw new LaunchError('Unexpected planned coverage layer');
    const threshold=select('#cv-minimum');
    threshold.value='20';threshold.dispatchEvent(new Event('input',{bubbles:true}));
    await coverageReady();
    await click('[data-spot]');
    if(!select('[data-locate]')||!select('#cv-geojson')||select('#cv-sample').hidden)
-     throw Error('Area inspection failed');
+     throw new LaunchError('Area inspection failed');
    await shot('coverage');
    await click('[data-locate]');await available('.coverage-pin');await click('.leaflet-popup-close-button');
    await until(()=>!select('.coverage-pin'));
    state.ui.coverage=JSON.stringify(await read('draft'))===savedDraft;
    await click('[data-tab=review]');await available('#export-project');
    for(const id of ['controller','send-plan','restore','reset-slot']){
-     if(!!select('#'+id)===!!status.preview)throw Error('Unexpected controller controls');
+     if(!!select('#'+id)===!!status.preview)throw new LaunchError('Unexpected controller controls');
    }
    state.stage='process';
    await click('[data-workflow=process]');await available('#capture-unlinked');
    state.ui.process=!!select('#processing-workspace');
    if(status.preview){
      await available('.processing-engine[aria-label="Local preview"]');
-     if(select('#engine-start')||select('#storage-add'))throw Error('Preview access changed');
+     if(select('#engine-start')||select('#storage-add'))throw new LaunchError('Preview access changed');
    }
    await shot('process');
    state.stage='practice';
@@ -217,7 +226,7 @@ SCRIPT=r"""
    await until(()=>select('#analysis-message')?.textContent.includes('ZIP prepared'));
    state.stage='complete';
  }
- run().catch(()=>{state.error='UI step failed';});
+ run().catch(e=>{state.error=e instanceof LaunchError?e.message:'Unexpected UI exception';});
 })();
 """
 
@@ -287,7 +296,7 @@ class LaunchCheck:
             if state:
                 self.state=state
                 if state.get('error'):
-                    self.finish('UI step failed')
+                    self.finish(state['error'])
                     return
                 if name:=state.get('snapshot'):
                     if name not in screenshots({'webgl2':True}):
@@ -330,6 +339,9 @@ class LaunchCheck:
     def finish(self,error=''):
         if self.done:return
         self.done=True
+        if error:
+            # Diagnostic only. The release collector rejects failed launches.
+            self.window.grab().save(str(self.output.with_name(self.output.stem+'-failure.png')))
         ui=self.state['ui']
         passed=(not error and self.state.get('version')==VERSION and complete(ui)
                 and sorted(self.screens)==sorted(screenshots(ui)))

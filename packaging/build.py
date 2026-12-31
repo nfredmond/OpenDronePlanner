@@ -22,7 +22,12 @@ if sys.platform=='darwin':
             if base in names:subprocess.run(['install_name_tool','-change',old,old.rsplit('/',1)[0]+'/'+names[base],str(binary)],check=True)
         if binary.suffix=='.dylib':subprocess.run(['install_name_tool','-id','@rpath/'+binary.name,str(binary)],check=True)
         subprocess.run(['codesign','--force','--sign','-',str(binary)],check=True)
-args=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--windowed','--name','OpenDronePlanner','--exclude-module','PyQt6','--exclude-module','PyQt5','--collect-all','rasterio','--collect-all','pyproj','--collect-all','shapely','--collect-data','PySide6']
+args=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--windowed','--name','OpenDronePlanner','--exclude-module','PyQt6','--exclude-module','PyQt5','--collect-all','rasterio','--collect-all','pyproj','--collect-all','shapely']
+if sys.platform != 'darwin':
+    args+=['--collect-data','PySide6']
+# On macOS the PyInstaller Qt hooks already collect WebEngine resources.
+# Copying all PySide6 data also pulls in Assistant.app and creates circular
+# bundle links that prevent ad hoc signature verification.
 for source,dest in [('web/dist','web/dist'),('web/public/icon.svg','web/public'),('mtp_io.py','.'),('transfer.py','.'),('controller_discover.py','.'),('LICENSE','.'),('docs/THIRD_PARTY.md','docs')]:args+=['--add-data',str(ROOT/source)+':'+dest]
 args+=bundle_options(ROOT/'build/desktop-resources')
 if sys.platform=='win32' and '--preview' not in sys.argv and '--study' not in sys.argv:
