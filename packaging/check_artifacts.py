@@ -46,11 +46,14 @@ class AssemblyTests(unittest.TestCase):
             image = QImage(240, 180, QImage.Format.Format_RGB32)
             image.setDevicePixelRatio(density)
             image.fill(QColor('#18394a'))
-            for name, probes in [('phone', samples[:2]), ('rehearsal', samples), ('coverage', samples)]:
+            for name, probes in [('phone', samples[:2]), ('mission', samples[:2]),
+                                 ('rehearsal', samples), ('coverage', samples)]:
                 self.assertFalse(frame_matches(name, probes, image, viewport))
             for x, y, *color in samples:
                 image.setPixelColor(round((4+x*100)*density), round((2+y*80)*density), QColor(*color))
             self.assertTrue(frame_matches('phone', samples[:2], image, viewport))
+            self.assertTrue(frame_matches('mission', samples[:2], image, viewport))
+            self.assertFalse(frame_matches('mission', [samples[0]], image, viewport))
             self.assertTrue(frame_matches('rehearsal', samples, image, viewport))
             self.assertFalse(frame_matches('coverage', samples[:-1], image, viewport))
             self.assertFalse(frame_matches('coverage', [], image, viewport))

@@ -28,11 +28,14 @@ SCRIPT=r"""
  async function click(s){await available(s);select(s).click();await delay(70);}
  // WebEngine can report the new DOM while Qt still displays the previous
  // frame. Sample solid areas of the actual results, without adding test marks.
- function sample(el, inset=false){
+ function sample(el, area='center'){
+   if(!el)return null;
    const r=el.getBoundingClientRect(), css=getComputedStyle(el);
-   const color=css.backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+   const underline=area==='underline';
+   const color=(underline?css.borderBottomColor:css.backgroundColor).match(/^rgb\((\d+), (\d+), (\d+)\)$/);
    if(!color||!r.width||!r.height||css.visibility!=='visible')return null;
-   return [(r.left+(inset?5:r.width/2))/innerWidth,(r.top+r.height/2)/innerHeight,
+   const y=underline?r.bottom-parseFloat(css.borderBottomWidth)/2:r.top+r.height/2;
+   return [(r.left+(area==='inset'?5:r.width/2))/innerWidth,y/innerHeight,
            ...color.slice(1).map(Number)];
  }
  async function shot(name){
@@ -42,7 +45,15 @@ SCRIPT=r"""
    await delay(400);
    if(name==='phone'){
      await until(()=>{
-       state.samples=[sample(select('.visit-offset'),true),sample(select('.visit-plot svg'),true)];
+       state.samples=[sample(select('.visit-offset'),'inset'),sample(select('.visit-plot svg'),'inset')];
+       return state.samples.every(Boolean);
+     });
+   }else if(name==='mission'){
+     // The map stays visible in Library. Require the active Route tab and
+     // its area check before accepting a frame after copying and undoing.
+     await until(()=>{
+       state.samples=[sample(select('.tabs [data-tab=points].active'),'underline'),
+                      sample(select('#review-coverage'),'inset')];
        return state.samples.every(Boolean);
      });
    }else if(name==='rehearsal'||name==='coverage'){
@@ -326,7 +337,7 @@ class LaunchCheck:
                     self.screens.append(name)
                     self.window.page.runJavaScript('window.odpLaunch.snapshot=null')
                 if state.get('stage')=='complete' and self.download.is_file():
-                    state['ui']['painted']=all(s in self.screens for s in ('phone','rehearsal','coverage'))
+                    state['ui']['painted']=all(s in self.screens for s in ('phone','rehearsal','mission','coverage'))
                     state['ui']['export']=verify_archive(self.download)
                     state['ui']['viewer']=state['ui']['export']
                     self.finish('' if state['ui']['export'] else 'Synthetic export contents or measurements differ')
