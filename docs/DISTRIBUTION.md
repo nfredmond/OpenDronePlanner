@@ -32,7 +32,7 @@ The preview and study build options are mutually exclusive. Both require a separ
 
 ## Portable study library
 
-The source build supports a separate library for guided examples. The published 2.1.0-beta.2 installers predate this mode. The example photographs and processing records stay outside this repository.
+A separate build supports a library of guided examples. The public installers include the synthetic practice site. The example photographs and processing records for a study library stay outside this repository.
 
 On Windows, run `npm run build` and `python packaging/build.py --study` in a clean source copy with the usual packaging requirements. Copy the **contents** of `dist/OpenDronePlanner` to `Application` and place the complete example data in the adjacent `Library` folder. Open `Application/OpenDronePlanner.exe`. The executable finds `Library` relative to itself even when launched from a different directory. Keep both folders together in a writable location. The app saves observations, browser settings and caches there.
 

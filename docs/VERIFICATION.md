@@ -1,6 +1,16 @@
 # Verification record
 
-The latest source checks come first. The published beta and 2.0 records follow.
+## Desktop beta.3 and web planner, 31 December 2026 UTC
+
+The [tagged build](https://github.com/nfredmond/OpenDronePlanner/actions/runs/52869341469) produced the [four beta.3 installers](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.3) from `bb553d8b788e23c4fa67fbabff252b0c4356727a`. Windows x64, Linux x64 and both Mac architectures passed native startup, measurement, export and port closure. The Intel Mac disk-image tool reported a busy resource once. Its retry on the same revision succeeded. All six downloads matched their GitHub digests. The four installers and launch archive also matched `SHA256SUMS.txt`. Both disk images and the Debian archive passed integrity checks.
+
+Review covered all 33 images in the launch archive. The Apple Silicon runner captured the phone and rehearsal views before painting had finished. A [second check](https://github.com/nfredmond/OpenDronePlanner/actions/runs/52893911584) verified the same disk image and launched its app three times from a read-only mount. All three runs passed. The second and third captured the completed views. The first two rendered 3D. The third ran with GPU acceleration disabled and showed the fallback.
+
+On Windows, the verified installer upgraded beta.2 in place. The registry, executable version and two shortcuts matched. The installed application opened with isolated synthetic data, completed all 13 checks including WebGL 2, and closed its port. The Linux package and Intel Mac disk image received archive and bundled-app checks. They were not installed on clean machines. No aircraft or controller was used.
+
+The [web planner](https://opendroneplanner.vercel.app/#plan) exported 36 synthetic outlines and camera combinations through the real desktop importer and generator. Counts agreed and corresponding modeled positions were within 0.00001 m in the local projection. This is agreement between calculations, not field accuracy. The west pile example gained 1,205.27 m³ across 1,812.8 m² in the synthetic yard. The site also passed comparisons of 15 rehearsal settings and 25 phone visits with the desktop and rejected 91 invalid cases.
+
+Public checks covered 320, 390, 710 and 1,366 pixel layouts, device saves, printing, two separate sign-in sessions, an edit conflict, a simulated expired session, account removal and a phone CSV recorded with simulated location readings. The account service started empty and returned to zero test users, sessions and drafts. No real phone, mailbox, survey record or customer data was used.
 
 ## Survey area review, 30 December 2026
 

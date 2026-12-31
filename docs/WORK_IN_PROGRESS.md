@@ -1,14 +1,14 @@
 # OpenDronePlanner 2.1 beta handoff
 
-Version 2.1.0-beta.2 is released from the `v2.1.0-beta.2` tag as a [prerelease](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2). The stable release remains [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0). The `v2.1.0-beta.1` tag has no release because a test failed on Apple Silicon.
+[Version 2.1.0-beta.3](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.3) is the current public prerelease. The stable release remains [2.0.0](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.0.0). The [browser planner](https://opendroneplanner.vercel.app/) is live. See [website operation](WEBSITE.md) for what runs on each device.
 
 ## Current evidence
 
 The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The release page carries the launch evidence for all four platforms.
 
-## Source checks after beta.2
+## Beta.3 checks
 
-The beta.3 candidate adds [missing-pass rehearsal and area review](VERIFICATION.md#survey-area-review-30-december-2026). Compare planned positions with a boundary and inspect weak locations against the original photos. The independent computation checks the software using assumed heights. It cannot establish the coverage of a real flight.
+Beta.3 adds [missing-pass rehearsal and area review](VERIFICATION.md#survey-area-review-30-december-2026). Compare planned positions with a boundary and inspect weak locations against the original photos. The independent computation checks the software using assumed heights. It cannot establish the coverage of a real flight.
 
 On 30 December 2026, the [two-map Iuvanum comparison](VERIFICATION.md#two-mini-4-pro-maps-30-december-2026) distinguished eight large boards visible on both maps from the eight smaller targets in the survey. Use **Compare → Check alignment** for a private comparison of map features. Keep ground checks separate.
 

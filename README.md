@@ -1,8 +1,12 @@
 # OpenDronePlanner
 
-Plan an image survey, process the photographs, measure the results and give a client a map they can open offline. OpenDronePlanner is free desktop software. Projects stay on your computer. No ODP account or subscription is required.
+Plan an image survey, process the photographs, measure the results and give a client a map they can open offline. OpenDronePlanner is free. No account or subscription is required.
 
-**The [2.1 beta](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2) adds the Analyze workspace, ground control and the new field tools.** The stable 2.0.0 release predates them.
+**[Open the web planner](https://opendroneplanner.vercel.app/#plan)** · [Try the field tools](https://opendroneplanner.vercel.app/#tools) · [Get the desktop beta](https://opendroneplanner.vercel.app/#downloads)
+
+The [website](https://opendroneplanner.vercel.app/) works on a phone or computer. Sketch a site, check photo spacing and print the plan. Save in this browser or use an optional account to open the sketch elsewhere. Only **Save to account** sends your settings and any boundary coordinates to Supabase. See [web tools and privacy](docs/WEBSITE.md).
+
+Use the desktop app for route generation, DJI files, reconstruction, ground control, measurement and client delivery. Photos, engine files and desktop projects stay on your computer. The stable 2.0.0 release predates the Analyze workspace.
 
 ## Start with what you have
 
@@ -18,7 +22,7 @@ Plan an image survey, process the photographs, measure the results and give a cl
 
 ## Published downloads
 
-Get the beta installers from the [2.1.0-beta.2 page](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.2). The table below links to the stable 2.0.0 release.
+Get the [2.1.0-beta.3 installers, checksums and native launch evidence](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.3). The table below links to the stable 2.0.0 release.
 
 [Published releases](https://github.com/nfredmond/OpenDronePlanner/releases) · [Installation and build guide](docs/DISTRIBUTION.md)
 
@@ -39,7 +43,7 @@ The installers are unsigned, so Windows/macOS may require approval to open them.
 
 - Draw polygons, rectangles, multiple areas, exclusion polygons and corridor centerlines.
 - Generate survey grids, crosshatch coverage, corridor surveys and POI orbits.
-- Try **Plan → Flight rehearsal** in the beta.3 candidate. Miss two passes over a synthetic yard, change overlap or add a perpendicular grid, then compare the results with the complete route.
+- Try **Plan → Flight rehearsal**. Miss two passes over a synthetic yard, change overlap or add a perpendicular grid, then compare the results with the complete route.
 - Choose [**Check survey area**](docs/PROCESSING.md#check-a-survey-area) to see where the planned camera positions may leave gaps. After capture, inspect nearby original photos and save private inspection points.
 - Add, drag, reorder, duplicate, reverse and edit individual or grouped waypoints. Undo and redo edits.
 - Set camera dimensions, overlap, capture spacing, speed, gimbal pitch, heading, hover time and photo/video actions.
@@ -84,14 +88,14 @@ These historical WebODM views use [Piero Toffanin’s public Brighton Beach phot
 - Run the official ODX engine through a dedicated local WebODM stack. Choose CPU threads, [worker memory](docs/PROCESSING.md#memory-and-failed-runs) and optional NVIDIA CUDA. The app checks GPU access before startup. Only supported stages use CUDA.
 - Open the full WebODM workspace inside the desktop app for its upstream viewers, processing controls, GCP tools, measurements and exports. Features depend on the imagery, task options and installed upstream version.
 - Download actual completed orthomosaics, DSM/DTM, point clouds, textured models, camera records and engine quality reports. Outputs appear when the engine creates them.
-- In the source build, [review the control fit](docs/PROCESSING.md#review-the-control-fit). Select **Inspect photos** to compare each submitted mark with the model’s projection on the original image. Use separate checkpoints to test the delivered map.
+- [Review the control fit](docs/PROCESSING.md#review-the-control-fit). Select **Inspect photos** to compare each submitted mark with the model’s projection on the original image. Use separate checkpoints to test the delivered map.
 - Save an independent local copy of a finished map or elevation product. Preserve the **Private record** and large processing archives in protected storage.
 
 ## Analyze and deliver
 
 - Inspect maps at native resolution. Add notes, trace distances and areas, read profiles and explore terrain in 3D. Move vertices or reuse a compatible outline on a new date.
 - Measure above and below a fitted plane or explicit level. Compare dates on stable ground, then estimate cut and fill. Review missing data, signed differences, height sensitivity and any cost or density assumptions.
-- In the source build, choose [Compare → Check alignment](docs/PROCESSING.md#compare-two-orthomosaics). Mark the same features on two orthomosaics and inspect their offsets and the distances between them. This private comparison works without survey gear.
+- Choose [Compare → Check alignment](docs/PROCESSING.md#compare-two-orthomosaics). Mark the same features on two orthomosaics and inspect their offsets and the distances between them. This private comparison works without survey gear.
 - Compare marked targets against withheld points. Inspect signed offsets, worst errors, counts, omissions, bias and RMSE. Use a private reference comparison for uncertain points.
 - Review one map and selected observations in **Deliver**. Prepare a printable report, CSV tables, a GeoPackage and checksums. Add an offline interactive viewer, a second date, difference grids or a reviewed source GeoTIFF as needed. Keep private processing archives separate.
 

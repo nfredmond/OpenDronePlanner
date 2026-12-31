@@ -31,7 +31,7 @@ A long average can reduce random scatter. It cannot reliably remove a shared off
 
 Use **Plan → Check phone GPS scatter**. Save the standalone logger to a phone if its browser permits location in a local file. Grant location access only for the visit. Keep the phone still at the same defined point. Export the fixes. If the browser refuses, use a trusted location logger and a CSV with `latitude,longitude` in decimal degrees. Repeat under different conditions. Transfer the files privately and compare both visits with an independently known point in the same reference system. The 95th percentile is a radius around the visit mean. It is **not a 95% confidence bound for ground position**. A standard browser location reading contains no raw carrier-phase observations.
 
-**Try the synthetic example in the source build.** Move the slider under **Running mean** to inspect the first fix and the average after ten minutes. The 601 simulated readings have a 95% scatter radius of 0.27 m. Their mean is 2.39 m from the known point. The second visit's mean is just 0.11 m from the first. Both visits share a simulated bias. These numbers illustrate how averaging works and say nothing about a particular phone.
+**Try the synthetic example in the beta.** Move the slider under **Running mean** to inspect the first fix and the average after ten minutes. The 601 simulated readings have a 95% scatter radius of 0.27 m. Their mean is 2.39 m from the known point. The second visit's mean is just 0.11 m from the first. Both visits share a simulated bias. These numbers illustrate how averaging works and say nothing about a particular phone.
 
 For your own visits, keep the same target ID, including leading zeros. Load the earlier CSV first. Use **Compare a return visit or known position** for the second file, the known point or both, then choose **Measure scatter**. The planner uses the logger's timestamps to check the order and show the longest recording gap. A ten-minute file may contain long pauses. Each recorded fix has equal weight. When the file only has latitude and longitude, the chart uses fix count and the app cannot verify duration or target identity.
 
@@ -206,7 +206,7 @@ Use **Observations** to locate a saved item or reuse its outline on a compatible
 
 ### Compare two orthomosaics
 
-In the source build, use **Compare → Check alignment** before interpreting a shift between maps. Try it on the two illustrated maps in the practice yard. No engine or survey register is needed.
+Use **Compare → Check alignment** before interpreting a shift between maps. Try it on the two illustrated maps in the practice yard. No engine or survey register is needed.
 
 1. Open the first orthomosaic as the active map **A**. Choose a second orthomosaic as overlay **B**. For a different capture, use **Use another flight**. Check the map names, dates and coordinate references. Two unspecified epochs can match in the app even when the field references differ.
 2. Pick a fixed, well-defined feature such as the corner of a painted stripe on pavement. Avoid shadows, vegetation and objects that could move. Make a separate pick on each image. If the first click zooms in, click again after the detail loads. The arrow keys move the pointer and Enter places the mark.

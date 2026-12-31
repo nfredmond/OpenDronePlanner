@@ -5,7 +5,7 @@ export default defineConfig({
   publicDir:false, // Only the explicit public file list in tools/assemble.mjs is served.
   define:{
     // Point at a published release even while main contains a new candidate.
-    __BETA_VERSION__:JSON.stringify('2.1.0-beta.2'),
+    __BETA_VERSION__:JSON.stringify('2.1.0-beta.3'),
   },
   build:{
     outDir:'dist',
