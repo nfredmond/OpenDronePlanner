@@ -1,0 +1,24 @@
+project_id = "opendroneplanner"
+
+# The public site never collects a mailbox. Only the private username alias
+# accepted by the signup hook is valid. No email or SMS delivery is required.
+[auth]
+site_url = "https://opendroneplanner.vercel.app"
+additional_redirect_urls = []
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+minimum_password_length = 12
+jwt_expiry = 1800
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+double_confirm_changes = true
+
+[auth.sms]
+enable_signup = false
+
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/odp_private/check_signup"

@@ -1,0 +1,204 @@
+dialog.yard-measure {
+  --navy: #112f40;
+  --teal: #006d62;
+  --line: #cedbdc;
+  --amber: #ffbe50;
+  box-sizing: border-box;
+  width: min(1040px, 96vw);
+  max-width: none;
+  max-height: 94vh;
+  max-height: 94dvh;
+  padding: 0;
+  margin: auto;
+  border: none;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--navy);
+  box-shadow: 0 22px 90px #00151d52;
+  font: 400 15px/1.45 system-ui, sans-serif;
+  text-align: left;
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+dialog.yard-measure::backdrop { background: #061e2ac4; }
+.yard-measure *, .yard-measure *::before, .yard-measure *::after { box-sizing: border-box; }
+.yard-measure [hidden] { display: none; }
+.yard-measure button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--navy);
+  box-shadow: none;
+  font: 650 14px/1.25 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+.yard-measure button:hover { border-color: var(--teal); background: #ecf5f4; transform: none; }
+.yard-measure :focus-visible { outline: 3px solid #006d62; outline-offset: 2px; }
+.yard-measure p { margin: 12px 0; color: inherit; font: inherit; }
+.yard-measure .ym-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  background: white;
+}
+.yard-measure .ym-title small { font-size: 13px; font-weight: 650; color: var(--teal); }
+.yard-measure .ym-title h2 {
+  margin: 2px 0 0;
+  font: 700 clamp(19px, 3vw, 26px)/1.18 system-ui, sans-serif;
+  letter-spacing: -.025em;
+  color: var(--navy);
+}
+.yard-measure .ym-status { padding: 20px; }
+.yard-measure .ym-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(306px, 34%);
+  gap: 20px;
+  padding: 22px;
+}
+.yard-measure .ym-map {
+  position: relative;
+  aspect-ratio: 3/2;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--navy);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+.yard-measure button.ym-pick, .yard-measure .ym-pick img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  cursor: crosshair;
+}
+.yard-measure button.ym-pick:focus-visible { outline: 3px solid var(--amber); outline-offset: -4px; }
+.yard-measure .ym-pick img { pointer-events: none; }
+.yard-measure .ym-march { clip-path: inset(0 calc(100% - var(--ym-split)) 0 0); }
+.yard-measure .ym-date {
+  position: absolute;
+  top: 9px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--navy);
+  color: white;
+  font-size: 13px;
+}
+.yard-measure .ym-before { left: 9px; }
+.yard-measure .ym-after { right: 9px; }
+.yard-measure .ym-slider {
+  position: absolute;
+  height: 100%;
+  width: 44px;
+  left: var(--ym-split);
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.yard-measure .ym-slider::before {
+  content: "";
+  position: absolute;
+  width: 3px;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 0 3px #112f40;
+}
+.yard-measure .ym-slider svg {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 6px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 6px #112f4077;
+}
+.yard-measure .ym-slider:focus-visible svg { outline: 4px solid var(--amber); }
+.yard-measure .ym-pin, .yard-measure .ym-cursor, .yard-measure .ym-box {
+  position: absolute;
+  border: 2px solid var(--navy);
+  background: var(--amber);
+  box-shadow: 0 0 0 2px white;
+}
+.yard-measure .ym-pin, .yard-measure .ym-cursor {
+  width: 15px;
+  height: 15px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.yard-measure .ym-box {
+  border: none;
+  background: #ffbe5029;
+  box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px var(--navy);
+}
+.yard-measure .ym-cursor { display: none; background: transparent; width: 26px; height: 26px; }
+.yard-measure .ym-pick:focus-visible .ym-cursor { display: block; }
+.yard-measure .ym-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: #415e68;
+  font-size: 13px;
+  padding-top: 8px;
+}
+.yard-measure .ym-caption span:last-child {
+  flex: none;
+  text-align: center;
+  font-weight: 600;
+  width: calc(100% * 20 / 153.6);
+  border-bottom: 3px solid var(--navy);
+}
+.yard-measure .ym-actions, .yard-measure .ym-tools { display: flex; gap: 8px; }
+.yard-measure .ym-tools button, .yard-measure .ym-example { flex: 1; padding-inline: 5px; }
+.yard-measure button[aria-pressed="true"] { background: var(--navy); color: white; border-color: var(--navy); }
+.yard-measure button.ym-example { background: var(--teal); color: white; border-color: var(--teal); }
+.yard-measure button.ym-example:hover { background: #005047; }
+.yard-measure .ym-values:not(:empty) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px 4px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f1f5f6;
+  font-variant-numeric: tabular-nums;
+}
+.yard-measure .ym-values { margin: 0 0 14px; }
+.yard-measure .ym-values dd { margin: 0; text-align: right; font-weight: 650; }
+.yard-measure .ym-values :nth-last-child(-n+2) {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--teal);
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.yard-measure .ym-note, .yard-measure details { font-size: 13px; color: #415e68; }
+.yard-measure summary { cursor: pointer; color: var(--teal); font-weight: 650; padding: 6px 0; }
+@media (max-width: 800px) {
+  dialog.yard-measure { width: min(96vw, 594px); }
+  .yard-measure .ym-title { padding: 10px 12px; }
+  .yard-measure .ym-body { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .yard-measure .ym-date { font-size: 12px; padding: 4px 6px; }
+  .yard-measure .ym-values:not(:empty) { gap: 6px; padding: 10px; }
+  .yard-measure .ym-caption { font-size: 12px; }
+}

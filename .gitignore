@@ -17,3 +17,15 @@ packaging/release/
 
 published/
 release-assets/
+
+# Local hosting configuration and CLI state
+.env
+.env.*
+!.env.example
+.vercel/
+**/supabase/.temp/
+**/supabase/.branches/
+website/.staging/
+*.local
+*.odp-web.json
+*.odp-plan.json

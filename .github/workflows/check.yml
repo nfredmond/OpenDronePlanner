@@ -12,8 +12,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
+      - name: Build the public site without credentials and test synthetic surveys
+        run: npm run site:build && npm run site:test
       - run: sudo apt-get update && sudo apt-get install -y python3-venv python3-dbus python3-gi python3-pyqt6
       - run: /usr/bin/python3 -m venv --system-site-packages .venv && .venv/bin/python -m pip install -r requirements.txt
+      - name: Compare browser calculations and exported sketches with the desktop implementation
+        run: .venv/bin/python -B -m unittest discover -s website/tests -p '*_parity.py' -v
       - run: .venv/bin/python -B -m unittest discover -v
         env:
           QT_QPA_PLATFORM: offscreen

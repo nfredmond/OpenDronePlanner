@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build --config vite.config.ts",
-    "dev": "vite --config vite.config.ts"
+    "dev": "vite --config vite.config.ts",
+    "site:build": "tsc --noEmit -p website && vite build --config website/vite.config.ts && node website/tools/assemble.mjs",
+    "site:test": "node --test website/tests/*.test.mjs"
   },
   "dependencies": {
     "leaflet": "1.9.4"
