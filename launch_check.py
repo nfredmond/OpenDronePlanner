@@ -171,6 +171,7 @@ SCRIPT=r"""
    await click('#generate');
    const count=()=>Number(select('#stats .stat:nth-child(3) b')?.textContent);
    await until(()=>count()>1&&!!select('#profile polyline')&&select('#stats')?.textContent.includes('cm/px'));
+   await waitForRoute(routeObstruction);
    await click('[data-tab=library]');await click('#save-library');
    await available('[data-load]');
    await until(()=>!!select('[data-draft=saved]'));
@@ -182,7 +183,8 @@ SCRIPT=r"""
    await until(()=>document.querySelectorAll('[data-load]').length===2&&name.value!==label);
    await click('#undo');
    await until(()=>name.value===label&&!!select('[data-draft=saved]'));
-   if((await read('draft')).id!==original.id)throw new LaunchError('Wrong mission after undo');
+   if((await read('draft')).id!==original.id||select('#toast:not(.hidden)'))
+     throw new LaunchError('Original mission or confirmation did not reset after undo');
    await click('[data-tab=points]');
    state.ui.mission=true;
    await shot('mission');
