@@ -2,7 +2,7 @@
 
 ## New in beta.4
 
-**Export → Find saved flight over USB** helps you choose a dedicated DJI Fly flight once. The planner can read its aircraft profile and find the same file on later visits. Check the first point and waypoint count, then confirm the flight you want to remember. Checking and remembering leave the controller unchanged.
+**Export → Find saved flight over USB** helps you choose a dedicated DJI Fly flight once. The planner can read its aircraft profile and find the same file on later visits. Compare the first point and waypoint count with DJI Fly. A north-up sketch shows the saved route when the point order is clear. Confirm the storage and file you want to remember. Checking and remembering leave the controller unchanged.
 
 For each send, review the destination and confirm the replacement. The planner saves a private backup, verifies the staged KMZ and reads the result back. If DJI Fly changed the remembered file, the planner stops. See [controller setup and recovery](https://github.com/nfredmond/OpenDronePlanner/blob/main/docs/DISTRIBUTION.md#controller-compatibility).
 

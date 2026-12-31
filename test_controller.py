@@ -129,6 +129,11 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual((detail['name'], detail['waypoints']), ('Synthetic new slot', 3))
         self.assertEqual(detail['aircraft'], '67')
         self.assertTrue(detail['first'])
+        self.assertNotIn('path', detail)
+        self.assertEqual(len(detail['sketch']['eastNorthM']), detail['waypoints'])
+        self.assertEqual(detail['sketch']['eastNorthM'][0], (0, 0))
+        self.assertAlmostEqual(detail['sketch']['lengthM'], 24.67, places=2)
+        self.assertLess(detail['sketch']['eastNorthM'][-1][1], 0)
         self.assertFalse((self.root / 'settings.json').exists())
         self.session.pair(detail['review'])
         self.assertEqual(self.session.profile(detail['review'])['aircraft'], '67')
@@ -141,6 +146,41 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.usb.files, {SLOT: self.original, SECOND: self.incoming})
         self.assertEqual(self.usb.writes[0][1], SECOND)
         self.assertEqual(self.session.scan()['state'], 'ready')
+
+    def test_sketch_preserves_order_and_scale_across_the_date_line(self):
+        one = (179.9999, 0)
+        two = (-179.9999, 0)
+        three = (-179.9999, .0001)
+        shape = controller.route_sketch([one, two, three])
+        start, east, north = shape['eastNorthM']
+        self.assertEqual(start, (0, 0))
+        self.assertAlmostEqual(east[0], 22.264, places=3)
+        self.assertEqual(east[1], 0)
+        self.assertAlmostEqual(north[0], east[0], places=3)
+        self.assertAlmostEqual(north[1], 11.057, places=3)
+        self.assertAlmostEqual(shape['lengthM'], 33.321, places=3)
+        self.assertIsNone(controller.route_sketch([one, one]))
+        self.assertIsNone(controller.route_sketch([one, (0, 0)]))
+        self.assertIsNone(controller.route_sketch([]))
+
+    def test_ambiguous_or_unordered_waylines_never_show_a_partial_sketch(self):
+        self.assertFalse(t.validate(self.original).path)
+        index = b'<wpml:index>1</wpml:index>'
+        for before, after in ((index, b''), (index, index+index), (index, index.replace(b'>1<', b'>2<')),
+                              (b'</Placemark>', b'</Placemark></Folder><Folder>')):
+            data = io.BytesIO()
+            with zipfile.ZipFile(io.BytesIO(self.original)) as source, zipfile.ZipFile(data, 'w') as out:
+                for path in source.namelist():
+                    raw = source.read(path)
+                    if path.endswith('.wpml'):
+                        self.assertIn(before, raw)
+                        raw = raw.replace(before, after, 1)
+                    out.writestr(path, raw)
+            self.usb.files[SLOT] = data.getvalue()
+            detail = self.session.inspect(self.session.scan()['slots'][0]['id'])['detail']
+            self.assertEqual(detail['waypoints'], 3)
+            self.assertIsNone(detail['sketch'])
+            self.assertFalse(self.usb.writes)
 
     def test_never_guess_or_reuse_a_superseded_review(self):
         self.usb.files[SECOND] = self.original

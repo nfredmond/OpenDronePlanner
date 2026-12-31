@@ -1,7 +1,7 @@
 """Validate KMZ files and replace one identified DJI Fly flight with a verified backup."""
 
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 import hashlib
@@ -84,9 +84,10 @@ class Mission:
     sub: str | None = None
     name: str = ''
     first: tuple[float, float] | None = None
+    path: tuple[tuple[float, float], ...] = field(default=(), repr=False)
 
 
-def validate(data: bytes) -> Mission:
+def validate(data: bytes, *, include_path=False) -> Mission:
     if len(data) > MAX_FILE:
         raise TransferError('This KMZ exceeds the 20 MB transfer limit.')
     try:
@@ -109,6 +110,14 @@ def validate(data: bytes) -> Mission:
             points = route.findall('.//{*}Placemark')
             if not points:
                 raise ValueError('no executable waypoints')
+            # A sketch must not connect separate waylines, invent ordering or
+            # silently omit points. The ordinary validator needs no path copy.
+            path = []
+            if include_path and 2 <= len(points) <= 1000:
+                folders = route.findall('.//{*}Folder')
+                include_path = len(folders) == 1 and folders[0].findall('{*}Placemark') == points
+            else:
+                include_path = False
             for i, point in enumerate(points):
                 coords = point.findtext('.//{*}coordinates', '')
                 values = [float(v) for v in coords.strip().split(',')]
@@ -118,6 +127,14 @@ def validate(data: bytes) -> Mission:
                     raise ValueError('coordinates out of range')
                 if i == 0:
                     first = (values[1], values[0])
+                if include_path:
+                    indices = point.findall('{*}index')
+                    if (len(indices) != 1 or (indices[0].text or '').strip() != str(i)
+                            or len(point.findall('.//{*}coordinates')) != 1
+                            or point.find('{*}Point/{*}coordinates') is None):
+                        include_path = False
+                    else:
+                        path.append((values[0], values[1]))
             def identity(tag):
                 values = {(node.text or '').strip() for document in documents.values()
                           for node in document.findall('.//{*}' + tag)}
@@ -129,7 +146,8 @@ def validate(data: bytes) -> Mission:
                 raise ValueError('missing aircraft identifier')
             title = route.findtext('.//{*}Document/{*}name') or documents['wpmz/template.kml'].findtext('.//{*}Document/{*}name')
             return Mission(len(points), aircraft, route.findtext('.//{*}finishAction', 'unspecified'),
-                           identity('droneSubEnumValue'), (title or '').strip()[:100], first)
+                           identity('droneSubEnumValue'), (title or '').strip()[:100], first,
+                           tuple(path) if include_path else ())
     except (zipfile.BadZipFile, KeyError, ValueError, ET.ParseError, RuntimeError, OSError) as error:
         raise TransferError(f'Not a usable DJI waypoint KMZ: {error}') from error
 

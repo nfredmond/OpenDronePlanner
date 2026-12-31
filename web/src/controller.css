@@ -11,5 +11,10 @@
 .usb-choices button[aria-pressed=true]{border-color:var(--green);background:#e7f5f2}
 .usb-summary{display:grid;gap:4px;border-left:3px solid var(--green);background:#eaf4f4;border-radius:5px;padding:10px 12px;font-size:12.5px;line-height:1.45}
 .usb-summary b{font-size:13px}
+.usb-sketch{margin:4px 0;border:1px solid #c9dddd;border-radius:6px;background:#fff;overflow:hidden}
+.usb-sketch svg{display:block;width:100%;height:auto;background:#f6fafb}
+.usb-sketch figcaption{display:flex;flex-wrap:wrap;gap:4px 9px;align-items:center;padding:6px 8px;color:#163b50;font-size:11px}
+.usb-sketch figcaption span:first-child{color:#9a430c}
+.usb-sketch figcaption span:last-child{margin-left:auto}
 #usb-content .usb-body:disabled button{cursor:default;opacity:.55}
 #usb-content .usb-body button{white-space:normal}

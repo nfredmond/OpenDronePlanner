@@ -1,5 +1,5 @@
 /** A controller is read only until the pilot confirms a specific replacement or restore. */
-import {$, count, esc, type Api} from './workspace';
+import {$, count, esc, numberText, type Api} from './workspace';
 import './controller.css';
 
 export type Profile={aircraft:string;sub:string|null;name:string;namespace:string;config:string};
@@ -7,8 +7,9 @@ export type Support='windows'|'kde'|'missing'|'unsupported'|'offline';
 type Job=<T>(path:string,body:unknown,label:string)=>Promise<T>;
 type Confirm=(title:string,message:string,action:string)=>Promise<boolean>;
 type Slot={id:string;device:string;storage:string;folder:string;added:boolean};
-type Detail={id:string;review:string;name:string;first:[number,number];waypoints:number;aircraft:string;sub:string|null;finish:string};
-type Backup={id:string;device:string;folder:string;pending:boolean};
+type Sketch={eastNorthM:[number,number][];lengthM:number};
+type Detail={id:string;review:string;name:string;first:[number,number];waypoints:number;aircraft:string;sub:string|null;finish:string;sketch:Sketch|null};
+type Backup={id:string;device:string;storage:string;folder:string;pending:boolean};
 type Result={state:'choose'|'review'|'ready'|'changed'|'missing'|'recovery';slots:Slot[];detail?:Detail;backup?:Backup|null};
 type Mission={name:string;profile:Profile|null;points:unknown[];sourceOriginal?:string};
 type Context={
@@ -19,6 +20,30 @@ type Context={
 
 const short=(folder:string)=>folder.slice(0,8)+'…'+folder.slice(-6);
 const disabled=(condition:boolean)=>condition?'disabled':'';
+
+function sketch(detail:Detail){
+ const route=detail.sketch;
+ if(!route)return '<small>No route sketch for this file. Check the saved flight in DJI Fly.</small>';
+ const east=route.eastNorthM.map(p=>p[0]), north=route.eastNorthM.map(p=>p[1]);
+ const left=Math.min(...east), right=Math.max(...east), top=Math.max(...north), bottom=Math.min(...north);
+ const scale=Math.min(208/(right-left),88/(top-bottom));
+ const points=route.eastNorthM.map(([x,y])=>[
+   (114+(x-(left+right)/2)*scale).toFixed(2),(56-(y-(top+bottom)/2)*scale).toFixed(2)
+ ]);
+ const [x,y]=points[0], [lastX,lastY]=points[points.length-1];
+ const length=route.lengthM>=1000?numberText(route.lengthM/1000,2)+' km':numberText(route.lengthM,1)+' m';
+ return `<figure class="usb-sketch">
+   <svg viewBox="0 0 254 112" role="img" aria-label="Saved flight, north up. Circle at the first waypoint, square at the last.">
+     <path d="M0 28H254M0 56H254M0 84H254M57 0V112M114 0V112M171 0V112M228 0V112" stroke="#dce9ea"/>
+     <text x="240" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#18394a">N</text>
+     <path d="M240 19l5 14-5-3-5 3z" fill="#18394a"/>
+     <polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#00695e" stroke-width="2" stroke-linejoin="round"/>
+     <rect x="${Number(lastX)-5.5}" y="${Number(lastY)-5.5}" width="11" height="11" fill="#163b50" stroke="white"/>
+     <circle cx="${x}" cy="${y}" r="4" fill="#cf5b15" stroke="white" stroke-width="1.5"/>
+   </svg>
+   <figcaption><span>● Start</span><span>■ End</span><span>Path · ${length}</span></figcaption>
+ </figure>`;
+}
 
 export function controllerPanel(ctx:Context){
  let support:Support='offline';
@@ -59,7 +84,8 @@ export function controllerPanel(ctx:Context){
      <b>${ready?'Remembered flight':'Saved flight'} · ${esc(d.name||'Untitled')}</b>
      <span>${esc(slot.device)} · ${esc(slot.storage)}</span>
      <span>${count(d.waypoints,'waypoint')} · Aircraft ${esc(d.aircraft)}${d.sub===null?'':' / '+esc(d.sub)}</span>
-     <span>First point · ${d.first.map(x=>x.toFixed(5)).join(', ')}</span>
+     ${sketch(d)}
+     <span>First point · ${d.first.map(x=>x.toFixed(6)).join(', ')}</span>
      <small>${esc(slot.folder)}.kmz</small>
     </section>
     ${result!.state==='review'?`<p>Match the waypoint count and first point to the flight you set aside. Remembering it saves the choice on this computer.</p>
@@ -70,7 +96,7 @@ export function controllerPanel(ctx:Context){
    const ready=result?.state==='ready';
    const m=ctx.mission(), backup=result?.backup;
    const different=ready&&!!m.profile&&!!result?.detail&&(m.profile.aircraft!==result.detail.aircraft||
-     (result.detail.sub!==null&&m.profile.sub!==result.detail.sub));
+     (m.profile.sub??null)!==result.detail.sub);
    return `<fieldset class="usb-body" ${disabled(!!busy||!available())}>
     ${support==='windows'?'<span class="usb-experimental">Windows USB · Experimental</span>':''}
     <p>${intro()}</p>
@@ -117,7 +143,7 @@ export function controllerPanel(ctx:Context){
  }
  async function pair(){
    const target=selected()!, detail=result!.detail!;
-   const text=`Remember ${detail.name||'the selected flight'} (${short(target.folder)}) on ${target.device}? Only this flight can be replaced on future sends. Nothing will be copied now.`;
+   const text=`Remember ${detail.name||'the selected flight'} (${short(target.folder)}) on ${target.device} · ${target.storage}? Only this flight can be replaced on future sends. Nothing will be copied now.`;
    if(!await ctx.confirm('Remember this saved flight?',text,'Remember flight'))return;
    await run('Verifying your choice…',async()=>{
      const update=await ctx.job<Pick<Result,'state'|'backup'>>('remember-slot',{review:detail.review},'Verifying the saved flight…');
@@ -140,7 +166,7 @@ export function controllerPanel(ctx:Context){
  async function send(original:boolean){
    const slot=selected()!, detail=result!.detail!, mission=structuredClone(ctx.mission());
    const source=original?'the original imported KMZ, without any planner edits':`“${mission.name}” (${count(mission.points.length,'waypoint')})`;
-   const text=`Replace “${detail.name||'Untitled'}” (${short(slot.folder)}) on ${slot.device} with ${source}? The original will be backed up first. Keep USB connected and leave DJI Fly closed until verification finishes.`;
+   const text=`Replace “${detail.name||'Untitled'}” (${short(slot.folder)}) on ${slot.device} · ${slot.storage} with ${source}? The original will be backed up first. Keep USB connected and leave DJI Fly closed until verification finishes.`;
    if(!await ctx.confirm('Replace this saved flight?',text,'Back up & send'))return;
    await run('Backing up and checking the copy…',async()=>{
      const response=await ctx.job<{status:string;waypoints:number;warning?:string}>('transfer',
@@ -155,7 +181,7 @@ export function controllerPanel(ctx:Context){
  }
  async function restore(){
    const backup=result!.backup!;
-   const text=`Restore the backed-up contents of ${short(backup.folder)} on ${backup.device}? Keep USB connected. Check this flight again in DJI Fly before use.`;
+   const text=`Restore the backed-up contents of ${short(backup.folder)} on ${backup.device} · ${backup.storage}? Keep USB connected. Check this flight again in DJI Fly before use.`;
    if(!await ctx.confirm('Restore this saved flight?',text,'Restore backup'))return;
    await run('Restoring the verified backup…',async()=>{
      const outcome=await ctx.job<{warning?:string}>('restore',{backup:backup.id},'Restoring and verifying the previous flight…');

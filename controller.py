@@ -1,5 +1,6 @@
 """Desktop controller setup. Only reviewed, server-side choices can become write targets."""
 from dataclasses import asdict
+import math
 from pathlib import Path
 import secrets
 import sys
@@ -7,6 +8,7 @@ import tempfile
 import uuid
 
 from formats import import_file
+from planner import GEOD
 from transfer import (KdeMtp, Selection, TransferError, backup_for_restore, digest, remember,
                       remembered_slot, restore_original, transaction_lock, transfer, validate)
 from windows_controller import WindowsWpd, helper_path
@@ -27,6 +29,22 @@ def unique(slots):
     if len(identities) != len(slots) or len({s.serial for s in slots}) > 1:
         raise TransferError('The saved flights are ambiguous. Connect one controller and check again.')
     return slots
+
+
+def route_sketch(path):
+    """North-up offsets from the first waypoint. Keep geographic vertices off the UI map."""
+    if len(path) < 2:
+        return None
+    offsets = []
+    for point in path:
+        azimuth, _, distance = GEOD.inv(*path[0], *point)
+        if not math.isfinite(azimuth) or not math.isfinite(distance) or distance > 100_000:
+            return None
+        angle = math.radians(azimuth)
+        offsets.append((round(distance * math.sin(angle), 3), round(distance * math.cos(angle), 3)))
+    if len(set(offsets)) < 2:
+        return None
+    return dict(eastNorthM=offsets, lengthM=round(GEOD.line_length(*zip(*path)), 3))
 
 
 class ControllerSession:
@@ -52,7 +70,7 @@ class ControllerSession:
             return None
         self.backup = path.parent.name
         return dict(id=self.backup, folder=receipt['slot']['folder'],
-                    device=receipt['slot']['device'], pending=pending)
+                    device=receipt['slot']['device'], storage=receipt['slot']['storage'], pending=pending)
 
     def scan(self):
         previous = tuple(self.slots.values())
@@ -91,14 +109,16 @@ class ControllerSession:
             # An unrelated or damaged replacement must not strand the user
             # behind a parse error with no way to forget the old selection.
             return dict(state='changed', detail=None, backup=None)
-        check = validate(content)
+        check = validate(content, include_path=True)
         if selection.matches(saved):
             state = 'ready'
         else:
             state = 'review'
         self.review = secrets.token_hex(16)
         self.selection = selection
-        return dict(state=state, detail=dict(id=key, review=self.review, **asdict(check)),
+        detail = asdict(check)
+        detail['sketch'] = route_sketch(detail.pop('path'))
+        return dict(state=state, detail=dict(id=key, review=self.review, **detail),
                     backup=self._backup(selection if state == 'ready' else None))
 
     def _reviewed(self, review):

@@ -53,26 +53,39 @@ SCRIPT = r"""
    await shot('choose');
    state.stage='inspect';await click('[data-usb-slot] strong');await until(()=>el('#remember-slot'));
    expect(el('.usb-summary').textContent.includes('Synthetic placeholder'),'Wrong flight summary');
+   const route=()=>el('.usb-sketch polyline')?.getAttribute('points');
+   const stored=route();
+   expect(stored&&stored.split(' ').length===3&&!/NaN|Infinity/.test(stored),'Missing saved flight sketch');
+   expect(el('.usb-sketch circle')&&el('.usb-sketch rect'),'Missing first or last point');
+   await shot('inspect');
    await click('#remember-slot');await click('#confirm-no');
    expect(!el('#controller-profile'),'Cancel paired a flight');
-   state.stage='pair';await click('#remember-slot');await click('#confirm-yes');
+   state.stage='pair';await click('#remember-slot');
+   expect(el('#dialog').textContent.includes('Synthetic internal storage'),'Missing storage on pairing');
+   await click('#confirm-yes');
    await until(()=>el('#controller-profile'));
    state.stage='profile';await click('#controller-profile');
    await until(()=>el('#send-plan')&&!el('#send-plan').matches(':disabled'));
    expect(JSON.stringify((await read('draft')).points)===points,'Loading profile changed route');
+   expect(route()===stored,'Loading a profile replaced the saved flight sketch');
    await shot('remembered');
    state.stage='cancel';await click('#send-plan');
-   expect(el('#dialog').textContent.includes('22222222'),'Wrong confirmation target');
+   expect(el('#dialog').textContent.includes('22222222')&&
+          el('#dialog').textContent.includes('Synthetic internal storage'),'Wrong confirmation target');
    await click('#confirm-no');
    expect(el('#restore').matches(':disabled'),'Cancelling wrote to the controller');
    state.stage='send';await click('#send-plan');await click('#confirm-yes');
    await until(()=>el('#restore')&&!el('#restore').matches(':disabled'));
    expect(el('#controller-status').textContent.includes('KMZ copy verified'),'No verification message');
    expect(el('.usb-summary').textContent.includes('Synthetic planned'),'New flight not displayed');
+   expect(route()&&route()!==stored,'Old route sketch after verified replacement');
    await shot('verified');
-   state.stage='restore';await click('#restore');await click('#confirm-yes');
+   state.stage='restore';await click('#restore');
+   expect(el('#dialog').textContent.includes('Synthetic internal storage'),'Missing storage on restore');
+   await click('#confirm-yes');
    await until(()=>el('#controller-status')?.textContent.includes('restored'));
    expect(el('.usb-summary').textContent.includes('Synthetic placeholder'),'Restored wrong flight');
+   expect(route()===stored,'Original sketch missing after restore');
    state.stage='reset';await click('#reset-slot');await click('#confirm-yes');
    await until(()=>el('#controller-status')?.textContent.includes('forgotten'));
    expect(el('#send-plan').matches(':disabled')&&!el('.usb-summary'),'Choice is still active');
@@ -104,6 +117,7 @@ def check(output):
     with tempfile.TemporaryDirectory(prefix='odp-synthetic-controller-') as directory:
         root = Path(directory)
         mission = example('Synthetic planned')
+        mission['points'][1]['lon'] += .0003
         mission['profile'] = None
         (root/'draft.json').write_text(json.dumps(mission), encoding='utf-8')
         with patch('desktop.DATA', root), patch.object(server, 'DATA', root), \
@@ -125,7 +139,7 @@ def check(output):
                 state.update(report)
                 if report.get('capture'):
                     name = report['capture']
-                    if output and name in ('choose', 'remembered', 'verified'):
+                    if output and name in ('choose', 'inspect', 'remembered', 'verified'):
                         output.mkdir(parents=True, exist_ok=True)
                         if not window.grab().save(str(output / ('synthetic-' + name + '.png'))):
                             state['error'] = 'Screenshot failed'

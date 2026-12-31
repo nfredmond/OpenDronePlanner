@@ -132,9 +132,11 @@ Use a dedicated waypoint flight that you can replace. Keep important flights bac
 
 1. Connect one controller with a USB data cable. Select **File transfer**. In **Export**, select **Find saved flight over USB**. This check only reads files.
 2. If the filenames are hard to recognize, save one new waypoint flight in DJI Fly. Close the route. Select **Check again** and inspect the flight marked **New since last check**. With an empty first scan, inspect the new flight directly.
-3. Compare the first point and waypoint count with DJI Fly. Choose **Remember this flight** and confirm. Select **Use aircraft profile from this flight** if needed. These steps leave the controller unchanged.
+3. Compare the first point, waypoint count and route shape with DJI Fly. The north-up sketch shows the saved flight. The main map keeps your plan. Choose **Remember this flight** and confirm the storage and filename. Select **Use aircraft profile from this flight** if needed. These steps leave the controller unchanged.
 4. On later visits, **Find saved flight over USB** checks for the same controller, storage, file and contents. Confirm the replacement only when the displayed flight is the one you intend to replace. Keep USB connected until verification finishes.
 5. Check the actual route in DJI Fly. The thumbnail and title can still show the old flight. A verified copy proves only that the file bytes matched. The app cannot arm the aircraft or confirm acceptance by DJI Fly.
+
+The circle marks the first point and the square marks the last. The length adds straight horizontal segments between waypoints. It excludes turns, takeoff and return. Some files have no sketch, including flights with more than one path or unclear waypoint order. If you cannot identify the saved flight, stop and check it in DJI Fly.
 
 If DJI Fly changes the file, the planner stops. Check the controller before using **Forget saved flight choice** to select again. **Restore previous flight** checks the local backup and the destination. If recovery remains unresolved, keep the affected flight unused and preserve [the backup and transfer record](docs/DISTRIBUTION.md#controller-compatibility).
 

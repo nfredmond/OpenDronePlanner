@@ -60,11 +60,13 @@ Confirm the root and PID from `/api/status` against the process listening on the
 The status field `controller` reports `windows`, `kde`, `unsupported`, `missing` or `offline`. This describes the local software. Discovery runs only on request. All controller calls except reset return a job. A pending operation reserves USB access until it finishes.
 
 1. Scan and read the returned `state`. In `choose`, inspect a flight using the opaque `slots[].id` as `slot`. The `added` hint compares two nonempty scans of the same controller. It never selects a target.
-2. In `review`, check the saved flight's first point, waypoint count and identity with the pilot. On confirmation, submit `detail.review` to the remember endpoint. The app stores the controller, storage, folder and current file digest locally. A successful later scan returns `ready` and a fresh review identifier. A missing or changed flight blocks sending.
+2. In `review`, check the saved flight's first point, waypoint count, route shape and identity with the pilot. On confirmation, submit `detail.review` to the remember endpoint. The app stores the controller, storage, folder and current file digest locally. A successful later scan returns `ready` and a fresh review identifier. A missing or changed flight blocks sending.
 3. In `ready`, request the aircraft profile if needed. Obtain explicit approval for the particular replacement. Use the review identifier and the reviewed mission. Setting `original` to true sends the unchanged imported KMZ. A transfer invalidates the review. Scan again to see the new state. A cleanup warning can accompany a verified copy.
 4. A `recovery` result blocks new transfers. For a confirmed restore use the exact `backup.id` displayed by the current scan. The backup and controller are checked again. Preserve both copies if recovery fails. Reset forgets only the selected flight and refuses to clear an unfinished transfer.
 
-The API accepts no caller-specified USB paths. Device serials and persistent storage IDs stay in the backend. Treat local review results and receipts as private. A successful readback establishes byte identity only.
+`detail.sketch` is optional. For one executable path of 2 to 1,000 points indexed in order from zero, `eastNorthM` contains east and north offsets in meters from the first waypoint. Each offset uses its WGS84 geodesic distance and azimuth from that point. `lengthM` sums the horizontal distances between consecutive points. The sketch is null for ambiguous paths, coincident points or a waypoint more than 100 km from the first. It is an identification aid. It omits altitude, curves, camera actions and aircraft behavior.
+
+The API accepts no caller-specified USB paths. Device serials and persistent storage IDs stay in the backend. Treat local review results and receipts as private. The first point and sketch can reveal the flight location. A successful readback establishes byte identity only.
 
 ### Local preview
 
