@@ -20,19 +20,28 @@ SCRIPT=r"""
  class LaunchError extends Error {}
  const select=s=>document.querySelector(s);
  const delay=t=>new Promise(done=>setTimeout(done,t));
- async function until(test) {
+ async function until(test,detail) {
    for(let i=0;i<160;i++){if(test())return;await delay(125);}
-   throw new LaunchError('Timed out');
+   throw new LaunchError(detail?'Timed out waiting for '+detail():'Timed out');
  }
  const available=s=>until(()=>select(s)&&!select(s).disabled);
  async function click(s){await available(s);select(s).click();await delay(70);}
- function routeVisible(){
+ function routeObstruction(){
    const top=Math.max(...['#map-help','#coverage-key','.map-tools'].map(s=>select(s).getBoundingClientRect().bottom));
    const bottom=select('.map-bottom-tools').getBoundingClientRect().top;
-   return ['.wp-pin.start','.wp-pin.finish','.home-pin'].every(s=>{
+   for(const s of ['.wp-pin.start','.wp-pin.finish','.home-pin']){
      const pin=select('#map '+s),r=pin?.getBoundingClientRect();
-     return r&&r.top>=top&&r.bottom<=bottom&&pin.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-   });
+     if(!r||!r.width||!r.height)return s+' to appear';
+     if(r.top<top||r.bottom>bottom)
+       return s+' to clear the controls (pin '+[r.top,r.bottom].map(Math.round)+' range '+[top,bottom].map(Math.round)+')';
+     const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+     if(!pin.contains(hit))return s+' to be reachable (hit '+(hit?.id||hit?.classList.value||hit?.tagName||'nothing')+')';
+   }
+   return '';
+ }
+ async function waitForRoute(check){
+   let reason;
+   await until(()=>!(reason=check()),()=>reason+' at '+innerWidth+'x'+innerHeight);
  }
  // WebEngine can report the new DOM while Qt still displays the previous
  // frame. Sample solid areas of the actual results, without adding test marks.
@@ -62,15 +71,20 @@ SCRIPT=r"""
    }else if(name==='mission'){
      // Route appears twice. The first visit can be painted before the
      // totals and fitted map. Both ends must be visible above the controls.
-     await until(()=>{
+     await waitForRoute(()=>{
        const start=select('#map .wp-pin.start:not(.compact)');
        const finish=select('#map .wp-pin.finish:not(.compact)');
-       if(start?.textContent!=='1'||!finish||select('.leaflet-zoom-anim')||!select('[data-draft=saved]')||
-          finish.textContent!==select('#stats .stat:nth-child(3) b')?.textContent)return false;
-       if(!routeVisible())return false;
+       if(start?.textContent!=='1')return 'numbered start';
+       if(!finish)return 'numbered finish';
+       if(select('.leaflet-zoom-anim'))return 'zoom to finish';
+       if(!select('[data-draft=saved]'))return 'saved draft';
+       if(finish.textContent!==select('#stats .stat:nth-child(3) b')?.textContent)return 'matching waypoint count';
+       const obstruction=routeObstruction();
+       if(obstruction)return obstruction;
        state.samples=[sample(select('.tabs [data-tab=points].active'),'underline'),
                       sample(select('#review-coverage'),'inset'),sample(start,'pin'),sample(finish,'pin')];
-       return state.samples.every(Boolean);
+       const missing=state.samples.indexOf(null);
+       return missing<0?'':['Route tab','area review button','start color','finish color'][missing];
      });
    }else if(name==='rehearsal'||name==='coverage'){
      await until(()=>{
@@ -175,8 +189,8 @@ SCRIPT=r"""
    state.stage='coverage';
    const savedDraft=JSON.stringify(await read('draft'));
    await click('#coverage');
-   await until(()=>select('#coverage-details')?.offsetHeight&&routeVisible());
-   await click('#coverage');await click('#fit');await until(routeVisible);
+   await waitForRoute(()=>select('#coverage-details')?.offsetHeight?routeObstruction():'coverage details');
+   await click('#coverage');await click('#fit');await waitForRoute(routeObstruction);
    await click('#review-coverage');await coverageReady();
    if(select('#cv-title').textContent!=='Planned coverage'||select('#cv-before')||select('#cv-camera'))
      throw new LaunchError('Unexpected planned coverage layer');

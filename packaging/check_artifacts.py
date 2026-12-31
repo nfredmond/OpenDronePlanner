@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from build_support import check_version, protect_preview_data
 from launch_contract import frame_matches
 from release import collect, PLATFORMS, validate
+from selftest import check
 
 
 class AssemblyTests(unittest.TestCase):
@@ -64,6 +66,26 @@ class AssemblyTests(unittest.TestCase):
             self.assertFalse(frame_matches('coverage', [], image, viewport))
             self.assertFalse(frame_matches('coverage', samples, image, (0, 0, 100, 80)))
 
+    def test_failed_launch_keeps_diagnostic_separate(self):
+        def fail(command, **kwargs):
+            report = Path(command[-1])
+            failed = self.record | dict(passed=False, stage='mission screenshot', error='Timed out',
+                                        preview=True, port=12345, screenshots=['phone'])
+            report.write_text(json.dumps(failed))
+            report.with_name(report.stem+'-failure.png').write_bytes(b'SYNTHETIC FRAME')
+            report.with_name(report.stem+'-other.png').write_bytes(b'EXCLUDE')
+
+        output = self.root/'diagnostics'
+        with patch('selftest.subprocess.run', side_effect=fail), patch('selftest.socket.socket'), \
+                patch('builtins.print'), self.assertRaisesRegex(RuntimeError,'mission screenshot'):
+            check(self.root/'synthetic-app',output)
+        report, = output.glob('launch-*.json')
+        saved = json.loads(report.read_text())
+        self.assertFalse(saved['passed'])
+        self.assertEqual(saved['screenshots'], ['phone'])
+        self.assertEqual([p.name for p in output.glob('*.png')], [report.stem+'-failure.png'])
+        self.assertEqual(report.with_name(report.stem+'-failure.png').read_bytes(), b'SYNTHETIC FRAME')
+
     def test_windows_helper_check_is_required(self):
         report = self.inputs/'OpenDronePlanner-Windows-x64/launch-Windows.json'
         record = json.loads(report.read_text())
@@ -87,6 +109,7 @@ class AssemblyTests(unittest.TestCase):
 
     def test_checked_assets_only(self):
         out = self.root/'scratch'
+        self.report.with_name(self.report.stem+'-failure.png').write_bytes(b'DIAGNOSTIC ONLY')
         collect(self.inputs,out,self.version,self.rev)
         lines=(out/'SHA256SUMS.txt').read_text().splitlines()
         self.assertEqual(len(lines),5)
@@ -95,7 +118,7 @@ class AssemblyTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((out/name).read_bytes()).hexdigest(),digest)
         with zipfile.ZipFile(out/'native-launch-evidence.zip') as z:
             self.assertEqual(len(z.namelist()),36)
-            self.assertFalse(any('private' in name for name in z.namelist()))
+            self.assertFalse(any('private' in name or 'failure' in name for name in z.namelist()))
             self.assertIsNone(z.testzip())
         with self.assertRaisesRegex(ValueError,'stale'):
             collect(self.inputs,out,self.version,self.rev)

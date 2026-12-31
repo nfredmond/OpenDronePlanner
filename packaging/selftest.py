@@ -53,6 +53,10 @@ def check(exe,output):
             and sorted(d['screenshots'])==sorted(expected) and all(p.is_file() and p.stat().st_size>5000 for p in screenshots)
             and complete(d['ui']) and d.get('stage')=='complete' and not d.get('error'))
         output.mkdir(parents=True,exist_ok=True)
+        # Preserve the last synthetic frame for diagnosis only. It must never
+        # satisfy a missing required screenshot or enter the release archive.
+        if not d['passed']:
+            screenshots.append(report.with_name(report.stem+'-failure.png'))
         for source in screenshots:
             if source.exists():
                 (output/source.name).write_bytes(source.read_bytes())
