@@ -1,5 +1,19 @@
 # Verification record
 
+## Desktop beta.4 candidate, 31 December 2026 UTC
+
+The [four installer jobs](https://github.com/nfredmond/OpenDronePlanner/actions/runs/52936276043) and [GitHub checks](https://github.com/nfredmond/OpenDronePlanner/actions/runs/52936275905) passed at [`538b04f`](https://github.com/nfredmond/OpenDronePlanner/commit/538b04fade19984d1d08fac18d15cc4979d9186d). This was a build from `main`. The [public prerelease](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.3) remains beta.3. All 26 files on the [live site](https://opendroneplanner.vercel.app/) matched the production manifest. Its download links still point to beta.3.
+
+All eight installer and launch archives matched GitHub's SHA-256 digests. Review covered all 33 native screenshots. Each app opened the planner, reached Process and Analyze, measured and reopened a 40 m line on the practice map, checked a client export and closed its local port.
+
+- **Windows x64.** Setup upgraded beta.3 in place. The installed executable, registry entry, desktop and Start menu shortcuts and bundled USB helper passed their checks. The installed app passed with WebGL 2 and again with graphics acceleration disabled. Both runs passed again after four unused JavaScript and CSS files from older builds were archived outside the installation.
+- **Linux x64.** The bundled app and a second launch from the extracted Debian package passed. The executable architecture and package version matched the build.
+- **macOS Intel and Apple silicon.** Both disk images passed integrity checks. Each app passed its initial launch and a second launch from a read-only mount. Both architectures and versions matched. Apple silicon rendered the 3D view with WebGL 2.
+
+An earlier launch showed that the altitude profile could move the toolbar over an endpoint after the map fitted the route. Anchoring the toolbar to the map left all 250 synthetic waypoint coordinates unchanged. The test reopened the saved mission, then checked route fitting and coverage at 13 window sizes. The takeoff, first and last markers stayed clear. Switching coverage on preserved manual zoom. In the mission library, using **Undo** to return from a new copy to the original cleared the message about saving the copy. Repeating **Undo** and **Redo** left both saved missions intact.
+
+The Windows desktop suite ran 390 tests with one platform-specific skip. All seven packaging tests passed. Linux ran 396 tests with one skip, plus 11 website tests and eight browser and desktop comparison tests. The Python mutation tests caught 288 deliberate faults on Windows and 289 on Linux. All 57 Windows and 58 Linux controls passed.
+
 ## Saved DJI Fly flight, 31 December 2026 UTC
 
 The beta.4 source adds an experimental Windows transfer path. Verification used synthetic files, simulated storage and an isolated local API. No physical controller or aircraft was accessed. The public beta.3 installers predate this change.
@@ -10,7 +24,9 @@ The Qt test opened the root interface with a synthetic plan and checked the serv
 
 Regression cases cover stale selections, changed controllers and storage, missing files, rejected writes, unrelated edits, interrupted renames, recovery after reconnect, cleanup warnings and a submodel declared only in the template. A missing flight requires both a pending receipt and a verified displaced copy for the same transaction. A leftover from a completed send cannot authorize a new restore.
 
-The Windows desktop suite ran 380 tests with one macOS symlink check skipped. Five assembly tests passed. The transfer probes caught 19 changes with six surviving controls. Run `python packaging/check_controller_ui.py` after `npm run build` with the desktop packaging dependencies. The standard Windows package self-test also runs the bundled helper in synthetic mode.
+The KDE shortcut now requires a confirmed flight choice before replacing a file and checks the selected backup before restoring it. After two simulated rename refusals and a restart, the planner could restore the original or forget the choice with the backup intact. If the planner cannot verify that the file stayed in place after a refused rename, recovery remains pending.
+
+The transfer subset of the Windows Python tests caught 24 deliberate faults and passed six controls. Separate tests of the compiled Windows helper caught seven faults and passed two controls. To repeat the simulated Qt check, install the desktop packaging dependencies, run `npm run build`, then run `python packaging/check_controller_ui.py`. The Windows package self-test also runs the bundled helper in synthetic mode.
 
 ## Desktop beta.3 and web planner, 31 December 2026 UTC
 

@@ -4,7 +4,13 @@
 
 ## Current evidence
 
-The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The release page carries the launch evidence for all four platforms.
+The [verification record](VERIFICATION.md) holds the test counts, public reconstructions and untested items. The beta.3 release page carries the launch evidence for all four platforms.
+
+## Beta.4 candidate
+
+The [31 December build](VERIFICATION.md#desktop-beta4-candidate-31-december-2026-utc) passed review on Windows x64, Linux x64 and both Mac architectures. Windows also passed an in-place upgrade from beta.3. The candidate adds experimental Windows USB transfer, a [remembered DJI Fly flight](../README.md#remember-one-dji-fly-flight) and a separate preview of the saved route. The desktop app asks for confirmation before replacing a flight.
+
+The [transfer tests](VERIFICATION.md#saved-dji-fly-flight-31-december-2026-utc) used simulated storage. The next check on a physical DJI RC 2 is [read-only discovery and reconnection](DISTRIBUTION.md#windows-connection-checks) with the aircraft off. Stop after the same flight reappears. Write access, recovery on hardware, DJI Fly acceptance and Mini 4 Pro execution remain unverified.
 
 ## Beta.3 checks
 
