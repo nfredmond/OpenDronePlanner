@@ -2,6 +2,7 @@
 
 .venv/Scripts/python.exe -B website/tests/measure_parity.py
 """
+import hashlib
 import io
 from pathlib import Path
 import sys
@@ -25,14 +26,22 @@ class SyntheticYard(unittest.TestCase):
     def test_cell_means_and_volume(self):
         binary = (PUBLIC / 'yard-surfaces.bin').read_bytes()
         self.assertEqual(binary[:4], b'YRD1')
+        self.assertEqual(hashlib.sha256(binary).hexdigest(),
+                         '5ffbf3e3cfd0c33d7efe574fc0d063c1765cd157d84eb258c53d866b8fc44562')
         actual = np.frombuffer(binary, dtype='<u2', offset=4).reshape(2, 256, 384)
         # Independent strided sum in mm. Each floating-point source pixel
         # contributes equally to exactly one cell on each date.
         for source, stored in zip(self.arrays[:2], actual, strict=True):
             mm = (source.astype(np.float64) - 100) * 1000
             means = sum(mm[j::4, i::4] for j in range(4) for i in range(4)) / 16
-            np.testing.assert_array_equal(stored, np.rint(means))
-            self.assertLessEqual(float(np.abs(means-stored).max()), .5)
+            # Different NumPy trigonometry implementations can place a 4x4
+            # mean just across a half-mm boundary. Permit one float32 elevation
+            # step (~0.00763 mm) in the regenerated source. Check packaged bytes
+            # and integrated volumes exactly, independently of this comparison.
+            step_mm = float(np.spacing(np.float32(115))) * 1000
+            self.assertLessEqual(float(np.abs(means-stored).max()), .5 + step_mm)
+            unambiguous = np.abs(means - np.rint(means)) < .5 - step_mm
+            np.testing.assert_array_equal(stored[unambiguous], np.rint(means[unambiguous]))
         delta = actual[1].astype(np.int64) - actual[0]
         self.assertEqual(delta[59:162, 75:185].sum() / 6250, 1205.26832)
         self.assertEqual(delta[delta > 0].sum() / 6250, 1442.93376)
