@@ -307,6 +307,47 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.session.send(self.session.review, self.incoming)['status'], 'unchanged')
         self.assertEqual(len(self.usb.writes), 3)
 
+    def test_reconnect_keeps_identical_flights_and_their_backups_on_separate_storage(self):
+        card = replace(SLOT, storage='Synthetic SD card', storage_id='SYNTHETIC-CARD')
+        self.usb.files[card] = self.original
+
+        def reopen():
+            self.session = controller.ControllerSession(self.usb, self.root)
+            return self.session.scan()
+
+        def select(slot):
+            scan = reopen()
+            self.assertEqual(scan['state'], 'choose')
+            key, = [s['id'] for s in scan['slots'] if s['storage'] == slot.storage]
+            review = self.session.inspect(key)['detail']['review']
+            self.session.pair(review)
+
+        select(SLOT)
+        del self.usb.files[SLOT]
+        self.assertEqual(reopen()['state'], 'missing')
+        self.assertFalse(self.usb.writes)
+        self.usb.files[SLOT] = self.original
+        second = formats.export_kmz(example('Synthetic second plan'))
+        for data in (self.incoming, second):
+            scan = reopen()
+            self.assertEqual(scan['state'], 'ready')
+            self.assertEqual(self.session.send(scan['detail']['review'], data)['status'], 'verified')
+            self.assertEqual(self.usb.files, {SLOT: data, card: self.original})
+
+        # Even a byte-for-byte copy under the same filename has no backup on the card.
+        self.session.reset()
+        self.usb.files[card] = second
+        select(card)
+        self.assertIsNone(reopen()['backup'])
+        self.session.reset()
+        select(SLOT)
+        for expected in (self.incoming, self.original):
+            scan = reopen()
+            self.session.restore(scan['backup']['id'])
+            self.assertEqual(self.usb.files, {SLOT: expected, card: second})
+        self.assertIsNone(reopen()['backup'])
+        self.assertEqual([slot for _, slot, *_ in self.usb.writes], [SLOT] * 4)
+
     def test_interrupted_write_can_recover_a_verified_incoming_or_confirmed_missing_file(self):
         for fault in ('missing', 'renamed'):
             with self.subTest(fault=fault):

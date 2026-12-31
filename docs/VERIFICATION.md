@@ -26,7 +26,15 @@ Regression cases cover stale selections, changed controllers and storage, missin
 
 The KDE shortcut now requires a confirmed flight choice before replacing a file and checks the selected backup before restoring it. After two simulated rename refusals and a restart, the planner could restore the original or forget the choice with the backup intact. If the planner cannot verify that the file stayed in place after a refused rename, recovery remains pending.
 
-The transfer subset of the Windows Python tests caught 24 deliberate faults and passed six controls. Separate tests of the compiled Windows helper caught seven faults and passed two controls. To repeat the simulated Qt check, install the desktop packaging dependencies, run `npm run build`, then run `python packaging/check_controller_ui.py`. The Windows package self-test also runs the bundled helper in synthetic mode.
+At the candidate revision, the transfer subset of the Windows Python tests caught 24 deliberate faults and passed six controls. Separate tests of the compiled Windows helper caught seven faults and passed two controls. To repeat the simulated Qt check, install the desktop packaging dependencies, run `npm run build`, then run `python packaging/check_controller_ui.py`. The Windows package self-test also runs the bundled helper in synthetic mode.
+
+### Reconnection and backup selection
+
+Eight separate Windows processes opened the same isolated app data through the local API. Of three simulated flights, two had identical KMZ files under the same filename on different storage devices. The planner remembered the chosen location across restarts. It made no writes when that flight was missing or had changed. Two successive restores recovered the first plan and then the original file byte for byte. The other two flights stayed unchanged and every service closed its port.
+
+The synthetic Mini 4 Pro plans used the 12 MP and 48 MP camera presets. Their 66 and 36 waypoints respectively matched both the template and executable documents in the transferred archives. A separate XML check compared point order, coordinates, relative heights, speeds, gimbal angles, photo actions, finish and signal-loss settings. This checks the exported instructions only.
+
+A follow-up regression test also switched the remembered choice to an identical copy on the other storage device. The planner offered no backup for that copy. The expanded Windows desktop suite ran 391 tests with one skip. All seven packaging tests passed. The transfer tests caught 25 faults, including a change that ignored storage identity when choosing a backup. All six controls passed.
 
 ## Desktop beta.3 and web planner, 31 December 2026 UTC
 
