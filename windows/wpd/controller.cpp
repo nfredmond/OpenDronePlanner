@@ -2,6 +2,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <iostream>
+#include <memory>
 #include <sstream>
 
 static_assert(sizeof(void*) == 8, "Windows x64 is required");
@@ -86,20 +87,43 @@ Request parse(std::istream& in, const Text& mode) {
     return r;
 }
 
+// Opening for write can fail even after a successful read. A refusal during
+// connection or path resolution cannot have changed the saved flight. Once
+// run() begins, only Replacement can establish that no rename was attempted.
+template<class Connect>
+Bytes writeFlight(const Request& request, Connect connect) {
+    bool started = false;
+    try {
+        auto device = connect();
+        Replacement operation(*device, request);
+        started = true;
+        return operation.run() ? "OK" : "CLEANUP";
+    } catch (const Failure&) {
+        if (!started) throw Unchanged{};
+        throw;
+    }
+}
+
 Bytes execute(const Text& mode) {
     require(mode == L"discover" || mode == L"read" || mode == L"proof" ||
             mode == L"replace" || mode == L"recover" || mode == L"repair");
     if (mode != L"discover") require(_setmode(_fileno(stdin), _O_BINARY) != -1);
     const Request r = mode == L"discover" ? Request{} : parse(std::cin, mode);
     Apartment apartment;
+    if (mode == L"replace" || mode == L"recover" || mode == L"repair") {
+        return writeFlight(r, [] {
+            const auto pnp = connectedDevice();
+            require(!pnp.empty());
+            return std::make_unique<Portable>(pnp, true);
+        });
+    }
     const auto pnp = connectedDevice();
     if (pnp.empty() && mode == L"discover") return "[]";
     require(!pnp.empty());
-    Portable t(pnp, mode == L"replace" || mode == L"recover" || mode == L"repair");
+    Portable t(pnp, false);
     if (mode == L"discover") return listing(t, t.model());
     if (mode == L"read") return read(t, r);
-    if (mode == L"proof") return readProof(t, r);
-    return Replacement(t, r).run() ? "OK" : "CLEANUP";
+    return readProof(t, r);
 }
 } // namespace odp
 

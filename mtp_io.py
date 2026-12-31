@@ -32,11 +32,20 @@ def resolve(bus, slot: Slot):
     return matches[0]
 
 
-def copy(operation: str, local: Path, slot: Slot, **options):
+def connect(slot):
     import dbus
     from dbus.mainloop.glib import DBusGMainLoop
     DBusGMainLoop(set_as_default=True)
-    storage = resolve(dbus.SessionBus(), slot)
+    return resolve(dbus.SessionBus(), slot)
+
+
+def copy(operation: str, local: Path, slot: Slot, **options):
+    try:
+        storage = connect(slot)
+    except Exception as error:
+        if operation in ('write', 'repair'):
+            raise UnchangedFlight('The controller could not be opened for this copy.') from error
+        raise
     return copy_file(storage, operation, local, slot, **options)
 
 
@@ -102,22 +111,18 @@ def copy_file(storage, operation, local, slot, *, transaction=None, expected=Non
         if entry(path) != key:
             raise TransferError('The saved file changed during download.')
         return
-    if (not local.is_file() or not 0 < local.stat().st_size <= MAX_FILE
-            or digest(local.read_bytes()) != replacement or not expected):
-        raise TransferError('The local file could not be verified.')
     repair = operation == 'repair'
-    if (entry(remote) is None) != repair or (entry(rollback) is not None) != repair:
-        raise UnchangedFlight('The target changed before staging.')
-    check = rollback if repair else remote
-    try:
-        verify(check, expected)
-    except TransferError as error:
-        raise UnchangedFlight('The original flight could not be verified.') from error
     stage = f'{folder}/transfer-{uuid.uuid4().hex}.kmz'
-    if entry(stage) is not None:
-        raise UnchangedFlight('The staging name is unavailable.')
     staged = attempted = False
     try:
+        if (not local.is_file() or not 0 < local.stat().st_size <= MAX_FILE
+                or digest(local.read_bytes()) != replacement or not expected):
+            raise TransferError('The local file could not be verified.')
+        if (entry(remote) is None) != repair or (entry(rollback) is not None) != repair:
+            raise TransferError('The target changed before staging.')
+        verify(rollback if repair else remote, expected)
+        if entry(stage) is not None:
+            raise TransferError('The staging name is unavailable.')
         storage_copy(storage, 'write', local, stage)
         staged = True
         verify(stage, replacement)

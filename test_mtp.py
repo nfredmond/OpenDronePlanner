@@ -74,6 +74,27 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(self.storage.files[self.storage.path], self.original)
         self.assertNotIn(self.storage.path, self.storage.deleted)
 
+    def test_refused_connection_or_listing_is_a_pre_write_rejection(self):
+        for operation in ('write', 'repair'):
+            with self.subTest(operation=operation):
+                with patch('mtp_io.connect', side_effect=PermissionError('synthetic device refused access')):
+                    with self.assertRaises(m.TransferError) as refused:
+                        m.copy(operation, self.file, SLOT)
+                    self.assertIsInstance(refused.exception, m.UnchangedFlight)
+                    with self.assertRaises(PermissionError):
+                        m.copy('read', self.file, SLOT)
+                with patch.object(self.storage, 'getFilesAndFolders', side_effect=OSError('synthetic disconnect')):
+                    with self.assertRaises(m.UnchangedFlight):
+                        self.run_copy(operation)
+        self.assertEqual(self.storage.files, {self.storage.path: self.original})
+        self.assertFalse(self.storage.renames)
+
+    def test_rename_error_still_requires_recovery(self):
+        with patch.object(self.storage, 'setFileName', side_effect=m.TransferError('synthetic disconnect')):
+            with self.assertRaises(m.TransferError) as reported:
+                self.run_copy()
+        self.assertNotIsInstance(reported.exception, m.UnchangedFlight)
+
     def test_corrupt_stage_never_deletes_original(self):
         self.corrupt = True
         with self.assertRaisesRegex(m.UnchangedFlight, 'staged copy'):

@@ -97,7 +97,18 @@ inline void selfTest() {
             "[{\"device\":\"DJI synthetic\",\"serial\":\"synthetic\",\"storage\":\"Synthetic storage\","
             "\"storage_id\":\"volume\",\"folder\":\"00000000-0000-0000-0000-111111111111\"}]");
     require(read(t, r) == r.expected && !t.uploads && !t.renames);
-    require(Replacement(t, r).run());
+    try {
+        writeFlight(r, []() -> Synthetic* { throw Failure{}; });
+        throw Failure{};
+    } catch (const Unchanged&) {}
+    auto wrongVolume = r;
+    wrongVolume.storage += L"-other";
+    try {
+        writeFlight(wrongVolume, [&] { return &t; });
+        throw Failure{};
+    } catch (const Unchanged&) {}
+    require(!t.uploads && !t.renames);
+    require(writeFlight(r, [&] { return &t; }) == "OK");
     require(read(t, r) == r.replacement && t.data.size() == 1 && t.renames == 3);
 
     Synthetic empty;
@@ -168,7 +179,13 @@ inline void selfTest() {
                        Synthetic::afterRename, Synthetic::foreign, Synthetic::tampered}) {
         Synthetic test;
         test.fault = fault;
-        rejects([&] { Replacement(test, r).run(); });
+        bool unchanged = false;
+        rejects([&] {
+            try { writeFlight(r, [&] { return &test; }); }
+            catch (const Unchanged&) { unchanged = true; throw; }
+        });
+        require(unchanged == (fault == Synthetic::stale || fault == Synthetic::swapped ||
+                fault == Synthetic::unsupported || fault == Synthetic::ignored || fault == Synthetic::corrupted));
         require(test.uploads == 1);
         if (fault == Synthetic::foreign) {
             require(read(test, r) == "new" && test.data.at(L"original") == r.expected);
