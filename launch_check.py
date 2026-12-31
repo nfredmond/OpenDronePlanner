@@ -34,7 +34,7 @@ SCRIPT=r"""
    const underline=area==='underline';
    const color=(underline?css.borderBottomColor:css.backgroundColor).match(/^rgb\((\d+), (\d+), (\d+)\)$/);
    if(!color||!r.width||!r.height||css.visibility!=='visible')return null;
-   const y=underline?r.bottom-parseFloat(css.borderBottomWidth)/2:r.top+r.height/2;
+   const y=underline?r.bottom-parseFloat(css.borderBottomWidth)/2:r.top+(area==='pin'?5:r.height/2);
    return [(r.left+(area==='inset'?5:r.width/2))/innerWidth,y/innerHeight,
            ...color.slice(1).map(Number)];
  }
@@ -42,6 +42,9 @@ SCRIPT=r"""
    const previous=state.stage;
    state.stage=name+' screenshot';
    await document.fonts.ready;
+   // Let Chromium submit the completed view, including any work enqueued
+   // during the first frame, before checking Qt's copy of the pixels.
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
    await delay(400);
    if(name==='phone'){
      await until(()=>{
@@ -49,11 +52,14 @@ SCRIPT=r"""
        return state.samples.every(Boolean);
      });
    }else if(name==='mission'){
-     // The map stays visible in Library. Require the active Route tab and
-     // its area check before accepting a frame after copying and undoing.
+     // Route appears twice. The first visit can be painted before the
+     // totals and fitted map. Check the final numbered pin on the map too.
      await until(()=>{
+       const finish=select('#map .wp-pin.finish:not(.compact)');
+       if(!finish||select('.leaflet-zoom-anim')||!select('[data-draft=saved]')||
+          finish.textContent!==select('#stats .stat:nth-child(3) b')?.textContent)return false;
        state.samples=[sample(select('.tabs [data-tab=points].active'),'underline'),
-                      sample(select('#review-coverage'),'inset')];
+                      sample(select('#review-coverage'),'inset'),sample(finish,'pin')];
        return state.samples.every(Boolean);
      });
    }else if(name==='rehearsal'||name==='coverage'){
