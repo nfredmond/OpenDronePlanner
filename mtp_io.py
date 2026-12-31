@@ -93,6 +93,12 @@ def copy_file(storage, operation, local, slot, *, transaction=None, expected=Non
             raise TransferError('The controller changed during the transfer.')
         attempted = True
         if storage.setFileName(source, target.rsplit('/', 1)[1], timeout=15) != 0:
+            # An explicit refusal can be retried only if the original object
+            # is still intact and never appeared under the rollback name.
+            # Exceptions, partial moves and failed checks remain uncertain.
+            if source == remote and target == rollback and entry(rollback) is None:
+                if verify(remote, checksum) == key and entry(rollback) is None:
+                    attempted = False
             raise TransferError('The controller could not rename the staged file.')
         if entry(source) is not None:
             raise TransferError('The source still exists after the rename.')

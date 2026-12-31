@@ -9,7 +9,32 @@ from PyQt6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
                             QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
-from transfer import DATA, KdeMtp, remembered_slot, restore_original, transfer, transaction_lock
+from transfer import (DATA, KdeMtp, TransferError, backup_for_restore, digest, read_source,
+                      remembered_slot, restore_original, saved_selection, transfer,
+                      transaction_lock, validate)
+
+
+def review_drop(source, backend):
+    """Read the remembered destination and bind both files to the upcoming confirmation."""
+    selection = saved_selection(DATA)
+    _, receipt = backup_for_restore(DATA, selection=selection)
+    if receipt and receipt['status'] != 'verified':
+        raise TransferError('An unfinished transfer needs recovery. Check it in OpenDronePlanner under Export.')
+    slots = [s for s in backend.discover() if s.matches(vars(selection.slot))]
+    if len(slots) != 1:
+        raise TransferError('The remembered flight is missing or ambiguous. Check it in OpenDronePlanner.')
+    saved = backend.read(slots[0])
+    if digest(saved) != selection.sha256:
+        raise TransferError('The remembered flight changed. Check it again in OpenDronePlanner.')
+    previous = validate(saved)
+    data, incoming = read_source(source)
+    if (previous.aircraft, previous.sub) != (incoming.aircraft, incoming.sub):
+        raise TransferError('The two flights use different aircraft profiles. Nothing was changed.')
+    return selection, previous, incoming, digest(data)
+
+
+def destination(slot):
+    return f'{slot.device} · {slot.storage}\n{slot.folder}.kmz'
 
 
 class Work(QObject):
@@ -37,7 +62,7 @@ class DropArea(QFrame):
         heading = QLabel('Drop your KMZ here')
         heading.setObjectName('dropTitle')
         layout.addWidget(heading)
-        layout.addWidget(QLabel('The saved controller flight will be backed up and replaced.'))
+        layout.addWidget(QLabel('Review the saved flight and confirm before copying.'))
         choose = QPushButton('Choose a KMZ file…')
         choose.clicked.connect(self.choose)
         layout.addWidget(choose)
@@ -68,6 +93,7 @@ class Window(QMainWindow):
         self.setWindowTitle('Waypoint Transfer')
         self.resize(740, 590)
         self.busy = False
+        self.confirming = False
         self.offline = offline
         self.thread = None
         self.worker = None
@@ -79,17 +105,18 @@ class Window(QMainWindow):
         title = QLabel('Waypoint Transfer')
         title.setObjectName('title')
         layout.addWidget(title)
-        subtitle = QLabel('WaypointMap → your DJI controller')
+        subtitle = QLabel('OpenDronePlanner → your DJI controller')
         subtitle.setObjectName('subtitle')
         layout.addWidget(subtitle)
         self.connection = QLabel('Looking for a connected DJI controller…')
+        self.connection.setTextFormat(Qt.TextFormat.PlainText)
         self.connection.setWordWrap(True)
         layout.addWidget(self.connection)
         self.drop = DropArea()
         self.drop.dropped.connect(self.send)
         layout.addWidget(self.drop)
-        self.status = QLabel('Connect and unlock the controller, then drop one exported KMZ.\n'
-                             'Transfers begin automatically. Keep the USB cable connected.')
+        self.status = QLabel('Choose a saved flight in OpenDronePlanner under Export first.\n'
+                             'Drop a KMZ here to check the destination before replacing it.')
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setMinimumHeight(86)
@@ -121,7 +148,7 @@ class Window(QMainWindow):
         QTimer.singleShot(0, self.scan)
 
     def start_work(self, action, callback):
-        if self.busy:
+        if self.busy or self.confirming:
             return
         self.busy = True
         self.refresh.setEnabled(False)
@@ -168,23 +195,37 @@ class Window(QMainWindow):
                 except (ValueError, OSError):
                     self.connection.setText('Cannot read the saved flight choice. Check it in OpenDronePlanner.')
                     return
-                candidates = [s for s in slots if s.matches(remembered)] if remembered else slots
+                candidates = [s for s in slots if s.matches(remembered)] if remembered.get('sha256') else []
                 if len(candidates) != 1:
                     self.connection.setText('Choose a dedicated saved flight under Export in OpenDronePlanner.')
                     return
                 selected, = candidates
-                self.connection.setText(f'{selected.device} connected · {len(slots)} saved flight slot(s)\n'
-                                        f'Replacement slot: {selected.folder}')
-                self.connection.setToolTip('This slot is backed up before each replacement.')
+                self.connection.setText(f'Remembered flight · {destination(selected)}')
+                self.connection.setToolTip('The flight is checked again before each replacement.')
         self.start_work(lambda: KdeMtp().discover(), done)
 
+    def confirm(self, title, detail):
+        box = QMessageBox(self)
+        box.setWindowTitle(title)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(detail)
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        self.confirming = True
+        try:
+            return box.exec() == QMessageBox.StandardButton.Yes
+        finally:
+            self.confirming = False
+
     def send(self, filename: str):
-        if self.busy:
+        if self.busy or self.confirming:
             return
         if self.offline:
             self.status.setText('Controller access is paused. No flight was changed.')
             return
-        self.status.setText(f'Transferring {Path(filename).name}…\nBacking up, copying, and reading the file back. Keep USB connected.')
+        source = Path(filename)
+        backend = KdeMtp()
+        self.status.setText('Checking the selected flight and local file. Nothing has been copied.')
         self.status.setStyleSheet('')
 
         def done(result, error):
@@ -199,17 +240,39 @@ class Window(QMainWindow):
             else:
                 self.status.setText(f'Transferred and verified · {result["waypoints"]} waypoints\n'
                                     f'{Path(filename).name}\nOriginal flight saved in Backups.')
-            self.connection.setText(f'{result["slot"]["device"]} connected\n'
-                                    f'Replaced slot: {result["slot"]["folder"]}')
-        self.start_work(lambda: transfer(Path(filename), KdeMtp()), done)
+            if result.get('warning'):
+                self.status.setText(self.status.text() + '\n' + result['warning'])
+            self.scan()
+
+        def reviewed(result, error):
+            if error:
+                done(None, error)
+                return
+            selection, previous, incoming, checksum = result
+            first = ', '.join(f'{x:.6f}' for x in previous.first)
+            if not self.confirm('Back up and replace this flight?',
+                    f'{destination(selection.slot)}\n\n'
+                    f'Saved flight: {previous.name or "Untitled"} ({previous.waypoints} waypoints)\n'
+                    f'First point: {first}\n\n'
+                    f'Replace it with {source.name} ({incoming.waypoints} waypoints)?\n'
+                    'Close the route in DJI Fly and keep USB connected.'):
+                self.status.setText('Canceled. No file was replaced.')
+                return
+            self.status.setText('Backing up and verifying the copy. Keep USB connected.')
+            self.start_work(lambda: transfer(source, backend, DATA, selection=selection,
+                                             source_sha256=checksum), done)
+        self.start_work(lambda: review_drop(source, backend), reviewed)
 
     def forget_slot(self):
-        answer = QMessageBox.question(self, 'Reset slot choice',
-                                      'Keep all backups and forget the flight choice? If several flights are saved, '
-                                      'choose one under Export in OpenDronePlanner before the next drop.')
-        if answer == QMessageBox.StandardButton.Yes:
+        if self.offline or self.busy or self.confirming:
+            return
+        if self.confirm('Reset slot choice', 'Keep all backups and forget the flight choice? '
+                        'Choose a flight under Export in OpenDronePlanner before the next drop.'):
             try:
                 with transaction_lock(DATA):
+                    _, receipt = backup_for_restore(DATA)
+                    if receipt and receipt['status'] != 'verified':
+                        raise TransferError('Resolve the unfinished transfer before forgetting the flight.')
                     (DATA / 'settings.json').unlink(missing_ok=True)
             except Exception as error:
                 QMessageBox.warning(self, 'Could not forget the flight', str(error))
@@ -222,21 +285,30 @@ class Window(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def restore_backup(self):
-        if self.offline:
+        if self.offline or self.busy or self.confirming:
             return
-        answer = QMessageBox.question(self, 'Restore original flight',
-            'Replace the last transferred flight with its original backup? '
-            'This uses the same controller and storage slot. Keep USB connected.')
-        if answer != QMessageBox.StandardButton.Yes:
+        try:
+            selection = saved_selection(DATA)
+            path, receipt = backup_for_restore(DATA, selection=selection)
+            if not path or not selection.slot.matches(receipt['slot']):
+                raise TransferError('No backup for this flight. Check recovery in OpenDronePlanner under Export.')
+            receipt_id = path.parent.name
+        except Exception as error:
+            self.status.setText(str(error))
+            return
+        if not self.confirm('Restore original flight',
+                f'{destination(selection.slot)}\n\nRestore this flight from backup {receipt_id}? '
+                'Keep USB connected until verification finishes.'):
+            self.status.setText('Canceled. No flight was restored.')
             return
         self.status.setText('Restoring the original flight and checking the copied file…')
         def done(result, error):
             self.status.setStyleSheet('color: #fda4af;' if error else 'color: #86efac;')
-            self.status.setText(error or 'Original flight restored and verified. You can transfer another KMZ.')
-        self.start_work(lambda: restore_original(KdeMtp()), done)
+            self.status.setText(error or result.get('warning') or 'Original flight restored and verified. Check it in DJI Fly.')
+        self.start_work(lambda: restore_original(KdeMtp(), DATA, selection=selection, receipt_id=receipt_id), done)
 
     def closeEvent(self, event):
-        if self.busy:
+        if self.busy or self.confirming:
             self.status.setText('Please wait for the current controller operation to finish before closing.')
             event.ignore()
         else:

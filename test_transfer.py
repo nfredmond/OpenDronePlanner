@@ -65,9 +65,15 @@ class TransferTests(unittest.TestCase):
         self.source.write_bytes(kmz(marker='incoming-test'))
         self.data = self.root / 'data'
         self.device = FakeDevice()
+        t.remember(self.data, SLOT, self.device.data)
 
     def run_transfer(self):
-        return t.transfer(self.source, self.device, self.data)
+        return t.transfer(self.source, self.device, self.data, selection=t.saved_selection(self.data))
+
+    def restore(self):
+        selection = t.saved_selection(self.data)
+        path, _ = t.backup_for_restore(self.data, selection=selection)
+        return t.restore_original(self.device, self.data, selection=selection, receipt_id=path.parent.name)
 
     def receipt(self):
         return json.loads(next((self.data / 'backups').glob('*/receipt.json')).read_text())
@@ -106,7 +112,7 @@ class TransferTests(unittest.TestCase):
         self.assertFalse(self.device.writes)
 
     def test_remembered_missing_slot_never_falls_back(self):
-        t.save_json(self.data / 'settings.json', {**t.asdict(SLOT), 'serial': 'DIFFERENT'})
+        t.save_json(self.data / 'settings.json', {**t.remembered_slot(self.data), 'serial': 'DIFFERENT'})
         with self.assertRaisesRegex(t.TransferError, 'remembered'):
             self.run_transfer()
         self.assertFalse(self.device.writes)
@@ -114,12 +120,12 @@ class TransferTests(unittest.TestCase):
     def test_same_names_different_storage_remembered_exactly(self):
         second = t.Slot(SLOT.device, SLOT.serial, SLOT.storage, SLOT.folder, 131073)
         self.device.slots.append(second)
-        t.save_json(self.data / 'settings.json', t.asdict(second))
+        t.remember(self.data, second, self.device.data)
         self.run_transfer()
         self.assertEqual(self.device.writes[0][0].storage_id, 131073)
 
     def test_moved_to_different_storage_is_not_a_match(self):
-        t.save_json(self.data / 'settings.json', {**t.asdict(SLOT), 'storage_id': 131073})
+        t.save_json(self.data / 'settings.json', {**t.remembered_slot(self.data), 'storage_id': 131073})
         with self.assertRaisesRegex(t.TransferError, 'remembered'):
             self.run_transfer()
         self.assertFalse(self.device.writes)
@@ -173,16 +179,51 @@ class TransferTests(unittest.TestCase):
         self.assertFalse(self.device.writes)
 
     def test_no_automatic_first_of_multiple_flights(self):
+        (self.data / 'settings.json').unlink()
         self.device.slots.append(t.Slot(SLOT.device, SLOT.serial, SLOT.storage, SLOT.folder, 2))
         with self.assertRaisesRegex(t.TransferError, 'Choose'):
             self.run_transfer()
         self.assertFalse(self.device.writes)
 
+    def test_never_send_without_confirmed_slot_or_to_a_lone_unpaired_flight(self):
+        with self.assertRaisesRegex(t.TransferError, 'confirm'):
+            t.transfer(self.source, self.device, self.data)
+        prior = t.saved_selection(self.data)
+        t.save_json(self.data / 'settings.json', t.asdict(SLOT))
+        with self.assertRaisesRegex(t.TransferError, 'Choose'):
+            self.run_transfer()
+        with self.assertRaisesRegex(t.TransferError, 'remembered'):
+            t.transfer(self.source, self.device, self.data, selection=prior)
+        self.assertFalse(self.device.writes)
+
+    def test_local_file_and_selected_flight_are_bound_to_drop_confirmation(self):
+        prior = t.saved_selection(self.data)
+        expected = t.digest(self.source.read_bytes())
+        self.source.write_bytes(kmz(marker='synthetic replacement during confirmation'))
+        with self.assertRaisesRegex(t.TransferError, 'local KMZ changed'):
+            t.transfer(self.source, self.device, self.data, selection=prior, source_sha256=expected)
+        t.remember(self.data, t.Slot('DJI', 'TEST-SERIAL', 'Other', SLOT.folder, 2), self.device.data)
+        with self.assertRaisesRegex(t.TransferError, 'remembered'):
+            t.transfer(self.source, self.device, self.data, selection=prior)
+        self.assertFalse(self.device.writes)
+
+    def test_restore_requires_the_confirmed_receipt_and_still_remembered_flight(self):
+        result = self.run_transfer()
+        prior = t.saved_selection(self.data)
+        receipt_id = Path(result['backup']).name
+        for selection, identifier in [(prior, None), (prior, 'another'), (None, receipt_id)]:
+            with self.assertRaises(t.TransferError):
+                t.restore_original(self.device, self.data, selection=selection, receipt_id=identifier)
+        t.remember(self.data, t.Slot('DJI', 'TEST-SERIAL', 'Other', SLOT.folder, 2), self.device.data)
+        with self.assertRaisesRegex(t.TransferError, 'remembered'):
+            t.restore_original(self.device, self.data, selection=prior, receipt_id=receipt_id)
+        self.assertEqual(len(self.device.writes), 1)
+
     def test_user_edit_after_transfer_blocks_restore_and_next_send(self):
         self.run_transfer()
         self.device.data = kmz(marker='synthetic edit in DJI Fly')
         with self.assertRaisesRegex(t.TransferError, 'changed'):
-            t.restore_original(self.device, self.data)
+            self.restore()
         with self.assertRaisesRegex(t.TransferError, 'changed'):
             self.run_transfer()
         self.assertEqual(len(self.device.writes), 1)
@@ -217,7 +258,7 @@ class TransferTests(unittest.TestCase):
     def test_restore_original_uses_recorded_slot_and_bytes(self):
         original = self.device.data
         self.run_transfer()
-        result = t.restore_original(self.device, self.data)
+        result = self.restore()
         self.assertEqual(result['status'], 'restored_by_user')
         self.assertEqual(self.device.data, original)
         self.assertEqual(self.device.writes[-1][0], SLOT)
@@ -227,7 +268,7 @@ class TransferTests(unittest.TestCase):
         (Path(result['backup']) / 'original.kmz').write_bytes(kmz(marker='tampered-test'))
         before = len(self.device.writes)
         with self.assertRaisesRegex(t.TransferError, 'checksum'):
-            t.restore_original(self.device, self.data)
+            self.restore()
         self.assertEqual(len(self.device.writes), before)
 
 

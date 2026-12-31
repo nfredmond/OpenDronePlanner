@@ -138,6 +138,8 @@ Use a dedicated waypoint flight that you can replace. Keep important flights bac
 
 The circle marks the first point and the square marks the last. The length adds straight horizontal segments between waypoints. It excludes turns, takeoff and return. Some files have no sketch, including flights with more than one path or unclear waypoint order. If you cannot identify the saved flight, stop and check it in DJI Fly.
 
+The separate **Waypoint Transfer** shortcut on KDE also requires a flight selected in **Export**. Dropping a KMZ opens a review. Confirm the storage, saved flight and incoming file. Cancel to leave the controller unchanged. If you used an older version that remembered only a filename, confirm your choice again in **Export**.
+
 If DJI Fly changes the file, the planner stops. Check the controller before using **Forget saved flight choice** to select again. **Restore previous flight** checks the local backup and the destination. If recovery remains unresolved, keep the affected flight unused and preserve [the backup and transfer record](docs/DISTRIBUTION.md#controller-compatibility).
 
 ## Accuracy and compatibility boundaries

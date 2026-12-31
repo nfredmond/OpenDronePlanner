@@ -1,7 +1,7 @@
 """Validate KMZ files and replace one identified DJI Fly flight with a verified backup."""
 
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 import hashlib
@@ -183,6 +183,14 @@ def remember(data_dir, slot, content):
     save_json(data_dir / 'settings.json', {**asdict(slot), 'sha256': digest(content)})
 
 
+def saved_selection(data_dir):
+    """Only a flight previously reviewed with its contents can be reused."""
+    record = remembered_slot(data_dir)
+    if not record.get('sha256'):
+        raise TransferError('Choose a dedicated saved flight in OpenDronePlanner under Export first.')
+    return Selection(Slot(**{f.name: record[f.name] for f in fields(Slot)}), record['sha256'])
+
+
 @contextmanager
 def transaction_lock(data_dir):
     data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -304,42 +312,43 @@ class KdeMtp:
         return CLEANUP_WARNING if result.stdout.strip() == 'CLEANUP' else None
 
 
-def transfer(source: Path, backend, data_dir: Path = DATA, *, selection: Selection | None = None) -> dict:
-    """Back up, replace exactly one slot, read it back, and recover on failure."""
-    with transaction_lock(data_dir):
-        return _transfer(source, backend, data_dir, selection)
-
-
-def _transfer(source: Path, backend, data_dir: Path, selection) -> dict:
-    for receipt_path in (data_dir / 'backups').glob('*/receipt.json'):
-        receipt = read_json(receipt_path)
-        if receipt.get('status') in ('writing', 'recovery_needed'):
-            raise TransferError('A previous transfer needs recovery. Use Restore original before sending another flight.')
+def read_source(source):
     if source.suffix.lower() != '.kmz' or not source.is_file():
         raise TransferError('Drop one local .kmz file.')
     if source.stat().st_size > MAX_FILE:
         raise TransferError('This KMZ exceeds the 20 MB transfer limit.')
     incoming = source.read_bytes()
-    mission = validate(incoming)
+    return incoming, validate(incoming)
+
+
+def transfer(source: Path, backend, data_dir: Path = DATA, *, selection: Selection | None = None,
+             source_sha256=None) -> dict:
+    """Back up, replace exactly one slot, read it back, and recover on failure."""
+    with transaction_lock(data_dir):
+        return _transfer(source, backend, data_dir, selection, source_sha256)
+
+
+def _transfer(source: Path, backend, data_dir: Path, selection, source_sha256) -> dict:
+    for receipt_path in (data_dir / 'backups').glob('*/receipt.json'):
+        receipt = read_json(receipt_path)
+        if receipt.get('status') in ('writing', 'recovery_needed'):
+            raise TransferError('A previous transfer needs recovery. Use Restore original before sending another flight.')
+    if not selection:
+        raise TransferError('Choose and confirm the saved flight before transferring.')
+    incoming, mission = read_source(source)
+    if source_sha256 is not None and digest(incoming) != source_sha256:
+        raise TransferError('The local KMZ changed after confirmation. Review the file again.')
     slots = backend.discover()
     if not slots:
         raise TransferError('No saved DJI flight was found. Connect and unlock the controller. '
                             'If needed, save a placeholder waypoint flight in DJI Fly first.')
     remembered = remembered_slot(data_dir)
-    if selection and not selection.matches(remembered):
+    if not remembered.get('sha256') or not selection.matches(remembered):
         raise TransferError('The remembered flight changed. Check the controller again.')
     matches = [s for s in slots if s.matches(remembered)]
     if len(matches) != 1:
-        if remembered:
-            raise TransferError('The remembered flight is missing or ambiguous. Check the controller and its storage.')
-        # The standalone KDE drop tool can still use a single unambiguous flight.
-        if len(slots) != 1 or isinstance(slots[0].storage_id, str):
-            raise TransferError('Choose a dedicated saved flight in OpenDronePlanner under Export first.')
-        slot, = slots
-    else:
-        slot, = matches
-    if isinstance(slot.storage_id, str) and not selection:
-        raise TransferError('Review the saved flight in Export before sending a plan.')
+        raise TransferError('The remembered flight is missing or ambiguous. Check the controller and its storage.')
+    slot, = matches
     original = backend.read(slot)
     if 'sha256' in remembered and digest(original) != remembered['sha256']:
         raise TransferError('DJI Fly changed the remembered flight. Review it again before choosing a replacement.')
@@ -452,15 +461,17 @@ def restore_original(backend, data_dir: Path = DATA, *, selection=None, receipt_
         path, receipt = backup_for_restore(data_dir, selection=selection)
         if not path:
             raise TransferError('There is no matching flight backup to restore.')
-        if receipt_id is not None and path.parent.name != receipt_id:
+        if not receipt_id or path.parent.name != receipt_id:
             raise TransferError('The backup changed. Check the controller again.')
         expected = (path.parent / 'original.kmz').read_bytes()
         validate(expected)
         if digest(expected) != receipt['original_sha256']:
             raise TransferError('The backup checksum does not match. Nothing was restored.')
         slot = Slot(**receipt['slot'])
-        if receipt['status'] == 'verified' and selection and not selection.matches(remembered_slot(data_dir)):
+        if receipt['status'] == 'verified' and (not selection or not selection.matches(remembered_slot(data_dir))):
             raise TransferError('The remembered flight changed. Check the controller again.')
+        if selection and not selection.slot.matches(receipt['slot']):
+            raise TransferError('The backup is for another flight. Check the controller again.')
         _recover(backend, slot, path.parent, receipt, expected)
         if slot.matches(remembered_slot(data_dir)):
             remember(data_dir, slot, expected)

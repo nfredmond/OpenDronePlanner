@@ -95,6 +95,35 @@ class StagingTests(unittest.TestCase):
                 self.run_copy()
         self.assertNotIsInstance(reported.exception, m.UnchangedFlight)
 
+    def test_refused_original_rename_requires_proof_of_unchanged_bytes(self):
+        def refused(source, new_name, **kwargs):
+            if change == 'moved':
+                self.storage.files[self.displaced] = self.storage.files.pop(source)
+            elif change == 'edited':
+                self.storage.files[source] = b'other synthetic flight'
+            elif change == 'duplicate':
+                self.storage.files[self.displaced] = self.storage.files[source]
+            return 1
+        for change in ('none', 'edited', 'duplicate', 'moved'):
+            with self.subTest(change=change):
+                self.storage.files = {self.storage.path: self.original}
+                with patch.object(self.storage, 'setFileName', side_effect=refused):
+                    with self.assertRaises(m.TransferError) as reported:
+                        self.run_copy()
+                self.assertEqual(isinstance(reported.exception, m.UnchangedFlight), change == 'none')
+                if change == 'none':
+                    self.assertEqual(self.storage.files, {self.storage.path: self.original})
+
+    def test_refused_promotion_does_not_clear_pending_recovery(self):
+        rename = self.storage.setFileName
+        def refuse_second(path, *args, **kwargs):
+            return rename(path, *args, **kwargs) if path == self.storage.path else 1
+        with patch.object(self.storage, 'setFileName', side_effect=refuse_second):
+            with self.assertRaises(m.TransferError) as reported:
+                self.run_copy()
+        self.assertNotIsInstance(reported.exception, m.UnchangedFlight)
+        self.assertEqual(self.storage.files, {self.displaced: self.original})
+
     def test_corrupt_stage_never_deletes_original(self):
         self.corrupt = True
         with self.assertRaisesRegex(m.UnchangedFlight, 'staged copy'):
