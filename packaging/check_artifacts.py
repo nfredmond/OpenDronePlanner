@@ -7,6 +7,7 @@ import unittest
 import zipfile
 
 from build_support import check_version, protect_preview_data
+from launch_contract import frame_matches
 from release import collect, PLATFORMS, validate
 
 
@@ -27,7 +28,7 @@ class AssemblyTests(unittest.TestCase):
                           syntheticWindowsHelper=platform=='win32',
                           ui=dict(plan=True,guide=True,phone=True,rehearsal=True,mission=True,coverage=True,
                                   process=True,analyze=True,measure=True,reopen=True,
-                                  export=True,viewer=True,webgl2=False),
+                                  export=True,viewer=True,painted=True,webgl2=False),
                           screenshots=['phone','rehearsal','mission','coverage','process','map','profile','handoff'])
             report=folder/f'launch-{system}.json'
             report.write_text(json.dumps(record))
@@ -35,6 +36,25 @@ class AssemblyTests(unittest.TestCase):
                 (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
             (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
             self.record,self.report = record,report
+
+    def test_native_frame_must_show_the_completed_results(self):
+        from PySide6.QtGui import QImage, QColor
+        viewport = (4, 2, 100, 80)
+        samples = [[.1, .5, 201, 60, 38], [.2, .5, 255, 188, 64],
+                   [.3, .5, 33, 172, 161], [.4, .5, 17, 104, 135]]
+        for density in (1, 1.25, 2):
+            image = QImage(240, 180, QImage.Format.Format_RGB32)
+            image.setDevicePixelRatio(density)
+            image.fill(QColor('#18394a'))
+            for name, probes in [('phone', samples[:2]), ('rehearsal', samples), ('coverage', samples)]:
+                self.assertFalse(frame_matches(name, probes, image, viewport))
+            for x, y, *color in samples:
+                image.setPixelColor(round((4+x*100)*density), round((2+y*80)*density), QColor(*color))
+            self.assertTrue(frame_matches('phone', samples[:2], image, viewport))
+            self.assertTrue(frame_matches('rehearsal', samples, image, viewport))
+            self.assertFalse(frame_matches('coverage', samples[:-1], image, viewport))
+            self.assertFalse(frame_matches('coverage', [], image, viewport))
+            self.assertFalse(frame_matches('coverage', samples, image, (0, 0, 100, 80)))
 
     def test_windows_helper_check_is_required(self):
         report = self.inputs/'OpenDronePlanner-Windows-x64/launch-Windows.json'
@@ -88,6 +108,7 @@ class AssemblyTests(unittest.TestCase):
         for patch in (dict(version='old'),dict(machine='wrong'),dict(portClosed=False),dict(stage='failed'),
                       dict(ui=self.record['ui']|dict(webgl2=True)),dict(revision='b'*40),
                       dict(ui=self.record['ui']|dict(guide=False)),dict(ui=self.record['ui']|dict(viewer=False)),
+                      dict(ui=self.record['ui']|dict(painted=False)),
                       dict(ui=self.record['ui']|dict(rehearsal=False)),dict(ui=self.record['ui']|dict(coverage=False)),
                       dict(ui=self.record['ui']|dict(webgl2=None)),dict(ui=self.record['ui']|dict(mission=False)),
                       dict(ui=self.record['ui']|dict(export=False))):

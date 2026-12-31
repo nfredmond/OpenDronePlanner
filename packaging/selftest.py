@@ -23,8 +23,15 @@ def check(exe,output):
         evidence=temp/'evidence'
         evidence.mkdir()
         report=evidence/('launch-'+platform.system()+'.json')
-        result=subprocess.run([str(exe.resolve()),'--offline','--self-test',str(report)],timeout=135,
-                              env={**os.environ,'ODP_DATA_DIR':str(temp/'data'),'ODP_LOCAL_MAPS':'1'})
+        env={**os.environ,'ODP_DATA_DIR':str(temp/'data'),'ODP_LOCAL_MAPS':'1'}
+        if platform.system()=='Darwin':
+            # Hosted Mac runners can leave the synthetic window behind another app.
+            flags=env.get('QTWEBENGINE_CHROMIUM_FLAGS','').split()
+            for flag in ('--disable-background-timer-throttling','--disable-renderer-backgrounding',
+                         '--disable-backgrounding-occluded-windows'):
+                if flag not in flags:flags.append(flag)
+            env['QTWEBENGINE_CHROMIUM_FLAGS']=' '.join(flags)
+        result=subprocess.run([str(exe.resolve()),'--offline','--self-test',str(report)],timeout=135,env=env)
         if not report.is_file():
             raise RuntimeError(f'No launch evidence from the bundle. Exit code {result.returncode}.')
         d=json.loads(report.read_text(encoding='utf8'))

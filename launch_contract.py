@@ -8,7 +8,28 @@ import struct
 
 
 REQUIRED_UI = ('plan', 'guide', 'phone', 'rehearsal', 'mission', 'coverage', 'process',
-               'analyze', 'measure', 'reopen', 'viewer', 'export')
+               'analyze', 'measure', 'reopen', 'viewer', 'export', 'painted')
+
+
+def frame_matches(name, samples, image, viewport):
+    """Confirm the results reached Qt, allowing for display scaling and color conversion."""
+    count = {'phone': 2, 'rehearsal': 4, 'coverage': 4}.get(name, 0)
+    if not count:
+        return True
+    if not samples or len(samples) != count:
+        return False
+    left, top, width, height = viewport
+    scale = image.devicePixelRatio()
+    for x, y, r, g, b in samples:
+        if not (0 < x < 1 and 0 < y < 1):
+            return False
+        px, py = round((left + x * width) * scale), round((top + y * height) * scale)
+        if not image.valid(px, py):
+            return False
+        actual = image.pixelColor(px, py).getRgb()[:3]
+        if any(abs(a - e) > 10 for a, e in zip(actual, (r, g, b))):
+            return False
+    return True
 
 
 def complete(ui):

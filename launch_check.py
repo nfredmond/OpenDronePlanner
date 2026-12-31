@@ -10,7 +10,7 @@ import zipfile
 
 from qt_compat import QTimer
 from app_version import VERSION
-from launch_contract import complete, screenshots, verify_viewer
+from launch_contract import complete, frame_matches, screenshots, verify_viewer
 
 # Wait on the actual UI state. A slow graphics context or first-time raster load
 # must not turn a pair of timed button clicks into false launch evidence.
@@ -25,8 +25,26 @@ SCRIPT=r"""
  }
  const available=s=>until(()=>select(s)&&!select(s).disabled);
  async function click(s){await available(s);select(s).click();await delay(70);}
+ // WebEngine can report the new DOM while Qt still displays the previous
+ // frame. Sample solid areas of the actual results, without adding test marks.
+ function sample(el, inset=false){
+   const r=el.getBoundingClientRect(), css=getComputedStyle(el);
+   const color=css.backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+   if(!color||!r.width||!r.height||css.visibility!=='visible')throw Error('Missing result color');
+   return [(r.left+(inset?5:r.width/2))/innerWidth,(r.top+r.height/2)/innerHeight,
+           ...color.slice(1).map(Number)];
+ }
  async function shot(name){
-   await delay(400);
+   await document.fonts.ready;
+   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+   if(name==='phone'){
+     state.samples=[sample(select('.visit-offset'),true),sample(select('.visit-plot svg'),true)];
+   }else if(name==='rehearsal'||name==='coverage'){
+     state.samples=Array.from(document.querySelectorAll('#cv-legend i'),el=>sample(el));
+   }else{
+     state.samples=[];
+     await delay(400);
+   }
    state.snapshot=name;
    await until(()=>!state.snapshot);
  }
@@ -232,6 +250,7 @@ class LaunchCheck:
         self.done=False
         self.state={'stage':'load','ui':{}}
         self.screens=[]
+        self.retries=0
         window.profile.downloadRequested.disconnect(window.download)
         window.profile.downloadRequested.connect(self.accept)
         window.page.loadFinished.connect(self.loaded)
@@ -279,12 +298,26 @@ class LaunchCheck:
                         self.finish('Service identity mismatch')
                         return
                     target=self.output.with_name(self.output.stem+('' if name=='map' else '-'+name)+'.png')
-                    if not self.window.grab().save(str(target)):
+                    frame=self.window.grab()
+                    view=self.window.view
+                    origin=view.mapTo(self.window,view.rect().topLeft())
+                    if not frame_matches(name,state.get('samples'),frame.toImage(),
+                                         (origin.x(),origin.y(),view.width(),view.height())):
+                        self.retries+=1
+                        if self.retries>=60:
+                            self.finish('The native screenshot did not show the requested '+name+' results')
+                            return
+                        view.update()
+                        QTimer.singleShot(135,self.wait)
+                        return
+                    self.retries=0
+                    if not frame.save(str(target)):
                         self.finish('Failed to save screenshot')
                         return
                     self.screens.append(name)
                     self.window.page.runJavaScript('window.odpLaunch.snapshot=null')
                 if state.get('stage')=='complete' and self.download.is_file():
+                    state['ui']['painted']=all(s in self.screens for s in ('phone','rehearsal','coverage'))
                     state['ui']['export']=verify_archive(self.download)
                     state['ui']['viewer']=state['ui']['export']
                     self.finish('' if state['ui']['export'] else 'Synthetic export contents or measurements differ')
