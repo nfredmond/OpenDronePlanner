@@ -8,6 +8,8 @@ For each send, review the destination and confirm the replacement. The planner s
 
 Windows USB support is experimental. An empty scan reports whether Windows could find the device, storage, waypoint folder or matching KMZ. Confirmation dialogs show the full filename. The separate Linux **Waypoint Transfer** shortcut also requires a remembered flight and confirmation.
 
+**Fit route** leaves room for the map controls and the coverage legend. Resize the window or switch coverage on to keep the whole route in view. If you pan or zoom to inspect a detail, the planner keeps your chosen view until you use **Fit route** again.
+
 Tests used simulated storage. Check the actual route, heights, actions and aircraft settings in DJI Fly before takeoff. A successful copy cannot confirm aircraft acceptance.
 
 ## Mapping and analysis

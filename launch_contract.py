@@ -13,7 +13,7 @@ REQUIRED_UI = ('plan', 'guide', 'phone', 'rehearsal', 'mission', 'coverage', 'pr
 
 def frame_matches(name, samples, image, viewport):
     """Confirm the results reached Qt, allowing for display scaling and color conversion."""
-    count = {'phone': 2, 'rehearsal': 4, 'mission': 3, 'coverage': 4}.get(name, 0)
+    count = {'phone': 2, 'rehearsal': 4, 'mission': 4, 'coverage': 4}.get(name, 0)
     if not count:
         return True
     if not samples or len(samples) != count:

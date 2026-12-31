@@ -84,6 +84,9 @@ async function changed(render=true,saveDraft=true){
  stopSimulation();
  clearInspection();
  report=null;
+ // Opening a mission can add or remove the profile. Fit against the new
+ // map height immediately, before the asynchronous review returns.
+ document.querySelector('.canvas-area')!.classList.toggle('no-route',!m.points.length);
  if(coverageVisible)renderCoverage();
  if(saveDraft)persist();
  if(render){renderPanel();renderMap();}
@@ -121,7 +124,10 @@ document.querySelector('#app')!.innerHTML=`
 <div class="stats" id="stats"></div><div class="profile"><div class="profile-title"><span>ALTITUDE PROFILE · RELATIVE TO TAKEOFF</span><span id="profile-source">Terrain not loaded</span></div><svg id="profile" role="img" aria-label="Waypoint altitude and ground profile"></svg><div id="profile-empty" class="empty">Your route and terrain profile will appear here</div></div></main></div>
 <div id="toast" class="toast hidden" role="status"></div><dialog id="dialog"></dialog><input type="file" id="file" class="hidden" accept=".kmz,.kml,.json,.geojson"><input type="file" id="profile-file" class="hidden" accept=".kmz"><input type="file" id="dem" class="hidden" accept=".tif,.tiff"><div id="drop-overlay" class="drop-overlay hidden">Drop a KMZ, KML, GeoJSON or ODP project to plan</div>`;
 const map=L.map('map',{zoomControl:false,doubleClickZoom:false,preferCanvas:true,maxZoom:22,zoomSnap:.25}).setView([39.2191,-121.0611],14);
-L.control.zoom({position:'topright'}).addTo(map);L.control.scale({imperial:true,metric:true}).addTo(map);
+L.control.zoom({position:'topright'}).addTo(map);
+const scaleWidth=()=>Math.min(100,Math.max(60,Math.floor(map.getSize().x*.16)));
+const mapScale=L.control.scale({imperial:true,metric:true,maxWidth:scaleWidth()}).addTo(map);
+map.on('resize',()=>{mapScale.options.maxWidth=scaleWidth();});
 const setBackground=planningBackground(map,api,toast);
 const shapesLayer=L.layerGroup().addTo(map),coverageLayer=L.layerGroup().addTo(map),routeLayer=L.layerGroup().addTo(map),drawLayer=L.layerGroup().addTo(map);
 const waypointsLayer=L.layerGroup().addTo(map);
@@ -140,7 +146,15 @@ function renderWaypoints(){
  });
 }
 map.on('moveend resize',renderWaypoints);
-new ResizeObserver(()=>{if($('map').clientWidth)map.invalidateSize({pan:false,animate:false});}).observe($('map'));
+// Refit only while viewing the whole route. A pilot's own pan or zoom
+// must survive a change of overlay or window size.
+let fitted=false;
+map.on('movestart',()=>{fitted=false;});
+new ResizeObserver(()=>{
+ if(!$('map').clientWidth)return;
+ if(fitted)fit();
+ else map.invalidateSize({pan:false,animate:false});
+}).observe($('map'));
 const symbols:Record<string,string>={area:'polygon',exclusion:'exclude',poi:'checks'};
 for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')){
  const id=b.dataset.tool!;
@@ -149,7 +163,7 @@ for(const b of document.querySelectorAll<HTMLButtonElement>('[data-tool]')){
 $('search-form').insertAdjacentHTML('afterbegin',icon('search',18));
 $('fit').insertAdjacentHTML('afterbegin',icon('expand',14));
 $('fit').insertAdjacentHTML('afterend',`<button id="coverage" aria-pressed="false">${icon('process',15)}Coverage</button>`);
-$('map-help').insertAdjacentHTML('afterend','<div class="coverage-key hidden" id="coverage-key"></div>');
+$('map-help').insertAdjacentHTML('beforebegin','<div class="map-help coverage-key hidden" id="coverage-key"></div>');
 let coverageVisible=false;
 let inspection:L.Marker|undefined,closePlanReview:(()=>void)|undefined;
 const hasBoundary=()=>m.shapes.some(s=>s.kind==='area'||s.kind==='corridor');
@@ -157,18 +171,23 @@ function clearInspection(){
  closePlanReview?.();closePlanReview=undefined;
  inspection?.remove();inspection=undefined;
 }
+function mapWindow(){
+ const bounds=$('map').getBoundingClientRect();
+ const top=Math.max($('map-help').getBoundingClientRect().bottom,
+   $('coverage-key').getBoundingClientRect().bottom,
+   document.querySelector('.map-tools')!.getBoundingClientRect().bottom)-bounds.top;
+ const bottom=document.querySelector('.map-bottom-tools')!.getBoundingClientRect().top-bounds.top;
+ return {height:bounds.height,top,bottom};
+}
 function reviewCoverage(){
  stopSimulation();clearInspection();
  closePlanReview=flightCoverage(api,clone(m),([lon,lat])=>{
    $('sidebar').classList.remove('open');
    if(coverageVisible){coverageVisible=false;renderMap();renderCoverage();}
    map.setView([lat,lon],Math.max(map.getZoom(),18),{animate:false});
-   const bounds=$('map').getBoundingClientRect();
-   const top=Math.max($('map-help').getBoundingClientRect().bottom,
-     document.querySelector('.map-tools')!.getBoundingClientRect().bottom)-bounds.top;
-   const bottom=document.querySelector('.map-bottom-tools')!.getBoundingClientRect().top-bounds.top;
+   const {height,top,bottom}=mapWindow();
    const room=bottom-top;
-   map.panBy([0,Math.round((bounds.height-top-bottom)/2-Math.min(40,room/4))],{animate:false});
+   map.panBy([0,Math.round((height-top-bottom)/2-Math.min(40,room/4))],{animate:false});
    const marker=L.marker([lat,lon],{zIndexOffset:1500,title:'Approximate coverage sample',
      icon:L.divIcon({className:'coverage-pin',html:icon('checks',22),iconSize:[30,30]})});
    inspection=marker;
@@ -191,8 +210,12 @@ function renderCoverage(){
  for(const [lon,lat,radius] of disks){
    L.circle([lat,lon],{radius,interactive:false,stroke:false,fillColor:'#055cb7',fillOpacity:.135}).addTo(coverageLayer);
  }
- $('coverage-key').innerHTML=`<b>Estimated central coverage</b><div><i></i> More views →</div>
- <small>${count(disks.length,'camera position')} · ${report?.acquisition.excludedPhotos||0} shots omitted<br>Terrain and obstructions can reduce coverage.</small>
+ const omitted=report?.acquisition.excludedPhotos||0;
+ const positions=count(disks.length,'camera position')+' · '+count(omitted,'shot')+' omitted';
+ const caveat='Terrain and obstructions can reduce coverage.';
+ $('coverage-key').title=positions+'. '+caveat;
+ $('coverage-key').innerHTML=`<div class="coverage-scale"><b>Estimated views</b><i></i>More →</div>
+ <small class="${omitted?'has-omissions':''}">${esc(positions)}<br>${caveat}</small>
  ${hasBoundary()?'<button id="coverage-details">Check survey area</button>':''}`;
  bind('coverage-details',reviewCoverage);
 }
@@ -200,13 +223,25 @@ bind('coverage',()=>{
  if(!m.points.length){rehearse();return;}
  if(!report?.acquisition.coverage.length){toast('Generate downward photo waypoints to preview estimated coverage.');return;}
  coverageVisible=!coverageVisible;renderMap();renderCoverage();
+ if(fitted)fit();
 });
 const latlng=(c:Coord):L.LatLngTuple=>[c[1],c[0]];
-function fit(){const cs=[...(m.targets||[]).map(t=>[t.lon,t.lat] as Coord),...m.points.map(p=>[p.lon,p.lat] as Coord),...m.shapes.flatMap(s=>s.coords),...(m.home?[m.home]:[])];if(!cs.length||!$('map').clientWidth)return;
+function fit(){
+ const cs=[...(m.targets||[]).map(t=>[t.lon,t.lat] as Coord),...m.points.map(p=>[p.lon,p.lat] as Coord),
+   ...m.shapes.flatMap(s=>s.coords),...(m.home?[m.home]:[])];
+ if(!cs.length||!$('map').clientWidth){fitted=false;return;}
  map.invalidateSize({pan:false,animate:false});
- const size=map.getSize(),horizontal=Math.min(60,size.x*.13);
- map.fitBounds(L.latLngBounds(cs.map(latlng)),{paddingTopLeft:[horizontal,Math.min(174,size.y*.3)],
-   paddingBottomRight:[horizontal,Math.min(79,size.y*.17)],maxZoom:22});
+ const size=map.getSize(),right=Math.min(60,size.x*.13);
+ // The scale bar changes length at each zoom. Reserve its maximum extent.
+ const left=Math.min(scaleWidth()+26,size.x*.29);
+ // The hint can wrap, and compact layouts move both toolbars. Leave room
+ // for numbered markers without handing Leaflet an empty rectangle.
+ const {height,top,bottom}=mapWindow();
+ const above=Math.ceil(top)+19,below=Math.ceil(height-bottom)+19;
+ const scale=Math.min(1,Math.max(1,size.y-48)/(above+below));
+ map.fitBounds(L.latLngBounds(cs.map(latlng)),{paddingTopLeft:[left,above*scale],
+   paddingBottomRight:[right,below*scale],maxZoom:22,animate:false});
+ fitted=true;
 }
 function setTool(value:string){tool=value;drawing=[];shapeIndex=-1;drawLayer.clearLayers();renderMap();renderHelp();}
 function renderHelp(){
@@ -465,9 +500,10 @@ async function importMission(file:File){if(file.size>20*1024*1024)throw new Erro
 function geojson(){return {type:'FeatureCollection',features:[...m.shapes.map(s=>({type:'Feature',properties:{role:s.kind},geometry:s.kind==='poi'?{type:'Point',coordinates:s.coords[0]}:s.kind==='corridor'?{type:'LineString',coordinates:s.coords}:{type:'Polygon',coordinates:[[...s.coords,s.coords[0]]]}})),...m.points.map((p,i)=>({type:'Feature',properties:{index:i,...p},geometry:{type:'Point',coordinates:[p.lon,p.lat,p.alt]}}))]};}
 function renderStats(){
  refreshField();renderCoverage();
+ // A saved mission can open before its camera positions are available.
+ if(fitted&&coverageVisible)fit();
  const r=report;
  $('stats').innerHTML=[['Distance',r?distanceLabel(r.distance):'—'],['Est. time',r?Math.ceil(r.seconds/60)+' <small>min</small>':'—'],['Waypoints',String(m.points.length)],['Photos',r?String(r.photoCount):'—'],['Est. GSD',r?r.footprint.gsd.toFixed(2)+' <small>cm/px</small>':'—']].map(([label,value])=>`<div class="stat"><span>${label}</span><b>${value}</b></div>`).join('');
- document.querySelector('.canvas-area')!.classList.toggle('no-route',!m.points.length);
  const ps=m.points;$('profile-empty').classList.toggle('hidden',ps.length>0);$('profile-source').textContent=m.terrainSource||'Terrain not loaded';if(!ps.length){$('profile').innerHTML='';return;}
  const grounds=ps.map(p=>p.ground===null?null:p.ground-Number(m.settings.homeElevation));const values=[0,...ps.map(p=>p.alt),...grounds.filter((x):x is number=>x!==null)];const low=Math.min(...values),high=Math.max(...values,low+10);const distances=[0];for(let i=1;i<ps.length;i++)distances.push(distances[i-1]+L.latLng(ps[i-1].lat,ps[i-1].lon).distanceTo([ps[i].lat,ps[i].lon]));const max=distances.at(-1)||1;const xy=(value:number,i:number)=>`${35+distances[i]/max*925},${60-(value-low)/(high-low)*50}`;
  $('profile').setAttribute('viewBox','0 0 1000 70');$('profile').innerHTML=`<line x1="35" y1="60" x2="970" y2="60" stroke="#d6e1d7"/><text x="0" y="12" font-size="10" fill="#7d8e81">${heightLabel(high)}</text><text x="0" y="61" font-size="10" fill="#7d8e81">${heightLabel(low)}</text>${grounds.every(g=>g!==null)?`<polygon points="35,65 ${grounds.map((g,i)=>xy(g!,i)).join(' ')} 960,65" fill="#dfd7be"/><polyline points="${grounds.map((g,i)=>xy(g!,i)).join(' ')}" fill="none" stroke="#a49674" stroke-width="1"/>`:''}<polyline points="${ps.map((p,i)=>xy(p.alt,i)).join(' ')}" fill="none" stroke="#2a7757" stroke-width="2"/>`;

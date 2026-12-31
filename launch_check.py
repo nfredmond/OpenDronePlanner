@@ -26,6 +26,14 @@ SCRIPT=r"""
  }
  const available=s=>until(()=>select(s)&&!select(s).disabled);
  async function click(s){await available(s);select(s).click();await delay(70);}
+ function routeVisible(){
+   const top=Math.max(...['#map-help','#coverage-key','.map-tools'].map(s=>select(s).getBoundingClientRect().bottom));
+   const bottom=select('.map-bottom-tools').getBoundingClientRect().top;
+   return ['.wp-pin.start','.wp-pin.finish','.home-pin'].every(s=>{
+     const pin=select('#map '+s),r=pin?.getBoundingClientRect();
+     return r&&r.top>=top&&r.bottom<=bottom&&pin.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+ }
  // WebEngine can report the new DOM while Qt still displays the previous
  // frame. Sample solid areas of the actual results, without adding test marks.
  function sample(el, area='center'){
@@ -53,13 +61,15 @@ SCRIPT=r"""
      });
    }else if(name==='mission'){
      // Route appears twice. The first visit can be painted before the
-     // totals and fitted map. Check the final numbered pin on the map too.
+     // totals and fitted map. Both ends must be visible above the controls.
      await until(()=>{
+       const start=select('#map .wp-pin.start:not(.compact)');
        const finish=select('#map .wp-pin.finish:not(.compact)');
-       if(!finish||select('.leaflet-zoom-anim')||!select('[data-draft=saved]')||
+       if(start?.textContent!=='1'||!finish||select('.leaflet-zoom-anim')||!select('[data-draft=saved]')||
           finish.textContent!==select('#stats .stat:nth-child(3) b')?.textContent)return false;
+       if(!routeVisible())return false;
        state.samples=[sample(select('.tabs [data-tab=points].active'),'underline'),
-                      sample(select('#review-coverage'),'inset'),sample(finish,'pin')];
+                      sample(select('#review-coverage'),'inset'),sample(start,'pin'),sample(finish,'pin')];
        return state.samples.every(Boolean);
      });
    }else if(name==='rehearsal'||name==='coverage'){
@@ -164,6 +174,9 @@ SCRIPT=r"""
    await shot('mission');
    state.stage='coverage';
    const savedDraft=JSON.stringify(await read('draft'));
+   await click('#coverage');
+   await until(()=>select('#coverage-details')?.offsetHeight&&routeVisible());
+   await click('#coverage');await click('#fit');await until(routeVisible);
    await click('#review-coverage');await coverageReady();
    if(select('#cv-title').textContent!=='Planned coverage'||select('#cv-before')||select('#cv-camera'))
      throw new LaunchError('Unexpected planned coverage layer');
