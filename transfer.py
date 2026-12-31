@@ -1,5 +1,6 @@
-"""Validate KMZ files and replace a remembered DJI Fly slot through KDE MTP."""
+"""Validate KMZ files and replace one identified DJI Fly flight with a verified backup."""
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -26,10 +27,20 @@ DATA = Path.home() / '.local/share/waypoint-transfer'
 MISSION_ROOT = '/Android/data/dji.go.v5/files/waypoint'
 UUID = re.compile(r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
 MAX_FILE = 20 * 1024 * 1024
+CLEANUP_WARNING = ('The saved flight was verified, but the controller may still contain a temporary backup. '
+                   'Keep your local backup and check the flight in DJI Fly.')
 
 
 class TransferError(Exception):
     pass
+
+
+class MissingFlight(TransferError):
+    """The exact folder was rechecked and the file alone is missing."""
+
+
+class UnchangedFlight(TransferError):
+    """The device rejected the request before it touched the saved file."""
 
 
 def digest(data: bytes) -> str:
@@ -70,6 +81,9 @@ class Mission:
     waypoints: int
     aircraft: str
     finish: str
+    sub: str | None = None
+    name: str = ''
+    first: tuple[float, float] | None = None
 
 
 def validate(data: bytes) -> Mission:
@@ -95,17 +109,27 @@ def validate(data: bytes) -> Mission:
             points = route.findall('.//{*}Placemark')
             if not points:
                 raise ValueError('no executable waypoints')
-            for point in points:
+            for i, point in enumerate(points):
                 coords = point.findtext('.//{*}coordinates', '')
                 values = [float(v) for v in coords.strip().split(',')]
                 if len(values) < 2 or not all(math.isfinite(v) for v in values):
                     raise ValueError('invalid waypoint coordinates')
                 if not -180 <= values[0] <= 180 or not -90 <= values[1] <= 90:
                     raise ValueError('coordinates out of range')
-            aircraft = route.findtext('.//{*}droneEnumValue')
-            if not aircraft:
+                if i == 0:
+                    first = (values[1], values[0])
+            def identity(tag):
+                values = {(node.text or '').strip() for document in documents.values()
+                          for node in document.findall('.//{*}' + tag)}
+                if len(values) > 1 or '' in values:
+                    raise ValueError('inconsistent aircraft identifiers')
+                return next(iter(values), None)
+            aircraft = identity('droneEnumValue')
+            if not aircraft or not route.findtext('.//{*}droneEnumValue'):
                 raise ValueError('missing aircraft identifier')
-            return Mission(len(points), aircraft, route.findtext('.//{*}finishAction', 'unspecified'))
+            title = route.findtext('.//{*}Document/{*}name') or documents['wpmz/template.kml'].findtext('.//{*}Document/{*}name')
+            return Mission(len(points), aircraft, route.findtext('.//{*}finishAction', 'unspecified'),
+                           identity('droneSubEnumValue'), (title or '').strip()[:100], first)
     except (zipfile.BadZipFile, KeyError, ValueError, ET.ParseError, RuntimeError, OSError) as error:
         raise TransferError(f'Not a usable DJI waypoint KMZ: {error}') from error
 
@@ -116,7 +140,61 @@ class Slot:
     serial: str
     storage: str
     folder: str
-    storage_id: int
+    storage_id: int | str
+
+    def matches(self, remembered):
+        return (self.serial == remembered.get('serial') and self.folder == remembered.get('folder')
+                and self.storage_id == remembered.get('storage_id'))
+
+
+@dataclass(frozen=True)
+class Selection:
+    slot: Slot
+    sha256: str
+
+    def matches(self, record):
+        return self.slot.matches(record) and record.get('sha256') == self.sha256
+
+
+def remembered_slot(data_dir):
+    path = data_dir / 'settings.json'
+    return read_json(path) if path.exists() else {}
+
+
+def remember(data_dir, slot, content):
+    save_json(data_dir / 'settings.json', {**asdict(slot), 'sha256': digest(content)})
+
+
+@contextmanager
+def transaction_lock(data_dir):
+    data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (data_dir / 'transfer.lock').open('a+b') as lock:
+        try:
+            if fcntl is not None:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            else:
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            raise TransferError('Another transfer is already running. Wait for it to finish.') from error
+        yield
+
+
+def backup_for_restore(data_dir, *, selection=None):
+    """An interrupted write takes priority. Never choose by a random same-second suffix."""
+    receipts = []
+    for path in (data_dir / 'backups').glob('*/receipt.json'):
+        receipt = read_json(path)
+        if receipt.get('status') in ('writing', 'recovery_needed'):
+            return path, receipt
+        if receipt.get('status') == 'verified' and (not selection or selection.matches(
+                {**receipt['slot'], 'sha256': receipt['sha256']})):
+            receipts.append((receipt.get('created_ns', path.stat().st_mtime_ns), path, receipt))
+    if receipts:
+        _, path, receipt = max(receipts)
+        return path, receipt
+    return None, None
 
 
 class KdeMtp:
@@ -178,42 +256,45 @@ class KdeMtp:
             raise TransferError('More than one DJI controller is connected. Connect only the one to update.')
         return sorted(slots, key=lambda s: (s.storage_id, s.folder))
 
-    def read(self, slot: Slot) -> bytes:
+    def read(self, slot: Slot, *, proof=None) -> bytes:
         with tempfile.TemporaryDirectory(prefix='waypoint-read-') as temporary:
             target = Path(temporary) / 'mission.kmz'
-            self._io('read', slot, target)
+            self._io('proof' if proof else 'read', slot, target, transaction=proof)
             if target.stat().st_size > MAX_FILE:
                 raise TransferError('Controller file exceeds the transfer limit.')
             return target.read_bytes()
 
-    def write(self, slot: Slot, source: Path) -> None:
-        self._io('write', slot, source)
+    def compare_write(self, slot, expected, replacement, *, transaction, recover=False, repair=False):
+        with tempfile.TemporaryDirectory(prefix='waypoint-write-') as temporary:
+            source = Path(temporary) / 'mission.kmz'
+            source.write_bytes(replacement)
+            return self._io('repair' if repair else 'write', slot, source, transaction=transaction,
+                            expected=digest(expected), replacement=digest(replacement))
 
     @staticmethod
-    def _io(operation: str, slot: Slot, local: Path) -> None:
+    def _io(operation: str, slot: Slot, local: Path, **options):
         helper = Path(__file__).with_name('mtp_io.py')
         result = subprocess.run(['/usr/bin/python3', str(helper), operation, str(local)],
-                                input=json.dumps(asdict(slot)), capture_output=True,
-                                text=True, timeout=90)
+                                input=json.dumps(dict(slot=asdict(slot), **options)), capture_output=True,
+                                text=True, timeout=180)
+        if result.returncode == 3 and operation == 'read':
+            raise MissingFlight('The saved KMZ is missing from the matched folder.')
+        if result.returncode == 4:
+            raise UnchangedFlight('The saved flight changed before replacement. Check it again.')
         if result.returncode:
             raise TransferError('USB copy failed. ' + result.stderr.strip()[-700:])
+        return CLEANUP_WARNING if result.stdout.strip() == 'CLEANUP' else None
 
 
-def transfer(source: Path, backend: KdeMtp, data_dir: Path = DATA) -> dict:
+def transfer(source: Path, backend, data_dir: Path = DATA, *, selection: Selection | None = None) -> dict:
     """Back up, replace exactly one slot, read it back, and recover on failure."""
-    if fcntl is None: raise TransferError('Direct controller transfer currently requires Linux/KDE. Export KMZ and copy it using the controller file manager.')
-    data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (data_dir / 'transfer.lock').open('a') as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise TransferError('Another transfer is already running. Wait for it to finish.') from error
-        return _transfer(source, backend, data_dir)
+    with transaction_lock(data_dir):
+        return _transfer(source, backend, data_dir, selection)
 
 
-def _transfer(source: Path, backend: KdeMtp, data_dir: Path) -> dict:
+def _transfer(source: Path, backend, data_dir: Path, selection) -> dict:
     for receipt_path in (data_dir / 'backups').glob('*/receipt.json'):
-        receipt = json.loads(receipt_path.read_text())
+        receipt = read_json(receipt_path)
         if receipt.get('status') in ('writing', 'recovery_needed'):
             raise TransferError('A previous transfer needs recovery. Use Restore original before sending another flight.')
     if source.suffix.lower() != '.kmz' or not source.is_file():
@@ -226,22 +307,30 @@ def _transfer(source: Path, backend: KdeMtp, data_dir: Path) -> dict:
     if not slots:
         raise TransferError('No saved DJI flight was found. Connect and unlock the controller. '
                             'If needed, save a placeholder waypoint flight in DJI Fly first.')
-    settings = data_dir / 'settings.json'
-    remembered = json.loads(settings.read_text()) if settings.exists() else {}
-    slot = next((s for s in slots if s.serial == remembered.get('serial')
-                 and s.folder == remembered.get('folder') and s.storage_id == remembered.get('storage_id')), None)
-    if slot is None:
+    remembered = remembered_slot(data_dir)
+    if selection and not selection.matches(remembered):
+        raise TransferError('The remembered flight changed. Check the controller again.')
+    matches = [s for s in slots if s.matches(remembered)]
+    if len(matches) != 1:
         if remembered:
-            raise TransferError('The remembered flight slot is missing or this is a different controller. '
-                                'Use Reset slot choice before transferring.')
-        slot = slots[0]
+            raise TransferError('The remembered flight is missing or ambiguous. Check the controller and its storage.')
+        # The standalone KDE drop tool can still use a single unambiguous flight.
+        if len(slots) != 1 or isinstance(slots[0].storage_id, str):
+            raise TransferError('Choose a dedicated saved flight in OpenDronePlanner under Export first.')
+        slot, = slots
+    else:
+        slot, = matches
+    if isinstance(slot.storage_id, str) and not selection:
+        raise TransferError('Review the saved flight in Export before sending a plan.')
     original = backend.read(slot)
+    if 'sha256' in remembered and digest(original) != remembered['sha256']:
+        raise TransferError('DJI Fly changed the remembered flight. Review it again before choosing a replacement.')
     previous = validate(original)
-    if previous.aircraft != mission.aircraft:
+    if previous.aircraft != mission.aircraft or previous.sub != mission.sub:
         raise TransferError('The KMZ aircraft identifier differs from the saved flight. '
                             'Export a plan for the same aircraft before transferring.')
     if original == incoming:
-        save_json(settings, asdict(slot))
+        remember(data_dir, slot, incoming)
         return {'status': 'unchanged', 'source': source.name, 'waypoints': mission.waypoints,
                 'slot': asdict(slot), 'sha256': digest(incoming)}
     backup = data_dir / 'backups' / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
@@ -252,12 +341,12 @@ def _transfer(source: Path, backend: KdeMtp, data_dir: Path) -> dict:
             output.write(content)
             output.flush()
             os.fsync(output.fileno())
-    if (backup / 'original.kmz').read_bytes() != original:
+    if (backup / 'original.kmz').read_bytes() != original or (backup / 'incoming.kmz').read_bytes() != incoming:
         raise TransferError('The local backup could not be verified. Nothing was replaced.')
-    receipt = {'status': 'backup_ready', 'slot': asdict(slot), 'source': str(source),
+    receipt = {'status': 'backup_ready', 'slot': asdict(slot), 'source': str(source), 'created_ns': time.time_ns(),
                'original_sha256': digest(original), 'sha256': digest(incoming),
                'waypoints': mission.waypoints, 'finish': mission.finish,
-               'backup': str(backup)}
+               'backup': str(backup), 'transaction': str(uuid.uuid4())}
     save_json(backup / 'receipt.json', receipt)
     # Recheck after backup in case DJI Fly changed its file during preparation.
     if backend.read(slot) != original:
@@ -265,21 +354,20 @@ def _transfer(source: Path, backend: KdeMtp, data_dir: Path) -> dict:
     receipt['status'] = 'writing'
     save_json(backup / 'receipt.json', receipt)
     try:
-        backend.write(slot, backup / 'incoming.kmz')
+        warning = backend.compare_write(slot, original, incoming, transaction=receipt['transaction'])
+        if warning:
+            receipt['warning'] = warning
         actual = backend.read(slot)
         if actual != incoming:
             raise TransferError('The file read from the controller did not match the dropped KMZ.')
+    except UnchangedFlight:
+        receipt['status'] = 'rejected_before_write'
+        save_json(backup / 'receipt.json', receipt)
+        raise
     except Exception as error:
         receipt['error'] = str(error)
         try:
-            try:
-                original_intact = backend.read(slot) == original
-            except Exception:
-                original_intact = False
-            if not original_intact:
-                backend.write(slot, backup / 'original.kmz')
-                if backend.read(slot) != original:
-                    raise TransferError('Restored file did not match its backup.')
+            _recover(backend, slot, backup, receipt, original)
             receipt['status'] = 'restored_after_failure'
         except Exception as restore_error:
             receipt['status'] = 'recovery_needed'
@@ -289,36 +377,75 @@ def _transfer(source: Path, backend: KdeMtp, data_dir: Path) -> dict:
             raise TransferError(f'Transfer failed and the original could not be restored. '
                                 f'Do not use this flight slot. Reconnect and restore original.kmz from {backup}') from error
         raise TransferError(f'Transfer failed. The original flight is intact and verified. Backup: {backup}') from error
+    remember(data_dir, slot, incoming)
     receipt['status'] = 'verified'
     save_json(backup / 'receipt.json', receipt)
-    save_json(settings, asdict(slot))
     return receipt
 
 
-def restore_original(backend: KdeMtp, data_dir: Path = DATA) -> dict:
-    """Restore the last backup, preferring an unfinished transaction, to its exact slot."""
-    receipts = sorted((data_dir / 'backups').glob('*/receipt.json'), reverse=True)
-    if not receipts:
-        raise TransferError('There is no flight backup to restore yet.')
-    pending = [p for p in receipts if json.loads(p.read_text()).get('status') in ('writing', 'recovery_needed')]
-    path = (pending or receipts)[0]
-    receipt = json.loads(path.read_text())
-    original = path.parent / 'original.kmz'
-    expected = original.read_bytes()
-    validate(expected)
-    if digest(expected) != receipt['original_sha256']:
-        raise TransferError('The backup checksum does not match. Nothing was restored.')
-    slot = Slot(**receipt['slot'])
-    with (data_dir / 'transfer.lock').open('a') as lock:
+def _recover(backend, slot, backup, receipt, original):
+    repair = False
+    verified = receipt['status'] == 'verified'
+    if verified:
+        # This is a new restore. A leftover rollback file from the completed
+        # send cannot authorize recreating a subsequently deleted flight.
+        current = backend.read(slot)
+        if digest(current) != receipt['sha256']:
+            raise TransferError('The saved flight has changed since this backup. Nothing was restored.')
+    else:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise TransferError('Another transfer is already running.') from error
+            current = backend.read(slot)
+        except MissingFlight:
+            # An empty folder alone cannot distinguish an interrupted rename from
+            # a deletion in DJI Fly. Require the displaced copy from THIS write.
+            if not receipt.get('transaction'):
+                raise TransferError('No transaction record can verify the missing file. Keep the local backup.')
+            current = backend.read(slot, proof=receipt['transaction'])
+            repair = True
+        if not repair and current == original:
+            return
+        if digest(current) != receipt['sha256'] and not (repair and current == original):
+            raise TransferError('The saved flight has other edits. They were left untouched. Keep the local backup.')
+    prior = receipt.copy()
+    receipt.pop('warning', None)
+    if not repair:
+        # A restore over a known file can itself be interrupted. Give its
+        # displaced copy a fresh name and save the ID before changing anything.
+        receipt['transaction'] = str(uuid.uuid4())
         receipt['status'] = 'recovery_needed'
-        save_json(path, receipt)
-        backend.write(slot, original)
-        if backend.read(slot) != expected:
-            raise TransferError('The restored file did not match its backup. Keep this flight slot unused.')
+        save_json(backup / 'receipt.json', receipt)
+    try:
+        warning = backend.compare_write(slot, current, original, transaction=receipt['transaction'],
+                                        recover=True, repair=repair)
+    except UnchangedFlight:
+        # A confirmed rejection before the first rename is safe to retry. An
+        # already unfinished transaction must still block further transfers.
+        save_json(backup / 'receipt.json', prior)
+        raise
+    if warning:
+        receipt['warning'] = warning
+    if backend.read(slot) != original:
+        raise TransferError('The restored file did not match its backup. Keep this flight slot unused.')
+
+
+def restore_original(backend, data_dir: Path = DATA, *, selection=None, receipt_id=None) -> dict:
+    """Restore the last backup, preferring an unfinished transaction, to its exact slot."""
+    with transaction_lock(data_dir):
+        path, receipt = backup_for_restore(data_dir, selection=selection)
+        if not path:
+            raise TransferError('There is no matching flight backup to restore.')
+        if receipt_id is not None and path.parent.name != receipt_id:
+            raise TransferError('The backup changed. Check the controller again.')
+        expected = (path.parent / 'original.kmz').read_bytes()
+        validate(expected)
+        if digest(expected) != receipt['original_sha256']:
+            raise TransferError('The backup checksum does not match. Nothing was restored.')
+        slot = Slot(**receipt['slot'])
+        if receipt['status'] == 'verified' and selection and not selection.matches(remembered_slot(data_dir)):
+            raise TransferError('The remembered flight changed. Check the controller again.')
+        _recover(backend, slot, path.parent, receipt, expected)
+        if slot.matches(remembered_slot(data_dir)):
+            remember(data_dir, slot, expected)
         receipt['status'] = 'restored_by_user'
         save_json(path, receipt)
         return receipt

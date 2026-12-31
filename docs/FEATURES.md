@@ -49,9 +49,9 @@ Observed in the signed-in test editor and public premium description on 2026-09-
 | Save presets | Local named settings presets |
 | Mission time and splitting | Point limit plus battery budget, shared split endpoints, home transit estimates |
 | End action; KMZ download | Explicit finish/lost-signal policy in both template and executable XML |
-| Automatic controller installer | Existing Linux/KDE backup, staged copy, readback and recovery; native transfer utility |
+| Saved DJI Fly flight | Beta.4 remembers one selected flight, checks its identity and contents, backs it up and verifies each replacement. Windows USB is experimental. Linux uses KDE MTP. Macs export KMZ. |
 | API access | Local CLI and authenticated loopback API |
 
 ODP also adds corridors, exclusion routing/checks, route animation, GeoJSON/CSV/KML exports and a printable field brief. The original website's linked photogrammetry, point-cloud-editing and airspace websites are separate products, not built-in editor functions. ODP does not claim to replace those independent services.
 
-The public consumer aircraft list is not used as proof of ODP compatibility. Profiles come from imported files. Software verification and actual DJI Fly/aircraft acceptance are kept separate in VERIFICATION.md.
+Aircraft profiles come from DJI KMZ files opened locally or read from the selected controller flight. Software verification and actual DJI Fly acceptance are recorded separately in VERIFICATION.md.

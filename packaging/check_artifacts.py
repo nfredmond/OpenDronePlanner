@@ -24,6 +24,7 @@ class AssemblyTests(unittest.TestCase):
             (folder/(folder.name+ext)).write_bytes(b'SYNTHETIC ASSEMBLY TEST')
             record = dict(version=self.version, revision=self.rev, platform=platform, machine=machine,
                           passed=True, portClosed=True, stage='complete', synthetic=True, preview=False, studyBundle=False,
+                          syntheticWindowsHelper=platform=='win32',
                           ui=dict(plan=True,guide=True,phone=True,rehearsal=True,mission=True,coverage=True,
                                   process=True,analyze=True,measure=True,reopen=True,
                                   export=True,viewer=True,webgl2=False),
@@ -34,6 +35,14 @@ class AssemblyTests(unittest.TestCase):
                 (folder/(report.stem+part+'.png')).write_bytes(b'\x89PNG\r\n\x1a\n'+b'SYNTHETIC'*600)
             (folder/'launch-private.txt').write_bytes(b'EXCLUDE')
             self.record,self.report = record,report
+
+    def test_windows_helper_check_is_required(self):
+        report = self.inputs/'OpenDronePlanner-Windows-x64/launch-Windows.json'
+        record = json.loads(report.read_text())
+        record.pop('syntheticWindowsHelper')
+        report.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError,'Windows controller helper'):
+            validate(self.inputs,self.version,self.rev)
 
     def test_rebuild_preserves_preview_projects(self):
         for relative in ('dist/OpenDronePlanner', 'dist/OpenDronePlanner.app/Contents/MacOS'):

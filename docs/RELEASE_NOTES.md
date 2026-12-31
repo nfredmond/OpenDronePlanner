@@ -1,4 +1,14 @@
-# OpenDronePlanner 2.1.0-beta.3
+# OpenDronePlanner 2.1.0-beta.4
+
+## New in beta.4
+
+**Export → Find saved flight over USB** helps you choose a dedicated DJI Fly flight once. The planner can read its aircraft profile and find the same file on later visits. Check the first point and waypoint count, then confirm the flight you want to remember. Checking and remembering leave the controller unchanged.
+
+For each send, review the destination and confirm the replacement. The planner saves a private backup, verifies the staged KMZ and reads the result back. If DJI Fly changed the remembered file, the planner stops. See [controller setup and recovery](https://github.com/nfredmond/OpenDronePlanner/blob/main/docs/DISTRIBUTION.md#controller-compatibility).
+
+Windows USB support is experimental. Tests used simulated storage. Check the actual route, heights, actions and aircraft settings in DJI Fly before takeoff. A successful copy cannot confirm aircraft acceptance.
+
+## Mapping and analysis
 
 This beta adds the work between a reconstruction and a client delivery. You can check a map against surveyed points, measure it, compare dates and hand over a report that opens offline. The app is free, runs on your computer and needs no account.
 
@@ -47,7 +57,7 @@ These builds are unsigned, so Windows SmartScreen or macOS Gatekeeper may ask fo
 ## Limits
 
 - Back up your captures before trying the beta.
-- Automatic controller transfer works on Linux with KDE. Windows and Mac users export KMZ.
+- Direct controller transfer requires compatible Windows USB storage or Linux with KDE. macOS users can export a KMZ.
 - Planned coverage and flight timing are estimates. No aircraft was flown to test this beta.
 - The app imports receiver files. It does not connect to a receiver, process raw GNSS data or certify a survey.
 

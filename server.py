@@ -31,7 +31,8 @@ from app_version import VERSION
 import photo_review
 import capture_spacing
 import exposure_log
-from transfer import KdeMtp, transfer, restore_original, DATA as TRANSFER_DATA, save_json
+import controller
+from transfer import DATA as TRANSFER_DATA, save_json
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('ODP_DATA_DIR',str(Path.home()/'.local/share/opendroneplanner')))
@@ -46,6 +47,7 @@ class Service(ThreadingHTTPServer):
         self.preview=preview and not self.study
         self.token=secrets.token_urlsafe(32); self.offline=offline or bool(self.study) or self.preview; self.jobs={}; self.pool=ThreadPoolExecutor(max_workers=3)
         self.stop_event=threading.Event(); self.usb_lock=threading.Lock(); self.data_lock=threading.Lock(); self.started=time.time()
+        self.controller=controller.ControllerSession(controller.transport(), TRANSFER_DATA)
         if not self.study:
             for folder in ('missions','presets','terrain','exports'): (DATA/folder).mkdir(parents=True,exist_ok=True,mode=0o700)
         super().__init__(('127.0.0.1',port),Handler)
@@ -58,14 +60,23 @@ class Service(ThreadingHTTPServer):
         # Drop only completed old jobs; active copies must remain queryable.
         if len(self.jobs)>100:
             for k,f in list(self.jobs.items()):
-                if f.done() and k!=ident: self.jobs.pop(k)
+                if f.done() and k!=ident: self.jobs.pop(k,None)
                 if len(self.jobs)<=75: break
         return dict(job=ident)
-    def usb(self,work):
+    def usb(self,work,*,background=False):
         if self.offline: raise ValueError('Controller access is disabled in this test session.')
         if not self.usb_lock.acquire(blocking=False): raise ValueError('Controller is busy. Wait for the current operation.')
-        try: return work()
-        finally: self.usb_lock.release()
+        def run():
+            try:
+                if self.stop_event.is_set(): raise ValueError('The planner is closing.')
+                return work()
+            finally: self.usb_lock.release()
+        if not background: return run()
+        # Reserve the device before queueing so a pending send also blocks desktop close.
+        try: return self.job(run)
+        except Exception:
+            self.usb_lock.release()
+            raise
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -171,6 +182,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond({'error':study.NOTICE},403)
                 if path=='/api/status':
                     result=dict(name='OpenDronePlanner',version=VERSION,root=str(ROOT),pid=os.getpid(),offline=self.server.offline,defaults=DEFAULTS,cameras=CAMERAS,maps=self.server.maps.status())
+                    result['controller']='offline' if self.server.offline else controller.support()
                     if self.server.study:result['study']=self.server.study
                     if self.server.preview:result['preview']=True
                 elif path=='/api/processing/status': result=self.server.processing.status()
@@ -226,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.study and urlsplit(self.path).path not in study.POST:
             return self.refuse_local_action(study.NOTICE)
         if self.server.preview and urlsplit(self.path).path in (
-                '/api/controller','/api/transfer','/api/restore','/api/reset-slot'):
+                '/api/controller','/api/remember-slot','/api/controller-profile','/api/transfer','/api/restore','/api/reset-slot'):
             return self.refuse_local_action('Controller access is disabled in the local preview.')
         if self.server.preview and urlsplit(self.path).path in (
                 '/api/processing/start','/api/processing/stop','/api/processing/open',
@@ -379,24 +391,27 @@ class Handler(BaseHTTPRequestHandler):
                 elif kind=='split': data=export_split(m)
                 else: raise ValueError('Unknown export type.')
                 result=dict(data=base64.b64encode(data).decode(),extension='zip' if kind=='split' else 'kmz')
-            elif path=='/api/controller': result=self.server.job(lambda:self.server.usb(lambda:dict(slots=[dict(device=s.device,folder=s.folder) for s in KdeMtp().discover()])))
+            elif path=='/api/controller':
+                usb=self.server.controller
+                result=self.server.usb((lambda:usb.inspect(body['slot'])) if 'slot' in body else usb.scan,background=True)
+            elif path=='/api/remember-slot':
+                result=self.server.usb(lambda:self.server.controller.pair(body.get('review')),background=True)
+            elif path=='/api/controller-profile':
+                def load_profile():
+                    profile=self.server.controller.profile(body.get('review'))
+                    save_json(DATA/'profile.json',profile)
+                    return profile
+                result=self.server.usb(load_profile,background=True)
             elif path=='/api/transfer':
-                if body.get('original'):
-                    data=base64.b64decode(body['mission']['sourceOriginal'],validate=True)
-                else: data=export_kmz(body['mission'])
-                export=DATA/'exports'/('mission-'+uuid.uuid4().hex+'.kmz'); export.write_bytes(data)
                 def send():
-                    outcome=self.server.usb(lambda:transfer(export,KdeMtp()))
-                    return dict(status=outcome['status'],waypoints=outcome['waypoints'],sha256=outcome['sha256'])
-                result=self.server.job(send)
-            elif path=='/api/restore': result=self.server.job(lambda:self.server.usb(lambda:restore_original(KdeMtp())))
-            elif path=='/api/reset-slot':
-                if self.server.offline: raise ValueError('Controller operations are disabled.')
-                def reset():
-                    p=TRANSFER_DATA/'settings.json'
-                    if p.exists(): p.rename(TRANSFER_DATA/('settings-'+uuid.uuid4().hex+'.previous'))
-                    return dict(reset=True)
-                result=self.server.usb(reset)
+                    if not isinstance(body.get('original'),bool): raise ValueError('Choose a planned or original mission.')
+                    data=(base64.b64decode(body['mission']['sourceOriginal'],validate=True)
+                          if body['original'] else export_kmz(body['mission']))
+                    return self.server.controller.send(body.get('review'),data)
+                result=self.server.usb(send,background=True)
+            elif path=='/api/restore':
+                result=self.server.usb(lambda:self.server.controller.restore(body.get('backup')),background=True)
+            elif path=='/api/reset-slot': result=self.server.usb(self.server.controller.reset)
             else: return self.respond({'error':'Not found'},404)
             self.respond(result)
         except Exception as e: self.respond({'error':str(e)},400)

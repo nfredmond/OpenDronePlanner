@@ -35,7 +35,7 @@ Get the [2.1.0-beta.3 installers, checksums and native launch evidence](https://
 
 Install the app, then open OpenDronePlanner from its shortcut or application menu. Python, Node and Git are bundled or unnecessary. The app never adds itself to login startup. Closing its window stops its local services after you finish or cancel active work.
 
-The installers are unsigned, so Windows/macOS may require approval to open them. Planning and map analysis run locally. Reconstruction requires Docker with Linux containers. CPU is the default. NVIDIA CUDA is optional. Automatic controller replacement currently requires Linux/KDE. Windows and Mac support planning, KMZ export and the processing workspace. See the installation guide for exact requirements and tested boundaries.
+The installers are unsigned, so Windows/macOS may require approval to open them. Planning and map analysis run locally. Reconstruction requires Docker with Linux containers. CPU is the default. NVIDIA CUDA is optional. The public beta.3 supports direct controller transfers on Linux with KDE. The beta.4 source adds [experimental Windows USB transfer](docs/DISTRIBUTION.md#controller-compatibility). All platforms support KMZ export.
 
 ![Synthetic survey and terrain profile in the native desktop app](docs/images/planning.png)
 
@@ -123,11 +123,20 @@ For bundled Windows, macOS and Linux releases, use the download links above. The
 
 1. Draw a boundary, add a takeoff point and enter your camera/flight settings. Generate the path.
 2. Click or drag waypoints to refine it. Shift-drag selects a group and zooms to it. Add terrain if needed.
-3. In **Export**, load an aircraft profile from a known-good DJI KMZ. This does not replace your drawn route. Choose mission completion and signal-loss actions.
-4. Resolve red validation messages, export the mission and open it in DJI Fly. Check the route, altitude reference, camera behavior and aircraft acceptance before flying.
-5. To install over USB, connect and unlock the controller, select file transfer and save a placeholder waypoint flight in DJI Fly. Use **Export → Connected controller**, or drop an existing KMZ into **Waypoint Transfer**.
+3. In **Export**, load the profile from a known-good DJI KMZ for your aircraft. With the beta.4 Windows or Linux/KDE build, you can also load the profile directly from a [saved controller flight](#remember-one-dji-fly-flight). Your drawn route stays in place.
+4. Choose the mission completion and signal-loss actions. Resolve red validation messages and export the mission. Check the route, altitude reference, camera behavior and aircraft acceptance in DJI Fly before flying.
 
-The controller installer replaces an existing saved flight, rather than creating a DJI Fly database entry. The displayed thumbnail/name in DJI Fly may remain from that slot.
+## Remember one DJI Fly flight
+
+Use a dedicated waypoint flight that you can replace. Keep important flights backed up separately. This workflow needs an unlocked controller that exposes its own DJI Fly files through USB file transfer. If DJI Fly runs on a connected phone, the files may be on the phone. The Windows helper does not browse phones.
+
+1. Connect one controller with a USB data cable. Select **File transfer**. In **Export**, select **Find saved flight over USB**. This check only reads files.
+2. If the filenames are hard to recognize, save one new waypoint flight in DJI Fly. Close the route. Select **Check again** and inspect the flight marked **New since last check**. With an empty first scan, inspect the new flight directly.
+3. Compare the first point and waypoint count with DJI Fly. Choose **Remember this flight** and confirm. Select **Use aircraft profile from this flight** if needed. These steps leave the controller unchanged.
+4. On later visits, **Find saved flight over USB** checks for the same controller, storage, file and contents. Confirm the replacement only when the displayed flight is the one you intend to replace. Keep USB connected until verification finishes.
+5. Check the actual route in DJI Fly. The thumbnail and title can still show the old flight. A verified copy proves only that the file bytes matched. The app cannot arm the aircraft or confirm acceptance by DJI Fly.
+
+If DJI Fly changes the file, the planner stops. Check the controller before using **Forget saved flight choice** to select again. **Restore previous flight** checks the local backup and the destination. If recovery remains unresolved, keep the affected flight unused and preserve [the backup and transfer record](docs/DISTRIBUTION.md#controller-compatibility).
 
 ## Accuracy and compatibility boundaries
 

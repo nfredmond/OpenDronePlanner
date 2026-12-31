@@ -45,6 +45,11 @@ jobs:
       - run: npm run build
       - run: python -m pip install -r packaging/requirements.txt
       - run: python -B packaging/test_desktop.py
+      - name: Exercise saved-flight selection and recovery with synthetic storage
+        if: runner.os == 'Windows'
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows
+        run: python -B packaging/check_controller_ui.py
       - run: python packaging/build.py
       - if: runner.os == 'Linux'
         run: |

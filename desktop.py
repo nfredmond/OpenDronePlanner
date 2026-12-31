@@ -67,8 +67,14 @@ class Window(QMainWindow):
         dialog=QPrintDialog(self.printer,self)
         if dialog.exec(): self.tabs.currentWidget().print(self.printer)
     def closeEvent(self,event):
-        if self.service.usb_lock.locked():
+        if not self.service.usb_lock.acquire(blocking=False):
             QMessageBox.information(self,'Controller operation in progress','Wait for the USB operation to finish before closing.'); event.ignore(); return
+        try:
+            self.close_if_idle(event)
+        finally:
+            self.service.usb_lock.release()
+    def close_if_idle(self,event):
+        # Block new controller requests through the upstream idle check and shutdown.
         try:
             if self.service.processing.engine_lock.locked() or self.service.processing.active():
                 QMessageBox.information(self,'Processing is active','Finish or cancel processing before closing. Your current upload or reconstruction is still running.');event.ignore();return

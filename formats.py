@@ -55,12 +55,22 @@ def import_file(name,data):
             infos=z.infolist()
             if len(infos)>128 or sum(i.file_size for i in infos)>64*1024*1024: raise ValueError('Archive exceeds import limits.')
             if 'wpmz/waylines.wpml' in z.namelist():
-                validate(data); root=xml(z.read('wpmz/waylines.wpml'))
+                identity=validate(data); root=xml(z.read('wpmz/waylines.wpml'))
                 template=xml(z.read('wpmz/template.kml'))
                 config=root.find('.//{*}missionConfig')
-                m['profile']=dict(aircraft=text(config,'droneEnumValue'),sub=text(config,'droneSubEnumValue','0'),
+                if config is None or not text(config,'droneEnumValue'):
+                    raise ValueError('The executable route has no aircraft profile in its mission configuration.')
+                if identity.sub is not None and text(config,'droneSubEnumValue') is None:
+                    # Some DJI archives declare the submodel only in template.kml.
+                    # Preserve that evidence when cloning the executable config.
+                    info=config.find('.//{*}droneInfo')
+                    aircraft=info.find('{*}droneEnumValue') if info is not None else None
+                    if aircraft is None:
+                        raise ValueError('The template submodel cannot be matched to the executable aircraft.')
+                    ET.SubElement(info,aircraft.tag.removesuffix('droneEnumValue')+'droneSubEnumValue').text=identity.sub
+                m['profile']=dict(aircraft=identity.aircraft,sub=identity.sub,
                                   namespace=next((e.tag[1:].split('}')[0] for e in root.iter() if local(e)=='missionConfig'),W),
-                                  config=ET.tostring(config,encoding='unicode'),name='Aircraft '+text(config,'droneEnumValue','unknown'))
+                                  config=ET.tostring(config,encoding='unicode'),name='Aircraft '+identity.aircraft)
                 m['settings']['finish']=text(config,'finishAction','goHome')
                 m['settings']['lost']=text(config,'executeRCLostAction','goBack')
                 m['heightMode']=text(root,'executeHeightMode','relativeToStartPoint')

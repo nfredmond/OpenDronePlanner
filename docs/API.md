@@ -44,14 +44,27 @@ GET `/session.js` from the same origin supplies a token for this service session
 | `/api/search` | POST | `{query}`; Nominatim search job |
 | `/api/export` | POST | `{mission, format: kmz or split}`; base64 data |
 | `/api/job/{id}` | GET | `{done, result?}`; failed jobs return an error |
-| `/api/controller` | POST | Discovery job; no flight mutation |
-| `/api/transfer` | POST | `{mission, original: boolean}`; backs up and replaces a saved flight |
-| `/api/restore` | POST | Restores the recorded controller backup |
+| `/api/controller` | POST | Read-only job. Send `{}` to scan or `{slot}` to inspect a result from the current scan |
+| `/api/remember-slot` | POST | `{review}` checks the selected file again and saves the choice on this computer |
+| `/api/controller-profile` | POST | `{review}` reads the paired file, saves its aircraft profile locally and returns that profile |
+| `/api/transfer` | POST | `{review, mission, original: boolean}` backs up and replaces the paired flight after confirmation |
+| `/api/restore` | POST | `{backup}` restores the specific previous flight displayed for review |
 | `/api/reset-slot` | POST | Archives the remembered slot choice |
 
 `--offline` blocks every controller operation. Terrain and controller work run in background workers and expose pollable jobs. No shell command or arbitrary-path execution endpoint exists.
 
 Confirm the root and PID from `/api/status` against the process listening on the selected port. POST requests need a single Content-Length. Send JSON objects up to 40 MiB unless a route specifies a binary body. A background operation returns `{job}`. Poll `/api/job/{id}` until `done`, then use `result`. Treat HTTP errors and their `error` field as failures. A completed upload job can still have an active reconstruction upstream.
+
+### Controller jobs in beta.4
+
+The status field `controller` reports `windows`, `kde`, `unsupported`, `missing` or `offline`. This describes the local software. Discovery runs only on request. All controller calls except reset return a job. A pending operation reserves USB access until it finishes.
+
+1. Scan and read the returned `state`. In `choose`, inspect a flight using the opaque `slots[].id` as `slot`. The `added` hint compares two nonempty scans of the same controller. It never selects a target.
+2. In `review`, check the saved flight's first point, waypoint count and identity with the pilot. On confirmation, submit `detail.review` to the remember endpoint. The app stores the controller, storage, folder and current file digest locally. A successful later scan returns `ready` and a fresh review identifier. A missing or changed flight blocks sending.
+3. In `ready`, request the aircraft profile if needed. Obtain explicit approval for the particular replacement. Use the review identifier and the reviewed mission. Setting `original` to true sends the unchanged imported KMZ. A transfer invalidates the review. Scan again to see the new state. A cleanup warning can accompany a verified copy.
+4. A `recovery` result blocks new transfers. For a confirmed restore use the exact `backup.id` displayed by the current scan. The backup and controller are checked again. Preserve both copies if recovery fails. Reset forgets only the selected flight and refuses to clear an unfinished transfer.
+
+The API accepts no caller-specified USB paths. Device serials and persistent storage IDs stay in the backend. Treat local review results and receipts as private. A successful readback establishes byte identity only.
 
 ### Local preview
 

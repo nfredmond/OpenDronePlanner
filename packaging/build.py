@@ -25,6 +25,9 @@ if sys.platform=='darwin':
 args=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--windowed','--name','OpenDronePlanner','--exclude-module','PyQt6','--exclude-module','PyQt5','--collect-all','rasterio','--collect-all','pyproj','--collect-all','shapely','--collect-data','PySide6']
 for source,dest in [('web/dist','web/dist'),('web/public/icon.svg','web/public'),('mtp_io.py','.'),('transfer.py','.'),('controller_discover.py','.'),('LICENSE','.'),('docs/THIRD_PARTY.md','docs')]:args+=['--add-data',str(ROOT/source)+':'+dest]
 args+=bundle_options(ROOT/'build/desktop-resources')
+if sys.platform=='win32' and '--preview' not in sys.argv and '--study' not in sys.argv:
+    from build_windows_controller import build as build_wpd
+    args+=['--add-binary',str(build_wpd())+':.']
 if '--study' in sys.argv:
     args+=['--runtime-hook',str(ROOT/'packaging/study_bootstrap.py')]
 if '--preview' in sys.argv:

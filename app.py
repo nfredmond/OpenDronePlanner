@@ -2,7 +2,6 @@
 """Native KDE drag-and-drop transfer window. No web server or login startup."""
 
 from pathlib import Path
-import json
 import sys
 
 from PyQt6.QtCore import QLockFile, QObject, QThread, QTimer, QUrl, Qt, pyqtSignal, pyqtSlot
@@ -10,7 +9,7 @@ from PyQt6.QtGui import QDesktopServices, QDragEnterEvent, QDropEvent
 from PyQt6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
                             QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
-from transfer import DATA, KdeMtp, restore_original, transfer
+from transfer import DATA, KdeMtp, remembered_slot, restore_original, transfer, transaction_lock
 
 
 class Work(QObject):
@@ -164,14 +163,16 @@ class Window(QMainWindow):
             elif not slots:
                 self.connection.setText('No saved DJI flight found. Connect the controller and save a placeholder flight in DJI Fly.')
             else:
-                remembered = DATA / 'settings.json'
-                folder = ''
-                if remembered.exists():
-                    try:
-                        folder = json.loads(remembered.read_text()).get('folder', '')
-                    except (ValueError, OSError):
-                        pass
-                selected = next((s for s in slots if s.folder == folder), slots[0])
+                try:
+                    remembered = remembered_slot(DATA)
+                except (ValueError, OSError):
+                    self.connection.setText('Cannot read the saved flight choice. Check it in OpenDronePlanner.')
+                    return
+                candidates = [s for s in slots if s.matches(remembered)] if remembered else slots
+                if len(candidates) != 1:
+                    self.connection.setText('Choose a dedicated saved flight under Export in OpenDronePlanner.')
+                    return
+                selected, = candidates
                 self.connection.setText(f'{selected.device} connected · {len(slots)} saved flight slot(s)\n'
                                         f'Replacement slot: {selected.folder}')
                 self.connection.setToolTip('This slot is backed up before each replacement.')
@@ -204,10 +205,15 @@ class Window(QMainWindow):
 
     def forget_slot(self):
         answer = QMessageBox.question(self, 'Reset slot choice',
-                                      'Forget the saved slot choice? The next drop will use the first available '
-                                      'flight slot. Existing backups will be kept.')
+                                      'Keep all backups and forget the flight choice? If several flights are saved, '
+                                      'choose one under Export in OpenDronePlanner before the next drop.')
         if answer == QMessageBox.StandardButton.Yes:
-            (DATA / 'settings.json').unlink(missing_ok=True)
+            try:
+                with transaction_lock(DATA):
+                    (DATA / 'settings.json').unlink(missing_ok=True)
+            except Exception as error:
+                QMessageBox.warning(self, 'Could not forget the flight', str(error))
+                return
             self.scan()
 
     def open_backups(self):

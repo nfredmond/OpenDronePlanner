@@ -6,14 +6,11 @@ import sys
 import tempfile
 import uuid
 
-import dbus
-from dbus.mainloop.glib import DBusGMainLoop
-from gi.repository import GLib
-
-from transfer import MAX_FILE, MISSION_ROOT, Slot, TransferError, UUID
+from transfer import MAX_FILE, MISSION_ROOT, Slot, TransferError, MissingFlight, UnchangedFlight, UUID, digest
 
 
 def resolve(bus, slot: Slot):
+    import dbus
     service = 'org.kde.kmtpd5'
     daemon = dbus.Interface(bus.get_object(service, '/modules/kmtpd'), 'org.kde.kmtp.Daemon')
     matches = []
@@ -35,47 +32,125 @@ def resolve(bus, slot: Slot):
     return matches[0]
 
 
-def copy(operation: str, local: Path, slot: Slot):
-    if operation not in ('read', 'write') or not UUID.fullmatch(slot.folder):
-        raise TransferError('Invalid copy request.')
+def copy(operation: str, local: Path, slot: Slot, **options):
+    import dbus
+    from dbus.mainloop.glib import DBusGMainLoop
     DBusGMainLoop(set_as_default=True)
-    bus = dbus.SessionBus()
-    storage = resolve(bus, slot)
-    remote = f'{MISSION_ROOT}/{slot.folder}/{slot.folder}.kmz'
-    metadata = storage.getFileMetadata(remote, timeout=15)
-    if operation == 'read' and (not int(metadata[0]) or int(metadata[4]) > MAX_FILE):
-        raise TransferError('The saved KMZ is missing or too large.')
-    if operation == 'write' and (not local.is_file() or not 0 < local.stat().st_size <= MAX_FILE):
-        raise TransferError('The local file is missing or too large.')
-    if operation == 'read':
-        storage_copy(storage, 'read', local, remote)
+    storage = resolve(dbus.SessionBus(), slot)
+    return copy_file(storage, operation, local, slot, **options)
+
+
+def copy_file(storage, operation, local, slot, *, transaction=None, expected=None, replacement=None):
+    if not UUID.fullmatch(slot.folder) or operation not in ('read', 'proof', 'write', 'repair'):
+        raise TransferError('Invalid copy request.')
+    if operation != 'read' and not UUID.fullmatch(transaction or ''):
+        raise TransferError('Missing transaction identity.')
+    folder = f'{MISSION_ROOT}/{slot.folder}'
+    remote = f'{folder}/{slot.folder}.kmz'
+    rollback = f'{folder}/rollback-{transaction}.kmz'
+
+    def entry(path):
+        rows, error = storage.getFilesAndFolders(folder, timeout=15)
+        if error:
+            raise TransferError('Cannot verify the selected flight folder.')
+        name = path.rsplit('/', 1)[1]
+        matches = [item for item in rows if str(item[3]).casefold() == name.casefold()]
+        if not matches:
+            return None
+        row = matches[0]
+        if (len(matches) != 1 or str(row[3]) != name or not int(row[0]) or int(row[2]) != slot.storage_id
+                or str(row[6]) == 'inode/directory' or not 0 < int(row[4]) <= MAX_FILE):
+            raise TransferError('The saved filename is ambiguous or invalid.')
+        return int(row[0])
+
+    def verify(path, checksum):
+        key = entry(path)
+        if key is None:
+            raise TransferError('Unable to verify the controller copy.')
+        with tempfile.TemporaryDirectory(prefix='waypoint-stage-') as directory:
+            downloaded = Path(directory) / 'check.kmz'
+            storage_copy(storage, 'read', downloaded, path)
+            if digest(downloaded.read_bytes()) != checksum or entry(path) != key:
+                raise TransferError('The controller copy changed or the staged copy did not match.')
+        return key
+
+    def rename(source, target, checksum):
+        nonlocal attempted
+        # Recheck both names after the potentially long staged upload.
+        if entry(target) is not None:
+            raise TransferError('A different file occupies the destination.')
+        key = verify(source, checksum)
+        if entry(target) is not None or entry(source) != key:
+            raise TransferError('The controller changed during the transfer.')
+        attempted = True
+        if storage.setFileName(source, target.rsplit('/', 1)[1], timeout=15) != 0:
+            raise TransferError('The controller could not rename the staged file.')
+        if entry(source) is not None:
+            raise TransferError('The source still exists after the rename.')
+        verify(target, checksum)
+
+    if operation in ('read', 'proof'):
+        if operation == 'proof' and entry(remote) is not None:
+            raise TransferError('The flight exists. Missing-file recovery is unavailable.')
+        path = remote if operation == 'read' else rollback
+        key = entry(path)
+        if key is None:
+            if operation == 'read' and entry(remote) is None:
+                raise MissingFlight('The saved flight is missing.')
+            raise TransferError('No matching displaced copy was found.')
+        storage_copy(storage, 'read', local, path)
+        if entry(path) != key:
+            raise TransferError('The saved file changed during download.')
         return
-    # Prove a full upload and download before removing the original flight.
-    stage = f'{MISSION_ROOT}/{slot.folder}/transfer-{uuid.uuid4().hex}.kmz'
-    staged = False
+    if (not local.is_file() or not 0 < local.stat().st_size <= MAX_FILE
+            or digest(local.read_bytes()) != replacement or not expected):
+        raise TransferError('The local file could not be verified.')
+    repair = operation == 'repair'
+    if (entry(remote) is None) != repair or (entry(rollback) is not None) != repair:
+        raise UnchangedFlight('The target changed before staging.')
+    check = rollback if repair else remote
+    try:
+        verify(check, expected)
+    except TransferError as error:
+        raise UnchangedFlight('The original flight could not be verified.') from error
+    stage = f'{folder}/transfer-{uuid.uuid4().hex}.kmz'
+    if entry(stage) is not None:
+        raise UnchangedFlight('The staging name is unavailable.')
+    staged = attempted = False
     try:
         storage_copy(storage, 'write', local, stage)
         staged = True
-        with tempfile.TemporaryDirectory(prefix='waypoint-stage-') as directory:
-            downloaded = Path(directory) / 'check.kmz'
-            storage_copy(storage, 'read', downloaded, stage)
-            if downloaded.read_bytes() != local.read_bytes():
-                raise TransferError('The staged copy did not match. The original was not removed.')
-        if int(metadata[0]) and storage.deleteObject(remote, timeout=15) != 0:
-            raise TransferError('The old KMZ could not be replaced.')
-        if storage.setFileName(stage, slot.folder + '.kmz', timeout=15) != 0:
-            raise TransferError('The new KMZ could not be renamed. Recovery is required.')
+        verify(stage, replacement)
+        if repair:
+            verify(rollback, expected)
+        else:
+            rename(remote, rollback, expected)
+        rename(stage, remote, replacement)
         staged = False
+        # A verified replacement must survive a failed cleanup.
+        try:
+            verify(rollback, expected)
+            if storage.deleteObject(rollback, timeout=15) != 0 or entry(rollback) is not None:
+                return 'CLEANUP'
+        except Exception:
+            return 'CLEANUP'
+    except Exception as error:
+        if not attempted:
+            raise UnchangedFlight('The staged copy or the original changed. No replacement was attempted.') from error
+        raise
     finally:
         if staged:
-            # Only this operation's uniquely named temporary file is eligible.
             try:
+                verify(stage, replacement)
                 storage.deleteObject(stage, timeout=15)
             except Exception:
+                # Leave unknown objects untouched.
                 pass
 
 
 def storage_copy(storage, operation: str, local: Path, remote: str):
+    import dbus
+    from gi.repository import GLib
     loop = GLib.MainLoop()
     result = []
 
@@ -111,7 +186,14 @@ def storage_copy(storage, operation: str, local: Path, remote: str):
 
 if __name__ == '__main__':
     try:
-        copy(sys.argv[1], Path(sys.argv[2]), Slot(**json.load(sys.stdin)))
+        request = json.load(sys.stdin)
+        outcome = copy(sys.argv[1], Path(sys.argv[2]), Slot(**request.pop('slot')), **request)
+        if outcome:
+            print(outcome)
+    except MissingFlight:
+        sys.exit(3)
+    except UnchangedFlight:
+        sys.exit(4)
     except Exception as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

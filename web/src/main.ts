@@ -12,13 +12,13 @@ import './design.css';
 import {icon} from './icons';
 import {openFieldGuide} from './field_guide';
 import {mountStudy,type Study} from './study';
+import {controllerPanel,type Profile,type Support} from './controller';
 
 declare global { interface Window { ODP_TOKEN: string } }
 type Coord=[number,number];
 type Settings=Record<string,number|string|boolean|null>;
 type Waypoint={lon:number;lat:number;alt:number;speed:number;gimbal:number;heading:number|null;action:string;hover:number;ground:number|null;unsupported?:string[];gimbalEnd?:number};
 type Shape={kind:'area'|'exclusion'|'corridor'|'poi';coords:Coord[]};
-type Profile={aircraft:string;sub:string;name:string;namespace:string;config:string};
 type Mission={id?:string;targets?:Target[];version:number;name:string;mode:string;settings:Settings;shapes:Shape[];points:Waypoint[];home:Coord|null;profile:Profile|null;heightMode:string;area?:number;terrainSource?:string|null;sourceOriginal?:string;importNotes?:string[]};
 type Report={acquisition:Estimate;errors:string[];warnings:string[];distance:number;seconds:number;photoCount:number;waypoints:number;area:number;batteryUsableSeconds:number;estimatedBatteries:number;footprint:{width:number;height:number;spacing:number;photoSpacing:number;gsd:number}};
 type Library={missions:(Mission&{id:string})[];presets:{id:string;name:string;settings:Settings}[]};
@@ -42,6 +42,11 @@ let cameras:Record<string,Camera>={};
 let defaults:Settings={},profile:Profile|null=null;
 let m:Mission;let saving=false;let tab='plan';let report:Report|null=null;
 let localPreview=false;
+const usbPanel=controllerPanel({
+ api,job,confirm:confirmDialog,notify:toast,mission:()=>m,
+ blocked:()=>!report||!!report.errors.length||!m.profile||m.points.length>Math.floor(Number(m.settings.maxPoints)),
+ load:async loaded=>{stamp();m.profile=profile=loaded;await changed();}
+});
 let tool='select';let drawing:Coord[]=[];let shapeIndex=-1;let selected=new Set<number>();let history:Mission[]=[];let future:Mission[]=[];
 let renderedTab='';
 let library:Library={missions:[],presets:[]};let unit=localStorage.getItem('odp-units')||'m';let reviewSequence=0;
@@ -325,7 +330,7 @@ function renderPanel(){
  const tooMany=m.points.length>pointLimit;
  const overBudget=report&&report.seconds>report.batteryUsableSeconds;
  const blocked=!report||report.errors.length>0;
- html=`<div class="eyebrow">03 / Review and export</div><h2>Review before flight</h2><p>Check the route here, then open the exported flight in DJI Fly to verify aircraft acceptance and flight settings.</p><div class="section"><span class="${m.profile?'pill':'profile-needed'}">${esc(m.profile?.name||'Aircraft profile needed for DJI export')}</span><div class="subtle">${m.profile?'Profile taken from an imported DJI mission.':'Load a KMZ saved by DJI Fly for your aircraft. This keeps your route. You can save a project or export route data without a profile.'}</div><button id="profile-import" class="wide">${m.profile?'Change':'Load'} aircraft profile from KMZ</button>${select('At mission completion','finish',[['goHome','Return to home'],['noAction','Hover'],['autoLand','Land at last waypoint'],['gotoFirstWaypoint','Return to first waypoint']])}${select('If controller signal is lost','lost',[['goBack','Return to home'],['hover','Hover'],['landing','Land']])}</div>
+ html=`<div class="eyebrow">03 / Review and export</div><h2>Review before flight</h2><p>Check the route here, then open the exported flight in DJI Fly to verify aircraft acceptance and flight settings.</p><div class="section"><span class="${m.profile?'pill':'profile-needed'}">${esc(m.profile?.name||'Aircraft profile needed for DJI export')}</span><div class="subtle">${m.profile?'Profile loaded from a DJI mission.':'Use a flight saved in DJI Fly for your aircraft. Loading its profile keeps your route.'}</div><button id="profile-import" class="wide">${m.profile?'Change':'Load'} aircraft profile from KMZ</button>${localPreview?'':usbPanel.jump()}${select('At mission completion','finish',[['goHome','Return to home'],['noAction','Hover'],['autoLand','Land at last waypoint'],['gotoFirstWaypoint','Return to first waypoint']])}${select('If controller signal is lost','lost',[['goBack','Return to home'],['hover','Hover'],['landing','Land']])}</div>
  ${m.heightMode!=='relativeToStartPoint'?`<div class="hint warn">This mission uses ${esc(m.heightMode)} heights.</div><label class="field">Takeoff elevation in the same vertical datum · meters<input id="absolute-home" type="number" step="any"></label><button id="convert-heights" class="wide">Convert to takeoff-relative heights</button>`:''}
  ${m.importNotes?.map(note=>`<div class="hint">${esc(note)}</div>`).join('')||''}
  ${report?report.errors.map(e=>`<div class="hint error">${esc(e)}</div>`).join(''):'<div class="hint">Checking route…</div>'}
@@ -337,8 +342,7 @@ function renderPanel(){
  <button id="export-split" class="wide ${tooMany||overBudget?'primary':''}" style="margin-top:8px" ${blocked?'disabled':''}>Split into battery-sized flights</button></div>
  <details ${m.profile?'':'open'}><summary>Project and route files</summary><div class="grid"><button id="export-project">ODP project</button><button id="export-geojson">GeoJSON</button><button id="export-csv">Waypoint CSV</button><button id="export-kml">Route KML</button><button id="print">Field brief</button></div></details>
  <details open><summary>Field checks & assumptions</summary><div>${report?.warnings.map(w=>`<div class="subtle">• ${esc(w)}</div>`).join('')||''}<label class="check"><input type="checkbox">Airspace, site permission and weather checked</label><label class="check"><input type="checkbox">Trees, wires, people and takeoff clearance checked</label><label class="check"><input type="checkbox">Route, heights, camera and end action checked in DJI Fly</label></div></details>
- ${localPreview?'<p class="hint">Local preview · Controller access is off. Keep practice files away from aircraft.</p>':`
- <details><summary>Connected controller</summary><div><p>Replaces the remembered DJI Fly slot, after making a backup. Keep USB connected until readback completes.</p><button id="controller" class="wide">Check connected controller</button><div id="controller-status" class="subtle"></div><button id="send-plan" class="primary wide" style="margin-top:8px" ${report?.errors.length?'disabled':''}>Send this planned mission</button>${m.sourceOriginal?'<button id="send-original" class="wide" style="margin-top:8px">Send original imported KMZ unchanged</button>':''}<button id="restore" class="wide" style="margin-top:8px">Restore original controller flight</button><button id="reset-slot" class="wide" style="margin-top:8px">Choose another saved slot next time</button></div></details>`}
+ ${localPreview?'<p class="hint">Local preview · Controller access is off. Keep practice files away from aircraft.</p>':usbPanel.html()}
 `;
  }
  if(tab==='library'){
@@ -410,10 +414,7 @@ function bindPanel(){
  bind('export-csv',()=>{const keys=['index','latitude','longitude','height_relative_to_takeoff_m','speed_m_s','gimbal_deg','heading_deg','action','hover_s'];const rows=m.points.map((p,i)=>[i+1,p.lat,p.lon,p.alt,p.speed,p.gimbal,p.heading??'',p.action,p.hover]);download([keys,...rows].map(r=>r.join(',')).join('\n'),m.name+'.csv','text/csv');});
  bind('export-kml',()=>{const coords=m.points.map(p=>`${p.lon},${p.lat},${p.alt}`).join(' ');download(`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(m.name)}</name><description>ODP route reference. Heights are relative to takeoff; displayed clamped to ground to avoid a false vertical datum.</description><Placemark><LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark></Document></kml>`,m.name+'.kml','application/vnd.google-earth.kml+xml');});
  bind('print',printBrief);
- bind('controller',async()=>{const result=await job<{slots:{device:string;folder:string}[]}>('controller',{},'Looking for your DJI controller…');$('controller-status').textContent=result.slots.length?`${result.slots[0].device} · ${result.slots.length} saved slots found`:'No saved flight found. Unlock the controller, choose USB file transfer and save a placeholder flight in DJI Fly.';});
- bind('send-plan',()=>send(false));bind('send-original',()=>send(true));
- bind('restore',async()=>{if(await confirmDialog('Restore the controller backup?','This replaces the saved controller flight with its backed-up original.','Restore backup')){await job('restore',{},'Restoring the original controller flight…');toast('Controller backup restored.');}});
- bind('reset-slot',async()=>{if(await confirmDialog('Choose another slot?','The next transfer may replace any available saved flight on the connected controller.','Reset slot choice')){await api('reset-slot',{});toast('Slot choice reset.');}});
+ usbPanel.bind();
  bind('save-library',save);
  bind('copy-library',()=>save(true));
  document.querySelectorAll<HTMLButtonElement>('[data-load]').forEach(b=>b.addEventListener('click',()=>{const mission=library.missions.find(v=>v.id===b.dataset.load)!;loadMission(mission,mission.id);tab='points';renderPanel();toast('Mission opened.');}));
@@ -434,7 +435,6 @@ function bindPanel(){
 }
 async function loadTerrain(source:string){const initial=JSON.stringify(m);const result=await job<Mission>('terrain',{mission:m,source},'Sampling ground elevation and adjusting route heights…');if(JSON.stringify(m)!==initial)throw new Error('The mission changed during terrain sampling. Load terrain again for the current route.');stamp();m=result;await changed();toast('Terrain loaded. Review the altitude profile and ceiling checks.');}
 async function exportFlight(format:'kmz'|'split'){const result=await api<{data:string;extension:string}>('export',{mission:m,format});download(decode(result.data),m.name+'.'+result.extension,'application/octet-stream');toast(format==='split'?'Separate flight KMZs exported in a ZIP.':'DJI KMZ exported. Open it in DJI Fly before flight.');}
-async function send(original:boolean){if(!await confirmDialog('Replace the saved controller flight?',original?'Send the original imported KMZ byte for byte. The controller flight will be backed up first.':'Send the planned mission shown here. The controller flight will be backed up first. Verify the new route in DJI Fly before flight.','Back up & send'))return;const result=await job<{status:string;waypoints:number}>('transfer',{mission:m,original},'Backing up, copying and reading the controller file back… Keep USB connected.');toast(result.status==='unchanged'?'The controller already contains this exact KMZ.':`Transferred and read back successfully · ${count(result.waypoints,'waypoint')}.`);}
 async function save(copy=false){
  if(saving)throw Error('A mission is already being saved.');
  saving=true;
@@ -493,7 +493,7 @@ let dragDepth=0;window.addEventListener('dragenter',e=>{if(document.querySelecto
 window.addEventListener('keydown',e=>{if(document.querySelector('.workspace.hidden,dialog[open]'))return;const editing=(e.target as HTMLElement).matches('input,textarea,select');if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();void save().catch(err=>toast(err.message,true));}if(editing)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selected=new Set(m.points.map((_,i)=>i));tab='points';renderPanel();renderMap();}if(e.key==='Escape')setTool('select');});
 $('search-form').addEventListener('submit',e=>{e.preventDefault();void (async()=>{const query=$<HTMLInputElement>('search').value.trim();if(!query)return;const values=query.split(',').map(v=>v.trim()?Number(v):NaN);if(values.length===2&&values.every(Number.isFinite)&&Math.abs(values[0])<=85&&Math.abs(values[1])<=180){map.setView([values[0],values[1]],17);return;}if(localMaps())throw new Error('Enter latitude, longitude in decimal degrees. For a place name, choose an online background.');const results=await job<{display_name:string;lat:string;lon:string}[]>('search',{query},'Searching places…');if(localMaps())return;$('search-results').innerHTML=results.map((r,i)=>`<button data-search-result="${i}">${esc(r.display_name)}</button>`).join('');if(!results.length)toast('No matching place found. Try latitude, longitude.');document.querySelectorAll<HTMLButtonElement>('[data-search-result]').forEach(b=>b.onclick=()=>{const result=results[Number(b.dataset.searchResult)];map.setView([Number(result.lat),Number(result.lon)],16);$('search-results').innerHTML='';});})().catch(err=>toast(err.message,true));});
 async function init(){
- const status=await api<{defaults:Settings;offline:boolean;maps:MapSetting;cameras:Record<string,Camera>;study?:Study;preview?:boolean}>('status');
+ const status=await api<{defaults:Settings;offline:boolean;controller:Support;maps:MapSetting;cameras:Record<string,Camera>;study?:Study;preview?:boolean}>('status');
  if(status.study){
    document.querySelector('.workspace')!.classList.add('hidden');
    map.remove();
@@ -501,6 +501,7 @@ async function init(){
    return;
  }
  localPreview=!!status.preview;
+ usbPanel.setSupport(status.controller);
  mountProcessing(api,()=>clone(m),(review)=>{tab=review?'review':'plan';renderPanel();setTimeout(()=>map.invalidateSize(),0);});
  setBackground(status.maps);cameras=status.cameras;defaults=status.defaults;profile=await api<Profile|null>('profile');
  m=base();

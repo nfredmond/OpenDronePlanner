@@ -1,5 +1,17 @@
 # Verification record
 
+## Saved DJI Fly flight, 31 December 2026 UTC
+
+The beta.4 source adds an experimental Windows transfer path. Verification used synthetic files, simulated storage and an isolated local API. No physical controller or aircraft was accessed. The public beta.3 installers predate this change.
+
+On Windows x64, the compiled helper passed its in-memory tests. A Python request containing binary data also passed through the compiled parser, simulated replacement and listing. The test does not call Windows Portable Devices. Driver identity properties, access to Android application storage, filename changes, disconnect behavior on real hardware and DJI Fly acceptance remain unverified.
+
+The Qt test opened the root interface with a synthetic plan and checked the service root, PID and port closure. It identified a second saved flight, canceled a selection, remembered the second flight, imported its aircraft profile without changing the route, canceled a send and then confirmed a send and restore. The first flight stayed unchanged. The second matched the initial KMZ after restoration. Both local copies stayed outside the checkout.
+
+Regression cases cover stale selections, changed controllers and storage, missing files, rejected writes, unrelated edits, interrupted renames, recovery after reconnect, cleanup warnings and a submodel declared only in the template. A missing flight requires both a pending receipt and a verified displaced copy for the same transaction. A leftover from a completed send cannot authorize a new restore.
+
+The Windows desktop suite ran 380 tests with one macOS symlink check skipped. Five assembly tests passed. The transfer probes caught 19 changes with six surviving controls. Run `python packaging/check_controller_ui.py` after `npm run build` with the desktop packaging dependencies. The standard Windows package self-test also runs the bundled helper in synthetic mode.
+
 ## Desktop beta.3 and web planner, 31 December 2026 UTC
 
 The [tagged build](https://github.com/nfredmond/OpenDronePlanner/actions/runs/52869341469) produced the [four beta.3 installers](https://github.com/nfredmond/OpenDronePlanner/releases/tag/v2.1.0-beta.3) from `bb553d8b788e23c4fa67fbabff252b0c4356727a`. Windows x64, Linux x64 and both Mac architectures passed native startup, measurement, export and port closure. The Intel Mac disk-image tool reported a busy resource once. Its retry on the same revision succeeded. All six downloads matched their GitHub digests. The four installers and launch archive also matched `SHA256SUMS.txt`. Both disk images and the Debian archive passed integrity checks.

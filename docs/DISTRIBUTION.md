@@ -44,7 +44,13 @@ Run the ordinary isolated synthetic launch test on the executable. Then launch t
 
 ## Controller compatibility
 
-Planning, KMZ export, capture intake and processing are cross-platform. Automatic DJI controller replacement currently uses KDE MTP on Linux and requires the system KDE/Python USB packages. Windows/macOS users export KMZ and use their controller's file-transfer workflow. No unsupported native USB implementation is claimed.
+Planning and KMZ export work on every desktop platform. The public beta.3 supports direct USB transfer on Linux with KDE. Beta.4 adds experimental Windows x64 support and a [one-time flight choice](../README.md#remember-one-dji-fly-flight). macOS users can export a KMZ. Neither the website nor the local preview can change a controller.
+
+The Windows helper uses Windows Portable Devices (WPD). It requires one DJI USB device with a supported manufacturer and vendor ID, a stable device serial, a persistent storage ID and readable DJI Fly waypoint files. It checks only the matching KMZ in each UUID folder under `Android/data/dji.go.v5/files/waypoint`. Some controllers, drivers and firmware hide that folder or restrict renaming. A USB charging cable alone will not work. Linux requires the KDE MTP service and the system Python D-Bus and GLib bindings.
+
+A send preserves the previous and incoming KMZ files and a receipt under `~/.local/share/waypoint-transfer/backups`. Keep this folder private. The planner verifies the staged copy, checks the target again, moves the previous file aside and verifies the replacement. USB file operations can be interrupted. If the controller disconnects, reconnect the same device, select file transfer, then open **Export → Connected controller → Check connected controller**. Review **Restore previous flight**. The planner will not overwrite unknown edits. Recovery of a missing file also requires the matching displaced copy on the controller. If the check fails, keep the flight unused, preserve all backups and inspect the files before making any manual change.
+
+The helper has been checked with simulated storage. Physical DJI RC 2 and Mini 4 Pro compatibility, file access, firmware acceptance and aircraft behavior remain unverified.
 
 ## Build and verification
 
@@ -52,4 +58,6 @@ The `Desktop installers` workflow builds on Windows x64, macOS Intel, macOS ARM6
 
 The tag workflow prepares a draft. Before publishing, verify the four binaries against the tag, source revision, version and expected architectures. Check `SHA256SUMS.txt`, open the native evidence ZIP and inspect each launch record and screenshot. These checks do not establish aircraft behavior, OS signing status or reconstruction performance on every platform.
 
-Source build: install `packaging/requirements.txt`, run `npm ci`, `npm run build`, then `python packaging/build.py`. Run `python packaging/selftest.py` on the built platform. Linux packages use `packaging/linux.py`; Windows uses Inno Setup; macOS uses `hdiutil`.
+For a source build, install `packaging/requirements.txt`, run `npm ci`, `npm run build`, then `python packaging/build.py`. Run `python packaging/selftest.py` on the built platform. Linux packages use `packaging/linux.py`, Windows uses Inno Setup and macOS uses `hdiutil`.
+
+The standard Windows build needs Visual Studio C++ Build Tools for x64 and a Windows SDK. The build compiles the helper and runs its synthetic tests. For source development, run `python packaging/build_windows_controller.py` to build the helper alone. Run `python packaging/check_controller_ui.py` after building the frontend to exercise the Qt interface with simulated storage. These checks never enumerate USB devices. Installed users need no compiler.

@@ -68,7 +68,7 @@ class StudyTests(unittest.TestCase):
         self.assertEqual(code,200)
         self.assertTrue(status['preview'])
         self.assertTrue(status['offline'])
-        for route in ('controller','transfer','restore','reset-slot'):
+        for route in ('controller','remember-slot','controller-profile','transfer','restore','reset-slot'):
             self.assertEqual(self.request(route,{})[0],403)
         self.assertFalse(any((self.root/'exports').iterdir()))
         self.assertEqual(status['maps'],dict(provider='local',locked=True))

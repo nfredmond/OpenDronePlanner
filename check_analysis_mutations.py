@@ -77,7 +77,11 @@ if __name__ == '__main__':
         *group('server.py', STUDY+'test_isolated_without_launcher', [
             ('allow controller access in preview', 'bool(self.study) or self.preview; self.jobs', 'bool(self.study); self.jobs',
              STUDY+'test_planner_preview'),
-            ('enable the preview transfer route', "'/api/controller','/api/transfer','/api/restore'", "'/api/controller','/api/restore'",
+            ('enable the preview transfer route', "'/api/transfer','/api/restore'", "'/api/restore'",
+             STUDY+'test_planner_preview'),
+            ('allow preview pairing', "'/api/remember-slot','/api/controller-profile'", "'/api/controller-profile'",
+             STUDY+'test_planner_preview'),
+            ('allow preview controller profile import', "'/api/remember-slot','/api/controller-profile'", "'/api/remember-slot'",
              STUDY+'test_planner_preview'),
             ('allow preview engine requests', "'/api/processing/start','/api/processing/stop','/api/processing/open'", "'/api/processing/stop','/api/processing/open'",
              STUDY+'test_planner_preview'),

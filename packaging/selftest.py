@@ -28,6 +28,13 @@ def check(exe,output):
         if not report.is_file():
             raise RuntimeError(f'No launch evidence from the bundle. Exit code {result.returncode}.')
         d=json.loads(report.read_text(encoding='utf8'))
+        if os.name == 'nt' and not d.get('preview') and not d.get('studyBundle'):
+            helper = exe.resolve().parent / '_internal/odp-wpd.exe'
+            result_usb = subprocess.check_output([str(helper), 'self-test'], stdin=subprocess.DEVNULL,
+                                                 creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
+            if result_usb != b'PASS':
+                raise RuntimeError('The packaged Windows helper failed its synthetic test.')
+            d['syntheticWindowsHelper'] = True
         if os.environ.get('GITHUB_ACTIONS')=='true':
             d['revision']=os.environ['GITHUB_SHA']
         with socket.socket() as s:

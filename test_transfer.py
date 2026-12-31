@@ -1,6 +1,5 @@
 """Local tests with synthetic KMZ fixtures and a simulated device. No USB access."""
 
-import fcntl
 import io
 import json
 from pathlib import Path
@@ -33,7 +32,6 @@ class FakeDevice:
         self.slots = [SLOT]
         self.writes = []
         self.reads = 0
-        self.corrupt_write = False
         self.fail_write = False
         self.disconnected = False
         self.conflict = False
@@ -49,11 +47,13 @@ class FakeDevice:
             return kmz(marker='concurrent-test-edit')
         return self.data
 
-    def write(self, slot, source):
-        self.writes.append((slot, source))
+    def compare_write(self, slot, expected, replacement, **options):
+        if self.data != expected:
+            raise t.UnchangedFlight('simulated concurrent edit')
+        self.writes.append((slot, replacement))
         if self.disconnected or self.fail_write and len(self.writes) == 1:
             raise OSError('simulated USB failure')
-        self.data = b'corrupt-test' if self.corrupt_write and len(self.writes) == 1 else source.read_bytes()
+        self.data = replacement
 
 
 class TransferTests(unittest.TestCase):
@@ -118,6 +118,12 @@ class TransferTests(unittest.TestCase):
         self.run_transfer()
         self.assertEqual(self.device.writes[0][0].storage_id, 131073)
 
+    def test_moved_to_different_storage_is_not_a_match(self):
+        t.save_json(self.data / 'settings.json', {**t.asdict(SLOT), 'storage_id': 131073})
+        with self.assertRaisesRegex(t.TransferError, 'remembered'):
+            self.run_transfer()
+        self.assertFalse(self.device.writes)
+
     def test_failed_backup_never_writes(self):
         with patch('transfer.os.fsync', side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
@@ -132,7 +138,13 @@ class TransferTests(unittest.TestCase):
 
     def test_corrupt_copy_is_restored_and_never_success(self):
         original = self.device.data
-        self.device.corrupt_write = True
+        # A single bad read is followed by a fresh check of the actual file.
+        # Only the exact incoming bytes can be rolled back automatically.
+        read = self.device.read
+        def corrupt_read(slot):
+            data = read(slot)
+            return b'corrupt-test' if self.device.reads == 3 else data
+        self.device.read = corrupt_read
         with self.assertRaisesRegex(t.TransferError, 'intact and verified'):
             self.run_transfer()
         self.assertEqual(self.device.data, original)
@@ -155,12 +167,26 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((Path(receipt['backup']) / 'original.kmz').read_bytes(), original)
 
     def test_second_process_cannot_transfer(self):
-        self.data.mkdir()
-        with (self.data / 'transfer.lock').open('a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with t.transaction_lock(self.data):
             with self.assertRaisesRegex(t.TransferError, 'already running'):
                 self.run_transfer()
         self.assertFalse(self.device.writes)
+
+    def test_no_automatic_first_of_multiple_flights(self):
+        self.device.slots.append(t.Slot(SLOT.device, SLOT.serial, SLOT.storage, SLOT.folder, 2))
+        with self.assertRaisesRegex(t.TransferError, 'Choose'):
+            self.run_transfer()
+        self.assertFalse(self.device.writes)
+
+    def test_user_edit_after_transfer_blocks_restore_and_next_send(self):
+        self.run_transfer()
+        self.device.data = kmz(marker='synthetic edit in DJI Fly')
+        with self.assertRaisesRegex(t.TransferError, 'changed'):
+            t.restore_original(self.device, self.data)
+        with self.assertRaisesRegex(t.TransferError, 'changed'):
+            self.run_transfer()
+        self.assertEqual(len(self.device.writes), 1)
+        self.assertEqual(self.receipt()['status'], 'verified')
 
     def test_bad_coordinates_refused(self):
         for coords in ['nan,39', '181,39', '-121,91', 'not-a-coordinate']:

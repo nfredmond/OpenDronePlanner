@@ -36,6 +36,8 @@ def validate(directory, version, revision):
                 or record.get('platform') != platform or record.get('machine') != machine):
             raise ValueError(f'Source, version or architecture mismatch for {target}.')
         ui = record['ui']
+        if target == 'Windows-x64' and record.get('syntheticWindowsHelper') is not True:
+            raise ValueError('The packaged Windows controller helper was not verified.')
         if record.get('preview') is not False:
             raise ValueError(f'A local preview or unidentified build cannot be released for {target}.')
         if record.get('studyBundle') is not False:

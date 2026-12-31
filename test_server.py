@@ -287,6 +287,10 @@ class ApiTests(unittest.TestCase):
 
     def test_offline_blocks_controller_mutation(self):
         with self.assertRaisesRegex(ValueError,'disabled'):self.service.usb(lambda:None)
-        self.assertEqual(self.request('/api/reset-slot',{'X-ODP-Token':self.service.token},{} )[0],400)
+        for path in ('controller','remember-slot','controller-profile','transfer','restore','reset-slot'):
+            with self.subTest(path=path):
+                self.assertEqual(self.request('/api/'+path,{'X-ODP-Token':self.service.token},{} )[0],400)
+        self.assertFalse(self.service.jobs)
+        self.assertFalse(list((Path(self.temp.name)/'exports').iterdir()))
 
 if __name__=='__main__':unittest.main()
