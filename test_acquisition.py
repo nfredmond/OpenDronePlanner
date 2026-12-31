@@ -106,6 +106,7 @@ class FieldTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'target'):
                 phone_summary(csv.replace('S01', value, 1))
         for value in ('', '2026-02-29T00:00:00Z', '2026-01-10T16:00:00Z',
+                      '2026-01-10T24:00:00Z', '2026-01-10T16:60:00Z', '2026-01-10T16:01:60Z',
                       '2026-01-10T15:59:59Z','2026-01-10T16:01:00', '2026-01-10T16:01:00+00:60'):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'time_utc'):
                 phone_summary(csv.replace('2026-01-10T16:01:00Z', value))

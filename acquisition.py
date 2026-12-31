@@ -155,7 +155,9 @@ def estimate(m, s, points, fp):
 def _fix_time(value, row):
     """Use the logger's ISO timestamps. Compare instants, including any UTC offset."""
     try:
-        if not re.fullmatch(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)', value):
+        # Use the same 00..23 clock on every runtime. Newer ISO parsers can
+        # normalize 24:00 to the following date, unlike the phone logger.
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)', value):
             raise ValueError
         return datetime.fromisoformat(value).astimezone(timezone.utc)
     except (ValueError, OverflowError):
